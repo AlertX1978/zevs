@@ -1,0 +1,25 @@
+# zevs-release-images
+# The images of release 1.0.0. Written by tools/publish_images.py; do not edit.
+services:
+  backtester:
+    image: ghcr.io/alertx1978/zevs-backtester:1.0.0@sha256:685ba6e5e2d3ecbe7d5cb4baceb11962743816286d7cf108dc9ec3a51a7df917
+  dashboard:
+    image: ghcr.io/alertx1978/zevs-dashboard:1.0.0@sha256:b1af0920e3999f4776a1aea71e3a71d567859533e58726621c1e7cf794825011
+  dashboard-mainnet:
+    image: ghcr.io/alertx1978/zevs-dashboard:1.0.0@sha256:b1af0920e3999f4776a1aea71e3a71d567859533e58726621c1e7cf794825011
+  forecaster:
+    image: ghcr.io/alertx1978/zevs-forecaster:1.0.0@sha256:d0ceb78e067662a53d14801ef61a269f9b57506f40cec06523224732584af101
+  forecaster-download:
+    image: ghcr.io/alertx1978/zevs-forecaster:1.0.0@sha256:d0ceb78e067662a53d14801ef61a269f9b57506f40cec06523224732584af101
+  node:
+    image: ghcr.io/alertx1978/zevs-node:1.0.0@sha256:bb3623b77d35ef0de6f3538c246938242026e2360c2f02e4b4d16e1ddd932a45
+  node-mainnet:
+    image: ghcr.io/alertx1978/zevs-node:1.0.0@sha256:bb3623b77d35ef0de6f3538c246938242026e2360c2f02e4b4d16e1ddd932a45
+  platform-api:
+    image: ghcr.io/alertx1978/zevs-api:1.0.0@sha256:950a0ed07359ffb7f198f2bab807c323426e970d1d0fba355846673d6b455550
+  platform-web:
+    image: ghcr.io/alertx1978/zevs-web:1.0.0@sha256:19c2538415a87444f8c19969d164eff677cd5d2d12babca8f9878d1dcc8b2e7e
+  recorder:
+    image: ghcr.io/alertx1978/zevs-api:1.0.0@sha256:950a0ed07359ffb7f198f2bab807c323426e970d1d0fba355846673d6b455550
+  volume-init:
+    image: ghcr.io/alertx1978/zevs-api:1.0.0@sha256:950a0ed07359ffb7f198f2bab807c323426e970d1d0fba355846673d6b455550
