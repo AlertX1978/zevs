@@ -2,6 +2,40 @@
 
 The normal steps are in the [README](../README.md#install). This page holds what most people do not need.
 
+## The setup file for Windows
+
+`Zevs-Setup-<version>.exe` holds the release ZIP of the same version. It checks it, puts its files into the folder and
+starts the same installer (`install.ps1`) in a black window. It sends nothing and downloads nothing itself. It writes
+a log, `%TEMP%\zevs-setup.log`, without any password or key.
+
+After the installation, or before a restart that Docker needs, it adds, for your Windows user only, **Zevs** in the
+Start menu, a **Zevs** desktop icon if you left that box ticked, and an entry in **Installed apps**. **Zevs** starts an
+installed Zevs, and goes on with an installation that is not finished. If Windows has to restart for Docker Desktop,
+setup asks whether the installation should go on by itself after you sign in again. Windows does this for
+administrator accounts only; if no black window opens, open **Zevs** in the Start menu.
+
+What the installer did, and why it stopped, is in `zevs-install.log` in the folder of Zevs.
+
+Uninstall through **Installed apps**. If you double-click **Uninstall Zevs.cmd** of version 1.0.0 instead, the Start
+menu entry, the icon and the entry in Installed apps stay; uninstalling from Installed apps afterwards removes them.
+
+For tests and administrators:
+
+| Option | What it does |
+|---|---|
+| `/folder="..."` | The folder for Zevs. |
+| `/unpackonly` | Only checks and unpacks the files: no shortcuts, no registry, no installer. |
+| `/quiet` | With `/unpackonly` only: no window. |
+
+The exit code is 0 when done (also when a restart is needed), 1 when refused, failed or closed without installing, and
+2 for a wrong command line. The program is a window program,
+so in a script wait for it (`Start-Process -Wait -PassThru`, or `start /wait`).
+
+To build the file yourself, on Windows: `python tools/release.py`, then `python tools/build_setup.py`. It needs no
+other tool than the C# compiler that is part of Windows. The same sources, ZIP and compiler give the same bytes; a
+compiler of another Windows update can give other bytes, so compare a download with `SHA256SUMS`, not with a file you
+built.
+
 ## Folders that are copied to the cloud
 
 Your keys are in the folder of Zevs, in the file `.env`. Do not unpack Zevs into a folder that OneDrive or another
@@ -12,6 +46,10 @@ inside OneDrive.
 
 Windows may warn that the publisher is unknown, because the scripts are not signed yet. Choose **Run** (or **More
 info**, then **Run anyway**) only if the ZIP came from the Releases page or from the Zevs website.
+
+The setup file is not signed either. Before you choose **Run anyway**, compare its SHA-256 (`Get-FileHash` in
+PowerShell) with `SHA256SUMS`. Smart App Control blocks an unsigned setup file without that choice; then use the ZIP
+as described below.
 
 If Windows 11 blocks the file without offering to run it (Smart App Control), check that you ticked **Unblock**
 before unpacking. Delete the unpacked folder, unblock the ZIP and unpack the ZIP again. Do not switch Smart App

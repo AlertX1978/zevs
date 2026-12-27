@@ -32,6 +32,12 @@ function Invoke-Uninstall {
             Write-Host "Docker stopped with an error; its lines are above. Start Docker Desktop and run this again."
             return 1
         }
+        # Zevs-Setup.exe wrote this file: it takes its Start menu, desktop and "Installed apps" entries away
+        $entries = Join-Path $Root "zevs-setup-uninstall.ps1"
+        if (Test-Path -LiteralPath $entries) {
+            try { & $entries -RemoveOnly }
+            catch { Write-Host "The Start menu entry could not be removed; delete it by hand." }
+        }
         if ($delete) {
             if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile }
             Write-Host "Zevs and its data are removed. You can delete this folder."

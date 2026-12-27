@@ -15,6 +15,7 @@ Information for AI tools and developers who work in this repository. Users of Ze
 | `dashboard/` | The Monitor service. |
 | `docker/`, `docker-compose.yml` | The images and the services. |
 | `install.*`, `start.*`, `uninstall.*` | The installers for Windows, Linux and macOS. |
+| `platform/setup-windows/` | The one-file setup for Windows (C#); `tools/build_setup.py` builds it. |
 | `tools/` | Publishing of images, source archive and release file. |
 | `tests/` | Tests of the installers, the release tools and the repository as a whole. |
 

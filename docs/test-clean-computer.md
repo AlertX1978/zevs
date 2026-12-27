@@ -37,6 +37,24 @@ A virtual machine needs nested virtualisation for Docker Desktop to start in it.
 
 Repeat steps 3 to 7 once on a computer without winget (older Windows image) and once with port 3400 taken.
 
+## The setup file for Windows
+
+Run `Zevs-Setup-<version>.exe`, downloaded in the browser, on a computer without Docker: once with an administrator
+account and once with a standard account.
+
+1. Note what the browser says at the download and what Windows says at the start (SmartScreen, Smart App Control, a
+   virus scanner). Compare the SHA-256 with `SHA256SUMS`.
+2. When Docker Desktop needs a restart, answer `yes` to the restart question in one run and `no` in another. Restart.
+   After `yes` with an administrator account a black window opens by itself; with a standard account it does not.
+   In every case **Zevs** in the Start menu goes on with the installation.
+3. In one run restart while the black window is still open.
+4. At the end close the black window with X: the setup window must say that Zevs is installed. In another run leave
+   the black window open: the setup window must say the same.
+5. Look for **Zevs** in the Start menu and on the desktop, and for the entry in **Installed apps**. Start Zevs with the
+   icon. Run the setup file again: it must propose the same folder.
+6. Uninstall from **Installed apps**: first answer `no` (everything stays), then `yes` (the three entries are gone).
+   Once more with Docker Desktop removed first.
+
 ## macOS (with and without Homebrew) and Ubuntu
 
 1. `sh install.sh` without Docker. macOS with Homebrew: answer `yes`, check the cask installs. Without Homebrew: the

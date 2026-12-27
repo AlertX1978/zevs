@@ -78,8 +78,24 @@ Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader
 
 ## Install
 
-1. Download `zevs-<version>.zip` from the [Releases page](https://github.com/alertx1978/zevs/releases) or from the
-   Zevs website. You can check the file against `SHA256SUMS`.
+**Windows: one setup file**
+
+1. Download `Zevs-Setup-<version>.exe` from the [Releases page](https://github.com/alertx1978/zevs/releases) or from the
+   Zevs website. If the browser says the file is not often downloaded, choose **Keep**.
+2. The file is not signed with a paid certificate, so Windows may show "Windows protected your PC". First compare its
+   SHA-256 with the line in `SHA256SUMS`: in PowerShell type `Get-FileHash`, a space, drag the file into the window and
+   press Enter. Capital or small letters do not matter. Only if the two are the same, press **More info**, then
+   **Run anyway**. If there is no such choice, see [Windows warnings](docs/INSTALL.md#windows-warnings).
+3. Double-click the file and press **Install**. Answer the questions in the black window. If Docker is missing, it
+   asks before it installs Docker Desktop. [More about Docker](docs/INSTALL.md#docker). If Windows restarts and
+   nothing goes on, open **Zevs** in the Start menu, or double-click the setup file again.
+4. Wait for the download; it can take a while. Your browser then opens <http://127.0.0.1:3400>. The password is the
+   `PLATFORM_PASSWORD` line in the file `.env` in the folder `C:\Users\<your name>\Zevs` (or the folder you chose).
+   Right-click `.env`, choose **Open with**, then **Notepad**.
+
+**macOS, Linux, or Windows without the setup file: the ZIP**
+
+1. Download `zevs-<version>.zip` from the same place. You can check the file against `SHA256SUMS`.
 2. Windows only, before unpacking: right-click the ZIP file, choose **Properties**, tick **Unblock**, press **OK**.
 3. Unpack the whole ZIP into a folder you will keep: on Windows `C:\Users\<your name>\Zevs`, on Linux and macOS a
    folder `Zevs` in your home folder. Do not use a
@@ -159,14 +175,17 @@ While the computer is off or asleep, no strategy runs and nobody manages your po
 
 ## Update
 
-Stop running strategies first. Unpack the new version over the old folder and run the installer again. The installer
+Stop running strategies first. On Windows run the new setup file and choose the same folder. With the ZIP, unpack the
+new version over the old folder and run the installer again. The installer
 asks before it replaces running parts: the update stops all strategies for some minutes, and open positions stay open
 on the exchange. Your strategies, data and keys stay. To use another folder, or to go back to an older version, read
 [updates](docs/INSTALL.md#updates-and-other-folders) first.
 
 ## Uninstall
 
-On Windows double-click **Uninstall Zevs.cmd**. On Linux and macOS run `sh uninstall.sh`. The script asks before it
+On Windows, after the setup file, open **Settings**, **Apps**, **Installed apps** and uninstall **Zevs Strategy Lab
+and Trader**; this also removes the Start menu entry and the desktop icon. After the ZIP, double-click
+**Uninstall Zevs.cmd**. On Linux and macOS run `sh uninstall.sh`. The script asks before it
 does anything, and deletes strategies, downloaded data and stored keys only if you type `DELETE`. Docker is not
 removed. If you keep the data, keep the file `.env` too.
 

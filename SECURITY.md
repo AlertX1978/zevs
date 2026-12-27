@@ -16,6 +16,17 @@ repository. Do not open a public issue for it. Do not include real API keys or p
 - Real-money trading is off until you switch it on. Deployments need limits, and there is a kill switch.
 - Back up `.env`. Never commit or share it.
 
+## The files you download
+
+On Windows take `Zevs-Setup-<version>.exe`; `zevs-<version>.zip` is for macOS, Linux and those who prefer it. Take them
+from the Releases page or from zevs.app only. The setup file is not signed with a paid Microsoft certificate, so Windows
+may show "Windows protected your PC". Before you choose **More info**, **Run anyway**, compare the file's SHA-256
+(`Get-FileHash` in PowerShell) with its line in `SHA256SUMS`. The sum shows that the file arrived unchanged; it does not
+replace a signature, so the place you take both from matters.
+
+The setup file asks for no administrator rights, sends nothing and downloads nothing itself. Docker Desktop is
+installed by `install.ps1` only after you say yes, and Windows then asks for permission.
+
 ## Supported versions
 
 Only the newest version gets fixes.

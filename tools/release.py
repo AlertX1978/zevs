@@ -9,8 +9,9 @@ zlib versions).
 
 images.lock.yml (written by tools/publish_images.py after a push, then committed) fixes the images of the release
 by digest. Without it the release is a test release that uses the version tags. With it, the release is refused
-unless dist/zevs-sources-<version>.tar is there (tools/publish_images.py --collect). SHA256SUMS names only the ZIP:
-the source archive is attached to the pre-release sources-<version>, with a sums file of its own.
+unless dist/zevs-sources-<version>.tar is there (tools/publish_images.py --collect). It writes SHA256SUMS with the
+ZIP only (tools/build_setup.py then adds the setup file for Windows): the source archive is attached to the
+pre-release sources-<version>, with a sums file of its own.
 """
 
 from __future__ import annotations
