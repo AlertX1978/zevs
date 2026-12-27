@@ -24,8 +24,10 @@ may show "Windows protected your PC". Before you choose **More info**, **Run any
 (`Get-FileHash` in PowerShell) with its line in `SHA256SUMS`. The sum shows that the file arrived unchanged; it does not
 replace a signature, so the place you take both from matters.
 
-The setup file asks for no administrator rights, sends nothing and downloads nothing itself. Docker Desktop is
-installed by `install.ps1` only after you say yes, and Windows then asks for permission.
+The setup file asks for no administrator rights, sends nothing and downloads nothing itself. The installer
+`install.ps1` installs Docker Desktop and the Windows part WSL only after you say yes, and Windows then asks for
+permission. For WSL it runs only Windows' own `wsl.exe` (`--install --no-distribution` or `--update`) with
+administrator rights.
 
 ## Supported versions
 

@@ -441,6 +441,28 @@ class TestInstalling(Built):
             self.assertEqual(folder, str(self.target))
         self.assertEqual(self.values("RunOnce"), {})
 
+    def test_a_folder_outside_the_own_user_folder_is_asked_about_once(self) -> None:
+        warned = "Other people who use this computer can change files in this folder."
+        self.assertNotIn("asked outside", self.flow())
+        flow = (SOURCES / "Flow.cs").read_text(encoding="utf-8")
+        script = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        for words in (warned, "Your own user folder is safer."):
+            self.assertIn(words, flow)
+            self.assertIn(words, script)
+        self.target = self.base / "outside"
+        elsewhere = {"profile": str(self.base / "home")}
+        out = self.flow(**elsewhere, outside="no")
+        self.assertIn("asked outside", out)
+        self.assertIn("result Failed", out)
+        self.assertFalse(self.target.exists(), "nothing is unpacked after a no")
+        out = self.flow(**elsewhere, outside="yes")
+        self.assertIn("result Done", out)
+        note = (self.target / "zevs-install.folder").read_text(encoding="utf-8-sig")
+        self.assertEqual(note.strip(), str(self.target))
+        out = self.flow(**elsewhere, outside="no")
+        self.assertIn("result Done", out)
+        self.assertNotIn("asked outside", out)
+
     def test_without_the_desktop_icon(self) -> None:
         self.flow(icon="no")
         self.assertEqual([p.parent.name for p in self.links()], ["Start menu ü"])
@@ -473,12 +495,15 @@ class TestInstalling(Built):
         out = self.flow(code="1", log=self.RESTART, answer="no")
         self.assertIn("result Restart", out)
         self.assertIn("asked", out)
-        self.assertIn("words Restart the computer, then open Zevs in the Start menu.", out)
+        self.assertIn(
+            "words Restart the computer (Restart, not Shut down), then open Zevs in the Start menu.",
+            out,
+        )
         self.assertEqual(self.values("RunOnce"), {})
         self.assertEqual(len(self.links()), 2)
         out = self.flow(code="1", log=self.RESTART, answer="yes")
         self.assertIn(
-            "words Restart the computer. Setup then goes on by itself. "
+            "words Restart the computer (Restart, not Shut down). Setup then goes on by itself. "
             "If no black window opens, open Zevs in the Start menu.",
             out,
         )
@@ -525,7 +550,8 @@ class TestInstalling(Built):
         self.assertNotIn("Start menu", out[-1])
         out = self.flow(code="1", log=self.RESTART)
         self.assertIn(
-            "words Restart the computer, then double-click Install Zevs.cmd in the Zevs folder.",
+            "words Restart the computer (Restart, not Shut down), then double-click "
+            "Install Zevs.cmd in the Zevs folder.",
             out,
         )
 
@@ -685,7 +711,7 @@ class TestInstalling(Built):
 
     def test_the_installer_still_asks_for_a_restart_in_these_words(self) -> None:
         script = (ROOT / "install.ps1").read_text(encoding="utf-8")
-        self.assertEqual(script.count('"' + build_setup.RESTART_ADVICE), 2)
+        self.assertEqual(script.count('"' + build_setup.RESTART_ADVICE), 4)
         flow = (SOURCES / "Flow.cs").read_text(encoding="utf-8")
         self.assertIn(f'RestartAdvice = "{build_setup.RESTART_ADVICE}"', flow)
 
@@ -741,7 +767,10 @@ class TestUninstalling(Built):
         return done.returncode
 
     def from_installed_apps(self) -> int:
-        return self.run_script("zevs-setup-uninstall.ps1", "-Key", f"HKCU:\\{self.key}\\Uninstall")
+        return self.run_script("zevs-setup-uninstall.ps1", *self.keys())
+
+    def keys(self) -> list[str]:
+        return ["-Key", f"HKCU:\\{self.key}\\Uninstall", "-RunOnce", f"HKCU:\\{self.key}\\RunOnce"]
 
     def assert_gone(self, gone: bool) -> None:
         self.assertEqual(self.links() == [], gone)
@@ -785,13 +814,41 @@ class TestUninstalling(Built):
         mine, self.target = self.target, other
         (other / "zevs-setup-start.cmd").write_text("")
         self.assertEqual(
-            self.run_script(
-                "zevs-setup-uninstall.ps1", "-RemoveOnly", "-Key", f"HKCU:\\{self.key}\\Uninstall"
-            ),
-            0,
+            self.run_script("zevs-setup-uninstall.ps1", "-RemoveOnly", *self.keys()), 0
         )
         self.assert_gone(False)
         self.assertTrue((mine / "zevs-setup-start.cmd").exists())
+
+    def run_once(self, command: str | None = None) -> dict[str, object]:
+        if command is not None:
+            winreg = self.registry
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self.key + "\\RunOnce") as key:
+                winreg.SetValueEx(key, "ZevsSetup", 0, winreg.REG_SZ, command)
+        return self.values("RunOnce")
+
+    def test_what_would_run_after_a_restart_goes_too_if_it_is_this_folders(self) -> None:
+        self.installed()
+        other = f'"cmd.exe" /c ""{self.base}\\elsewhere\\Install Zevs.cmd""'
+        self.run_once(other)
+        self.assertEqual(self.from_installed_apps(), 0)
+        self.assertEqual(self.run_once(), {"ZevsSetup": other})
+        self.installed()
+        self.run_once(f'"cmd.exe" /c ""{str(self.target).upper()}\\Install Zevs.cmd""')
+        self.assertEqual(self.from_installed_apps(), 0)
+        self.assertEqual(self.run_once(), {})
+
+    def test_a_locked_icon_keeps_the_entry_to_try_again(self) -> None:
+        for docker in ("yes", "no"):
+            self.installed(docker=docker)
+            link = self.links()[0]
+            # opened by Python: Windows refuses to delete it
+            with link.open("rb"):
+                self.assertEqual(self.from_installed_apps(), 0)
+                self.assertTrue(link.exists())
+                self.assertNotEqual(self.values("Uninstall"), {}, docker)
+                self.assertTrue((self.target / "zevs-setup-start.cmd").exists(), docker)
+            self.assertEqual(self.from_installed_apps(), 0)
+            self.assert_gone(True)
 
     def test_uninstall_zevs_cmd_calls_the_helper(self) -> None:
         # uninstall.ps1 of a release after 1.0.0; the helper here is a stand-in that only notes the call
@@ -870,6 +927,16 @@ class TestTheBuild(Built):
             data, sha(data), "1.0.0", self.folder() / "again.exe", sources=SOURCES
         )
         self.assertEqual(first.read_bytes(), again.read_bytes())
+
+    def test_a_zip_that_holds_the_first_letters_of_the_metadata(self) -> None:
+        # the release holds tools/build_setup.py, which names them
+        data = release("1.0.0", **{"tools/build_setup.py": "BSJB" + "\xff" * 64})
+        first = self.setup_file("letters", data)
+        again = build_setup.compile_setup(
+            data, sha(data), "1.0.0", self.folder() / "again.exe", sources=SOURCES
+        )
+        self.assertEqual(first.read_bytes(), again.read_bytes())
+        self.assertIn(data, first.read_bytes())
 
     def test_nothing_of_this_computer_is_in_the_file(self) -> None:
         content = self.setup_file("1.0.0", release("1.0.0")).read_bytes()

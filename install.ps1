@@ -30,6 +30,12 @@ $NewKeysWord = "NEW KEYS"
 $EngineWaitSeconds = 300
 $WebWaitSeconds = 300
 $NodeWaitSeconds = 180
+# Docker Desktop's own minimum for the Windows part WSL.
+$WslMinimum = [version]"2.1.5"
+# Kept while Windows still has to restart for WSL: the time of the last start, and whether Docker was agreed to.
+$WslFile = Join-Path $Root "zevs-install.wsl"
+# Holds the folder outside the person's own user folder that was agreed to (the setup window writes it too).
+$FolderNote = Join-Path $Root "zevs-install.folder"
 $NodeNames = @{ "node" = "paper"; "node-mainnet" = "real-money" }
 $Services = @("node", "node-mainnet")
 $OverrideNames = @("compose.override.yml", "compose.override.yaml", "docker-compose.override.yml", "docker-compose.override.yaml")
@@ -52,6 +58,8 @@ function Write-Step([string]$Text) {
 }
 
 function Get-Version { (Get-Content -LiteralPath (Join-Path $script:Root "VERSION") -TotalCount 1).Trim() }
+# The version of the ready-made images. A release that only changes the installer keeps those of an earlier one.
+function Get-ImagesVersion { (Get-Content -LiteralPath (Join-Path $script:Root "IMAGES_VERSION") -TotalCount 1).Trim() }
 
 # ------------------------------------------------------------------ what the computer has
 function Get-WindowsBuild { [Environment]::OSVersion.Version.Build }
@@ -87,6 +95,99 @@ function Test-Writable {
         Remove-Item -LiteralPath $probe -ErrorAction Stop
         return $true
     } catch { return $false }
+}
+
+# ------------------------------------------------------------------ WSL (the tests replace these)
+# Nothing here needs administrator rights, runs wsl.exe (Windows has a stand-in of that name which can wait for a
+# key) or reads a translated text.
+
+# The WSL of today installs here; the version of its program is the version of WSL.
+function Get-WslFolder {
+    $programs = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+    Join-Path $programs "WSL"
+}
+function Get-WslVersion {
+    $path = Join-Path (Get-WslFolder) "wsl.exe"
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    $info = (Get-Item -LiteralPath $path).VersionInfo
+    return New-Object version($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart)
+}
+# The Windows parts WSL needs: "Virtual Machine Platform", before Windows 11 also "Windows Subsystem for Linux".
+# 1 on, 2 or 3 when one of them is off or not there; $null when Windows does not say.
+function Get-VmPlatform {
+    $names = @("VirtualMachinePlatform")
+    if ((Get-WindowsBuild) -lt 22000) { $names += "Microsoft-Windows-Subsystem-Linux" }
+    $filter = ($names | ForEach-Object { "Name='$_'" }) -join " OR "
+    try { $states = @((Get-CimInstance Win32_OptionalFeature -Filter $filter -ErrorAction Stop).InstallState) }
+    catch { return $null }
+    foreach ($state in 2, 3) { if ($states -contains $state) { return $state } }
+    return $states[0]
+}
+# The Linux distributions of this user (Docker's own are among them).
+function Get-WslDistributions {
+    @(Get-ChildItem -LiteralPath "HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss" -ErrorAction SilentlyContinue).Count
+}
+function Test-WslRunning { [bool](Get-Process -Name "vmmem", "vmmemWSL" -ErrorAction SilentlyContinue) }
+# A company can forbid WSL (policy "Allow the Windows Subsystem For Linux").
+function Test-WslForbidden {
+    $value = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Policies\WSL" -Name "AllowWSL" -ErrorAction SilentlyContinue
+    return $null -ne $value -and $value.AllowWSL -eq 0
+}
+# Someone who set Docker Desktop to Hyper-V needs no WSL.
+function Get-DockerSettingsFiles { @("settings-store.json", "settings.json" | ForEach-Object { Join-Path "$env:APPDATA" "Docker\$_" }) }
+function Test-HyperVBackend {
+    foreach ($file in Get-DockerSettingsFiles) {
+        if (-not (Test-Path -LiteralPath $file)) { continue }
+        try { return (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).wslEngineEnabled -eq $false }
+        catch { return $false }
+    }
+    return $false
+}
+function Test-Network { [System.Net.NetworkInformation.NetworkInterface]::GetIsNetworkAvailable() }
+# When Windows was last started, as a number: it changes with "Restart".
+function Get-BootTime { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().Ticks }
+function Get-PowerShellExe { Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe" }
+function Get-WslExe { Join-Path $env:SystemRoot "System32\wsl.exe" }
+# The commands that run with administrator rights, as one line without double quotes. "install" adds what is
+# missing and no Linux distribution; "update" makes an old WSL new. When the Microsoft Store way fails, the same
+# is tried as a download from the web. The exit code: 0 done, 3010 done and Windows must restart, otherwise the
+# code with which wsl.exe failed. No command is called by name, so no file of the person's folders or of the PATH
+# can run with these rights; the first line keeps the modules to Windows' own as a second guard.
+function Get-WslScript([string[]]$Steps, [string]$Wsl = (Get-WslExe)) {
+    $exe = $Wsl.Replace("'", "''")
+    $lines = @(
+        "`$env:PSModulePath = `$PSHOME + '\Modules'"
+        "`$r = 0"
+        "`$good = 0, 3010, 1641"
+        "function w(`$a) { & '$exe' @a; if (`$good -notcontains `$LASTEXITCODE) { & '$exe' @a --web-download }; if (`$good -notcontains `$LASTEXITCODE) { `$c = 1; if (`$LASTEXITCODE) { `$c = `$LASTEXITCODE }; [Console]::WriteLine('It did not work (code ' + `$c + '); the messages are above. Press Enter to close this window.'); [void][Console]::ReadLine(); exit `$c }; if (`$LASTEXITCODE -ne 0) { `$script:r = 3010 } }"
+        "[Console]::WriteLine('Installing the Windows part WSL. This can take some minutes; do not close this window.')"
+    )
+    foreach ($step in $Steps) {
+        if ($step -eq "install") { $lines += "w @('--install', '--no-distribution')" }
+        if ($step -eq "update") { $lines += "w @('--update')" }
+    }
+    $lines += "exit `$r"
+    return $lines -join "; "
+}
+# Runs a script with administrator rights: Windows asks in its own window. Error is Windows' number when it did
+# not start (1223: refused or closed; 1260: forbidden by a rule).
+function New-ElevatedStart([string]$Script) {
+    $start = New-Object System.Diagnostics.ProcessStartInfo((Get-PowerShellExe), "-NoProfile -ExecutionPolicy Bypass -Command `"$Script`"")
+    $start.UseShellExecute = $true
+    $start.Verb = "runas"
+    return $start
+}
+function Invoke-Elevated([string]$Script) {
+    try {
+        $process = [System.Diagnostics.Process]::Start((New-ElevatedStart $Script))
+        $process.WaitForExit()
+        return @{ Code = $process.ExitCode; Error = 0 }
+    } catch {
+        $cause = $_.Exception
+        while ($cause -and -not ($cause -is [System.ComponentModel.Win32Exception])) { $cause = $cause.InnerException }
+        $number = if ($cause) { $cause.NativeErrorCode } else { -1 }
+        return @{ Code = -1; Error = $number }
+    }
 }
 
 # ------------------------------------------------------------------ programs (the tests replace these)
@@ -250,6 +351,20 @@ function Protect-Env {
         Write-Step "Other users of this computer may be able to read .env"
     }
 }
+function Get-ProfileFolder { $env:USERPROFILE }
+# install.ps1 asks for administrator rights: others should not be able to change it. Asked once for a folder.
+function Test-Folder {
+    $mine = "$(Get-ProfileFolder)".TrimEnd("\")
+    $here = $script:Root.TrimEnd("\")
+    if ($mine -and "$here\".StartsWith("$mine\", [System.StringComparison]::OrdinalIgnoreCase)) { return }
+    if ((Test-Path -LiteralPath $script:FolderNote) -and "$(Get-Content -LiteralPath $script:FolderNote -TotalCount 1 -Encoding UTF8)".Trim() -eq $here) { return }
+    Write-Host ""
+    Write-Host "Other people who use this computer can change files in this folder. Your own user folder is safer."
+    if (-not (Test-Yes (Read-Answer "Go on in this folder? (yes/no)"))) {
+        Stop-Install "Nothing was installed, as you chose." "Move the whole folder to $($script:OneFolder), then double-click again."
+    }
+    Set-FileText $script:FolderNote "$here`r`n"
+}
 function Test-OneDrive {
     foreach ($cloud in @($env:OneDrive, $env:OneDriveCommercial, $env:OneDriveConsumer)) {
         if ($cloud -and $script:Root.StartsWith($cloud, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -286,6 +401,17 @@ function Test-Installed {
     return "$(Get-Content -LiteralPath $script:StateFile -TotalCount 1)".Trim() -eq "installed $(Get-Version)"
 }
 
+# Were the images of this version installed here before? A line "images X" of the state file names them when
+# they are not those of the installed version.
+function Test-SameImages {
+    if (-not (Test-Path -LiteralPath $script:StateFile)) { return $false }
+    $lines = @(Get-Content -LiteralPath $script:StateFile)
+    if ("$($lines[0])".Trim() -notmatch "^installed (\S+)$") { return $false }
+    $images = $Matches[1]
+    foreach ($line in $lines) { if ("$line".Trim() -match "^images (\S+)$") { $images = $Matches[1] } }
+    return $images -eq (Get-ImagesVersion)
+}
+
 # The computer's memory and free disk for the way that is about to be taken.
 function Test-Needs([string]$Way) {
     $memory = Get-MemoryGB
@@ -296,7 +422,7 @@ function Test-Needs([string]$Way) {
     }
     $disk = Get-FreeDiskGB
     $need = $script:MinDiskGB[$Way]
-    if ($disk -lt $need -and -not (Test-Installed)) {
+    if ($disk -lt $need -and -not (Test-SameImages)) {
         Stop-Install "Drive $env:SystemDrive has $disk GB free; $what needs about $need GB." "Free some space, then double-click again."
     }
 }
@@ -364,32 +490,115 @@ function Test-Port {
     }
 }
 
-function Install-Docker {
-    if (Find-Docker) {
-        Write-Step "2 of 5: Docker is installed."
-        return
+# What WSL still needs: the steps for Get-WslScript (none: it is ready).
+function Get-WslSteps {
+    if (Test-HyperVBackend) { return , @() }
+    $version = Get-WslVersion
+    $platform = Get-VmPlatform
+    $off = $platform -eq 2 -or $platform -eq 3
+    if ($null -eq $version) {
+        # an old WSL of Windows itself may hold distributions: it is made new as well
+        if ((Get-WslDistributions) -gt 0) { return , @("install", "update") }
+        return , @("install")
     }
-    Write-Step "2 of 5: Docker is not installed."
+    if ($version -lt $script:WslMinimum) {
+        if ($off) { return , @("install", "update") }
+        return , @("update")
+    }
+    if ($off) { return , @("install") }
+    return , @()
+}
+
+# What an earlier run noted before its restart, or $null.
+function Get-WslNote {
+    if (-not (Test-Path -LiteralPath $script:WslFile)) { return $null }
+    $lines = @(Get-Content -LiteralPath $script:WslFile)
+    $boot = [long]0
+    if (-not [long]::TryParse("$($lines[0])", [ref]$boot)) { return $null }
+    return @{ Boot = $boot; Docker = "$($lines[1])".Trim() -eq "docker" }
+}
+function Set-WslNote([bool]$Docker) {
+    $text = "$(Get-BootTime)`r`n"
+    if ($Docker) { $text += "docker`r`n" }
+    Set-FileText $script:WslFile $text
+}
+function Remove-WslNote {
+    if (Test-Path -LiteralPath $script:WslFile) { Remove-Item -LiteralPath $script:WslFile -Force -ErrorAction SilentlyContinue }
+}
+
+function Stop-ForWslRestart {
+    Stop-Install "Windows has to restart once to finish WSL. That is normal." "Restart the computer, then double-click 'Install Zevs' again. It goes on from here."
+}
+
+# What must be said before WSL is touched: nothing can be done where it is forbidden or without internet.
+function Test-WslPossible {
+    if (Test-WslForbidden) {
+        Stop-Install "Your organisation has switched off the Windows part WSL on this computer." "Ask your IT department to allow WSL, then double-click again."
+    }
+    if (-not (Test-Network)) {
+        Stop-Install "WSL has to be downloaded, and this computer has no internet connection." "Connect to the internet, then double-click again."
+    }
+}
+
+# Installs or updates WSL. True when Windows must restart before it works.
+function Install-Wsl([string[]]$Steps) {
+    $platform = Get-VmPlatform
+    $off = $platform -eq 2 -or $platform -eq 3
+    Write-Step "   Installing the Windows part WSL. Windows asks for permission in its own window."
+    Write-Host "This can take some minutes. Windows may need one restart afterwards; that is normal."
+    $result = Invoke-Elevated (Get-WslScript $Steps)
+    if ($result.Error -eq 1223) {
+        Stop-Install "Windows did not get the permission to install WSL." "Double-click again and answer yes in the Windows window. A standard account needs an administrator's password there."
+    }
+    if ($result.Error -eq 1260) {
+        Stop-Install "A rule of your organisation does not let WSL be installed." "Ask your IT department to install WSL, then double-click again."
+    }
+    if ($result.Error -ne 0 -or $result.Code -notin @(0, 3010)) {
+        if (-not (Test-Network)) {
+            Stop-Install "WSL has to be downloaded, and this computer has no internet connection." "Connect to the internet, then double-click again."
+        }
+        $code = if ($result.Error) { $result.Error } else { $result.Code }
+        Stop-Install "WSL could not be installed (code $code)." "Restart Windows once and run Windows Update, check that downloads from Microsoft are not blocked, then double-click again. By hand: PowerShell as administrator, wsl --install --no-distribution"
+    }
+    if ($off -or $result.Code -eq 3010) { return $true }
+    $version = Get-WslVersion
+    return $null -eq $version -or $version -lt $script:WslMinimum
+}
+
+# Updating stops every running Linux distribution: the person decides.
+function Confirm-WslUpdate([string[]]$Steps) {
+    if ($Steps -notcontains "update") { return }
+    if ((Get-WslDistributions) -eq 0 -and -not (Test-WslRunning)) { return }
     Write-Host ""
-    Write-Host "Zevs needs Docker Desktop, a free program for personal use and small companies."
-    Write-Host "Larger companies need a paid Docker subscription. Docker's terms: $($script:TermsUrl)"
-    Write-Host "This installer does not accept them for you: Docker Desktop asks you when it starts."
-    if (-not (Test-Yes (Read-Answer "Install Docker Desktop now? (yes/no)"))) {
-        Stop-Install "Docker Desktop was not installed, as you chose." "Zevs cannot run without it. Double-click again when you want to install it."
+    Write-Host "WSL on this computer is too old and has to be updated. That stops Linux windows and programs"
+    Write-Host "which run in WSL now. Their files and settings stay. Save your work there first."
+    if (-not (Test-Yes (Read-Answer "Update WSL now? (yes/no)"))) {
+        Stop-Install "WSL was not updated, as you chose." "Zevs needs a newer WSL. Save your work in Linux, then double-click again."
     }
+}
+
+# Winget's part of the installation. $Waiting: WSL still needs its restart, which is said in any case.
+function Add-DockerDesktop([bool]$Waiting) {
     if (-not (Test-Winget)) {
         Write-Step "   This Windows has no 'winget'. Opening Docker's download page."
         Open-Page $script:DockerPage
         Read-Answer "Download and install Docker Desktop from that page, then press Enter here" | Out-Null
-        if (-not (Find-Docker)) {
+        if (-not $Waiting -and -not (Find-Docker)) {
             Stop-Install "Docker Desktop is still not installed." "Install it from $($script:DockerPage), restart if asked, then double-click again."
         }
         return
     }
     Write-Step "   Installing Docker Desktop with winget (answer its questions; Windows may ask for permission)."
+    Write-Host "This can take some minutes."
     $code = Install-DockerWithWinget
     # 3010 and winget's codes 0x8A150109 to 0x8A15010B: a restart is needed. 0x8A15010C: cancelled.
-    if ($code -in @(3010, -1978334967, -1978334966, -1978334965)) {
+    $restart = $code -in @(3010, -1978334967, -1978334966, -1978334965)
+    if ($Waiting) {
+        if ($code -eq -1978334964) { Set-WslNote $false }
+        if ($code -ne 0 -and -not $restart) { Write-Step "   Docker Desktop is not installed yet (code $code); this is done after the restart." }
+        return
+    }
+    if ($restart) {
         Set-Content -LiteralPath $script:StateFile -Value "docker-installed-restart-needed"
         Stop-Install "Windows has to restart for Docker Desktop." "Restart the computer, then double-click 'Install Zevs' again. It goes on from here."
     }
@@ -403,6 +612,65 @@ function Install-Docker {
     if (-not (Find-Docker)) {
         Stop-Install "Docker Desktop is installed but not ready yet." "Restart the computer, then double-click 'Install Zevs' again."
     }
+}
+
+# Step 2: WSL and Docker Desktop, with one question for both and at most one restart for both.
+function Install-Docker {
+    # asking Windows about its parts can take a while
+    Write-Host "Looking at Docker and WSL ..."
+    $docker = [bool](Find-Docker)
+    # a running engine shows that everything it needs is there
+    if ($docker -and (Test-DockerRunning)) {
+        Remove-WslNote
+        Write-Step "2 of 5: Docker is installed."
+        return
+    }
+    $note = Get-WslNote
+    if ($note -and [math]::Abs((Get-BootTime) - $note.Boot) -lt [timespan]::FromMinutes(2).Ticks) {
+        Stop-Install "Windows has not been restarted since WSL was installed." "Restart the computer, then double-click 'Install Zevs' again. Choose Restart, not Shut down."
+    }
+    $steps = Get-WslSteps
+    if ($note) {
+        Remove-WslNote
+        # no second installation by itself: that could go round for ever
+        if ($steps.Count) {
+            Stop-Install "WSL still does not work after the restart." "Double-click again to install it once more. If this message comes back: open PowerShell as administrator, run  wsl --install --no-distribution  (if that fails, add --web-download), restart Windows, then double-click again."
+        }
+    }
+    $agreed = $note -and $note.Docker
+    if ($docker) { Write-Step "2 of 5: Docker is installed." }
+    else { Write-Step "2 of 5: Docker is not installed." }
+    if (-not $docker -and -not $agreed) {
+        Write-Host ""
+        Write-Host "Zevs needs Docker Desktop, a free program for personal use and small companies."
+        Write-Host "Larger companies need a paid Docker subscription. Docker's terms: $($script:TermsUrl)"
+        Write-Host "This installer does not accept them for you: Docker Desktop asks you when it starts."
+    }
+    if ($steps.Count) {
+        Test-WslPossible
+        Write-Host ""
+        Write-Host "Docker Desktop runs on WSL, a part of Windows made by Microsoft. It is missing or too old here."
+        Write-Host "It is installed without a Linux distribution; yours, if you have one, is not changed."
+    }
+    if (-not $docker -and -not $agreed) {
+        $question = if ($steps.Count) { "Zevs needs Docker Desktop and the Windows part WSL. Install them now? (yes/no)" } else { "Install Docker Desktop now? (yes/no)" }
+        if (-not (Test-Yes (Read-Answer $question))) {
+            Stop-Install "Docker Desktop was not installed, as you chose." "Zevs cannot run without it. Double-click again when you want to install it."
+        }
+    } elseif ($steps.Count) {
+        if (-not (Test-Yes (Read-Answer "Zevs needs the Windows part WSL. Install it now? (yes/no)"))) {
+            Stop-Install "WSL was not installed, as you chose." "Docker Desktop cannot run without it. Double-click again when you want to install it."
+        }
+    }
+    $restart = $false
+    if ($steps.Count) {
+        Confirm-WslUpdate $steps
+        $restart = Install-Wsl $steps
+        # noted before Docker's installer runs, in case that one restarts Windows itself
+        if ($restart) { Set-WslNote (-not $docker) }
+    }
+    if (-not $docker) { Add-DockerDesktop $restart }
+    if ($restart) { Stop-ForWslRestart }
 }
 
 # 'Start Zevs' uses it too, with words of its own.
@@ -467,10 +735,10 @@ function Test-Installation {
 function Test-LockVersion {
     $lock = Join-Path $script:Root $script:LockName
     if (-not (Test-Path -LiteralPath $lock)) { return }
-    $version = Get-Version
+    $version = Get-ImagesVersion
     $wrong = @(Get-Content -LiteralPath $lock | Where-Object { $_ -match "^\s+image: " -and $_ -notlike "*:$version@sha256:*" })
     if ($wrong.Count) {
-        Stop-Install "$($script:LockName) in this folder belongs to another version than $version." "Unpack the release ZIP into an empty folder, copy your .env into it and run the installer there."
+        Stop-Install "$($script:LockName) in this folder belongs to another version than $(Get-Version)." "Unpack the release ZIP into an empty folder, copy your .env into it and run the installer there."
     }
 }
 
@@ -481,7 +749,7 @@ function Get-TargetNodeImage {
             if ($line -match "^\s+image: (\S+/zevs-node:\S+)") { return $Matches[1] }
         }
     }
-    return "ghcr.io/alertx1978/zevs-node:$(Get-Version)"
+    return "ghcr.io/alertx1978/zevs-node:$(Get-ImagesVersion)"
 }
 
 # The files the next `up` of the installer reads, in order: the fixed images come last and win.
@@ -689,7 +957,7 @@ function Restore-ImagePins {
 
 # Line 2 of the state file: the images of this installed version were built here.
 function Test-BuiltHere {
-    if (-not (Test-Installed)) { return $false }
+    if (-not (Test-SameImages)) { return $false }
     return "$(@(Get-Content -LiteralPath $script:StateFile)[1])".Trim() -eq "built"
 }
 
@@ -754,14 +1022,14 @@ function Get-Images {
         Remove-ImagePins
         if (Test-ImagesPresent) {
             $script:Built = $true
-            Write-Step "4 of 5: the images of version $(Get-Version) were built here; nothing to download."
+            Write-Step "4 of 5: the images of version $(Get-ImagesVersion) were built here; nothing to download."
             return
         }
     }
     if ($arm) { Remove-ImagePins } else { Set-ImagePins }
     Test-Config
     if (Test-ImagesPresent) {
-        Write-Step "4 of 5: the images of version $(Get-Version) are on this computer; nothing to download."
+        Write-Step "4 of 5: the images of version $(Get-ImagesVersion) are on this computer; nothing to download."
         return
     }
     if ($arm) {
@@ -770,7 +1038,7 @@ function Get-Images {
         Write-Step "4 of 5: downloading Zevs ($($script:DownloadSize); less for an update)."
         $code = Invoke-Pull
         if ($code -eq 0) { return }
-        if (Test-Installed) {
+        if (Test-SameImages) {
             Stop-Install "Images of this installed version are missing and the download did not work (code $code)." "Check the internet connection, then double-click again."
         }
         Remove-ImagePins
@@ -811,7 +1079,7 @@ function Test-StoredData {
         if ($line -match "^keys=(ok|other|none)") { $keys = $Matches[1] }
     }
     if (-not $stored -or -not $keys) { Stop-Install $unsaid $again }
-    if ($stored -match "^\d+\.\d+\.\d+$" -and [version]$stored -gt [version](Get-Version)) {
+    if ($stored -match "^\d+\.\d+\.\d+$" -and [version]$stored -gt [version](Get-ImagesVersion)) {
         Stop-Install "The data on this computer was written by Zevs $stored, which is newer than this $(Get-Version)." "Install version $stored or a newer one."
     }
     if ($keys -eq "other" -and -not $script:NewKeysConfirmed) {
@@ -852,6 +1120,7 @@ function Wait-Web {
         if (Test-WebUp $port) {
             $state = "installed $(Get-Version)`r`n"
             if ($script:Built) { $state += "built`r`n" }
+            if ((Get-ImagesVersion) -ne (Get-Version)) { $state += "images $(Get-ImagesVersion)`r`n" }
             try { Set-FileText $script:StateFile $state }
             catch { Write-Step "Note: zevs-install.state could not be written; 'Start Zevs' needs it. Free some disk space and double-click 'Install Zevs' again." }
             Write-Step "Zevs is running: http://127.0.0.1:$port"
@@ -916,6 +1185,7 @@ function Invoke-Install {
     Invoke-Guarded {
         Test-Computer
         Test-OneDrive
+        Test-Folder
         Install-Docker
         Start-Engine
         Test-LockVersion

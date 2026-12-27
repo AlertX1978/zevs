@@ -30,7 +30,11 @@ class TestTwoNodeCompose(unittest.TestCase):
         cls.main = cls.services["node-mainnet"]
 
     def test_every_image_of_ours_is_named_and_labelled_with_the_version(self) -> None:
-        version = (COMPOSE.parent / "VERSION").read_text(encoding="ascii").strip()
+        version = (COMPOSE.parent / "IMAGES_VERSION").read_text(encoding="ascii").strip()
+        release = (COMPOSE.parent / "VERSION").read_text(encoding="ascii").strip()
+        # a release may keep the images of an earlier one, never of a later one
+        numbers = [[int(part) for part in text.split(".")] for text in (version, release)]
+        self.assertLessEqual(*numbers)
         for name, service in self.services.items():
             build = service.get("build")
             if not build or name == "node-base":

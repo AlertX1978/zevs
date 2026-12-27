@@ -299,8 +299,18 @@ namespace ZevsSetup
                 // the black window is still open, and on top
                 Activate();
                 return MessageBox.Show(this,
-                    "Windows must restart for Docker Desktop. Setup does not restart it for you.\n\nShould setup go on by itself after you restart?",
+                    "Windows must restart once to finish the installation. That is normal. Setup does not restart it for you.\n\nShould setup go on by itself after you restart?",
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+            }));
+        }
+
+        bool AskOutsideProfile(string folder)
+        {
+            if (IsDisposed || !IsHandleCreated) return false;
+            return (bool)Invoke(new Func<bool>(delegate
+            {
+                return MessageBox.Show(this, Flow.OthersCanChange + "\n\nGo on in this folder?", Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
             }));
         }
 
@@ -319,9 +329,10 @@ namespace ZevsSetup
                         + Password;
                 case Result.Restart:
                     string open = outcome.Menu ? "open Zevs in the Start menu." : "double-click Install Zevs.cmd in the Zevs folder.";
+                    const string Restart = "Restart the computer (Restart, not Shut down)";
                     return outcome.GoesOn
-                        ? "Restart the computer. Setup then goes on by itself. If no black window opens, " + open
-                        : "Restart the computer, then " + open;
+                        ? Restart + ". Setup then goes on by itself. If no black window opens, " + open
+                        : Restart + ", then " + open;
                 default:
                     if (outcome.What.Length == 0)
                         return "The installation did not finish. Press Try again, and read the black window.";
@@ -351,6 +362,7 @@ namespace ZevsSetup
             Busy(true);
             flow.Say = Say;
             flow.AskGoOnAfterRestart = AskRestart;
+            flow.AskOutsideProfile = AskOutsideProfile;
             Thread work = new Thread(delegate()
             {
                 Outcome outcome = flow.Run(chosen, desktop);

@@ -50,11 +50,19 @@ function Invoke-Start {
             if (-not (Test-Path -LiteralPath $env_file)) { New-EnvFile }
             return 0
         }
+        Write-Host "Looking at Docker and WSL ..."
         if (-not (Find-Docker)) {
             Stop-Install "Docker is not installed." "Double-click 'Install Zevs' first."
         }
-        # after a restart of the computer Docker Desktop is often not running yet
-        Start-Engine "Docker is running." "Starting Docker Desktop. If it opens a window, answer there."
+        # after a restart of the computer Docker Desktop is often not running yet. An older WSL may still serve:
+        # WSL is named only when the engine does not start.
+        try { Start-Engine "Docker is running." "Starting Docker Desktop. If it opens a window, answer there." }
+        catch {
+            if ($script:StopReason -and (Get-WslSteps).Count) {
+                Stop-Install "Docker cannot start: the Windows part WSL is missing or too old." "Double-click 'Install Zevs'; it installs it."
+            }
+            throw
+        }
         if ($StartStep -ne "env" -and -not (Test-Installed)) {
             Stop-Install "Version $(Get-Version) of Zevs was not installed from this folder." "Double-click 'Install Zevs' first."
         }

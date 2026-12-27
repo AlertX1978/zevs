@@ -26,6 +26,7 @@ FILES = (
     "uninstall.sh",
     ".env.example",
     "VERSION",
+    "IMAGES_VERSION",
 )
 POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")
 SH = shutil.which("sh")
@@ -89,6 +90,21 @@ NORMAL = {
     "onedrive": "no",
     "icacls": "ok",  # ok | fail
     "short_write": "no",  # the new copy of .env comes out incomplete
+    # WSL (Windows only)
+    "wsl": "3.0.5",  # its version; "" = not installed
+    "vmp": "1",  # Virtual Machine Platform: 1 on, 2 off; "" = Windows does not say
+    "distros": "0",  # Linux distributions of this user
+    "wsl_running": "no",
+    "policy": "no",  # yes: the company forbids WSL
+    "network": "yes",
+    "hyperv": "no",
+    "elevated_code": "0",
+    "elevated_error": "0",  # 1223 refused, 1260 forbidden
+    "wsl_after": "3.0.5",  # the version once the elevated commands worked
+    "boot": "1000000000000",
+    "update_wsl_answer": "yes",
+    "profile": "",  # the person's own user folder; "" = the real one, which holds the folders of the tests
+    "folder_outside_answer": "yes",
 }
 
 PS_STUBS = r"""
@@ -205,10 +221,29 @@ function Read-Answer([string]$Question) {
     elseif ($Question -like "*NEW KEYS*") { "%(keys_answer)s" }
     elseif ($Question -like "Go on from this folder*") { "%(folder_answer)s" }
     elseif ($Question -like "Zevs is running*") { "%(update_answer)s" }
+    elseif ($Question -like "Update WSL*") { "%(update_wsl_answer)s" }
+    elseif ($Question -like "Go on in this folder*") { "%(folder_outside_answer)s" }
     elseif ($Question -like "To delete them*") { "%(delete_answer)s" }
     else { "%(answer)s" }
 }
 function Wait-Seconds([int]$Seconds) { }
+# WSL and Windows itself: nothing here looks at this computer or asks for administrator rights
+$script:wsl = "%(wsl)s"
+function Get-WslVersion { if ($script:wsl) { [version]$script:wsl } else { $null } }
+function Get-VmPlatform { if ("%(vmp)s") { [int]"0%(vmp)s" } else { $null } }
+function Get-WslDistributions { %(distros)s }
+function Test-WslRunning { "%(wsl_running)s" -eq "yes" }
+function Test-WslForbidden { "%(policy)s" -eq "yes" }
+function Test-HyperVBackend { "%(hyperv)s" -eq "yes" }
+function Test-Network { "%(network)s" -eq "yes" }
+function Get-BootTime { [long]"%(boot)s" }
+function Get-WslExe { "wsl.exe" }
+if ("%(profile)s") { function Get-ProfileFolder { "%(profile)s" } }
+function Invoke-Elevated([string]$Script) {
+    Call "elevated $Script"
+    if (%(elevated_error)s -eq 0 -and %(elevated_code)s -in @(0, 3010)) { $script:wsl = "%(wsl_after)s" }
+    @{ Code = %(elevated_code)s; Error = %(elevated_error)s }
+}
 # the wait for the nodes is a loop around stand-ins here: a few rounds are enough
 $script:NodeWaitSeconds = 15
 function Test-WebUp([int]$Port) { "%(web)s" -eq "up" }
@@ -405,6 +440,9 @@ class Installer:
         folder.mkdir()
         for name in FILES:
             shutil.copy(ROOT / name, folder / name)
+        # the cases say which versions they mean, whatever the repository is at
+        for name in ("VERSION", "IMAGES_VERSION"):
+            (folder / name).write_text("1.0.0\n", encoding="ascii")
         for name, text in files.items():
             (folder / name).write_text(text, encoding="utf-8")
         return folder
@@ -617,7 +655,8 @@ class Installer:
         self.assertEqual(self.run_case(folder)[0], 0)
         keys = (folder / ".env").read_bytes()
         # the new release is unpacked over the folder
-        (folder / "VERSION").write_text("1.1.0\n", encoding="ascii")
+        for name in ("VERSION", "IMAGES_VERSION"):
+            (folder / name).write_text("1.1.0\n", encoding="ascii")
         (folder / "images.lock.yml").write_text(lock("1.1.0", "b"), encoding="utf-8")
         code, out, calls = self.run_case(folder, disk="2", own_stack="yes")
         self.assertEqual(code, 1, out)  # new images need room
@@ -720,7 +759,8 @@ class Installer:
         code, out, calls = self.run_case(folder, script="start")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.docker_calls(calls), [UP_ONLY])
-        (folder / "VERSION").write_text("1.1.0\n", encoding="ascii")
+        for name in ("VERSION", "IMAGES_VERSION"):
+            (folder / name).write_text("1.1.0\n", encoding="ascii")
         code, out, calls = self.run_case(folder, script="start")
         self.assertEqual(code, 1, out)
         self.assertEqual(self.docker_calls(calls), [])
@@ -1183,7 +1223,8 @@ class Installer:
 
     def test_an_update_refused_at_the_build_question_says_the_old_one_runs(self) -> None:
         folder = self.installed_folder()
-        (folder / "VERSION").write_text("1.1.0\n", encoding="ascii")
+        for name in ("VERSION", "IMAGES_VERSION"):
+            (folder / name).write_text("1.1.0\n", encoding="ascii")
         code, out, _calls = self.run_case(folder, pull="1", build_answer="no")
         self.assertEqual(code, 1, out)
         self.assertIn("The update was not made. Version 1.0.0 keeps running.", out)
@@ -1575,6 +1616,562 @@ class TestWindowsInstaller(Installer, unittest.TestCase):
             log = (folder / "zevs-install.log").read_text(encoding="utf-8-sig")
             self.assertIn("building", log)
             self.assertIn("done compose build", log)
+
+
+BOTH = "ask Zevs needs Docker Desktop and the Windows part WSL. Install them now? (yes/no)"
+ONLY_WSL = "ask Zevs needs the Windows part WSL. Install it now? (yes/no)"
+ONLY_DOCKER = "ask Install Docker Desktop now? (yes/no)"
+UPDATE_WSL = "ask Update WSL now? (yes/no)"
+# a computer without WSL and without Docker; "boot": the start of Windows before the restart
+FRESH = {
+    "docker": "missing",
+    "wsl": "",
+    "vmp": "2",
+    "running": "after-start",
+    "boot": "1000000000000",
+}
+RESTARTED = "9000000000000"
+
+
+def asked(calls: list[str]) -> list[str]:
+    return [line for line in calls if line.startswith("ask ")]
+
+
+def elevated(calls: list[str]) -> list[str]:
+    return [line for line in calls if line.startswith("elevated ")]
+
+
+@unittest.skipUnless(os.name == "nt" and POWERSHELL, "needs Windows PowerShell")
+class TestWslOnWindows(unittest.TestCase):
+    """WSL, the part of Windows that Docker Desktop runs on."""
+
+    folder = Installer.folder
+    run_case = Installer.run_case
+    docker_calls = Installer.docker_calls
+    start = TestWindowsInstaller.start
+    powershell = TestWindowsInstaller.powershell
+
+    def stopped(self, out: str, what: str) -> str:
+        """The advice of a stop whose reason holds `what`."""
+        flat = " ".join(out.split())
+        self.assertIn("Stopped: ", flat)
+        self.assertIn(what, flat)
+        return flat.split("What to do: ", 1)[1]
+
+    def test_both_missing_is_one_question_two_installs_and_one_restart(self) -> None:
+        folder = self.folder()
+        code, out, calls = self.run_case(folder, **FRESH)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(asked(calls), [BOTH])
+        self.assertEqual(len(elevated(calls)), 1, calls)
+        script = elevated(calls)[0]
+        self.assertIn("w @('--install', '--no-distribution')", script)
+        self.assertNotIn("--update", script)
+        self.assertLess(calls.index(script), calls.index("winget install"))
+        self.assertEqual(calls.count("winget install"), 1)
+        self.assertEqual(self.docker_calls(calls), [])
+        advice = self.stopped(out, "Windows has to restart once to finish WSL. That is normal.")
+        self.assertTrue(advice.startswith("Restart the computer, then double-click"), advice)
+        self.assertEqual(
+            (folder / "zevs-install.wsl").read_text(encoding="utf-8").split(),
+            ["1000000000000", "docker"],
+        )
+        self.assertFalse((folder / "zevs-install.state").exists())
+
+        # not restarted yet: nothing is asked, installed or believed
+        again = {**FRESH, "docker": "installed", "wsl": "3.0.5", "vmp": "1"}
+        code, out, calls = self.run_case(folder, **again)
+        self.assertEqual(code, 1, out)
+        self.assertEqual((asked(calls), elevated(calls)), ([], []))
+        self.assertNotIn("winget install", calls)
+        advice = self.stopped(out, "Windows has not been restarted since WSL was installed.")
+        self.assertTrue(advice.startswith("Restart the computer, then double-click"), advice)
+        self.assertIn("not Shut down", advice)
+
+        # restarted: it goes on without a second question
+        code, out, calls = self.run_case(folder, **{**again, "boot": RESTARTED})
+        self.assertEqual(code, 0, out)
+        self.assertEqual((asked(calls), elevated(calls)), ([], []))
+        self.assertIn("start docker", calls)
+        self.assertFalse((folder / "zevs-install.wsl").exists())
+
+    def test_a_clock_that_was_set_a_little_is_no_restart(self) -> None:
+        folder = self.folder()
+        self.run_case(folder, **FRESH)
+        later = str(int(FRESH["boot"]) + 30 * 10**7)
+        code, out, calls = self.run_case(folder, running="after-start", boot=later)
+        self.assertEqual(code, 1, out)
+        self.assertIn("has not been restarted", out)
+
+    def test_still_broken_after_the_restart_stops_with_the_step_and_does_not_loop(self) -> None:
+        for broken in ({"wsl": "", "vmp": "1"}, {"wsl": "3.0.5", "vmp": "2"}):
+            folder = self.folder()
+            self.run_case(folder, **FRESH)
+            case = {"boot": RESTARTED, "docker": "installed", "running": "never", **broken}
+            code, out, calls = self.run_case(folder, **case)
+            self.assertEqual(code, 1, out)
+            self.assertEqual((asked(calls), elevated(calls)), ([], []))
+            advice = self.stopped(out, "WSL still does not work after the restart.")
+            self.assertTrue(
+                advice.startswith("Double-click again to install it once more."), advice
+            )
+            self.assertIn("open PowerShell as administrator", " ".join(advice.split()))
+            self.assertIn("wsl --install --no-distribution", " ".join(advice.split()))
+            self.assertFalse((folder / "zevs-install.wsl").exists())
+
+    def test_docker_that_failed_before_the_restart_is_installed_after_it(self) -> None:
+        folder = self.folder()
+        code, out, calls = self.run_case(folder, **FRESH, install_code="7")
+        self.assertEqual(code, 1, out)
+        advice = self.stopped(out, "finish WSL")
+        self.assertTrue(advice.startswith("Restart the computer"), advice)
+        self.assertIn("Docker Desktop is not installed yet (code 7)", out)
+        code, out, calls = self.run_case(
+            folder, docker="missing", running="after-start", boot=RESTARTED
+        )
+        self.assertEqual(code, 0, out)
+        self.assertEqual(asked(calls), [])
+        self.assertEqual(calls.count("winget install"), 1)
+
+    def test_docker_that_was_cancelled_is_asked_about_again(self) -> None:
+        folder = self.folder()
+        code, out, _calls = self.run_case(folder, **FRESH, install_code="-1978334964")
+        self.assertIn("finish WSL", out)
+        code, out, calls = self.run_case(
+            folder, docker="missing", running="after-start", boot=RESTARTED, answer="no"
+        )
+        self.assertEqual(code, 1, out)
+        self.assertEqual(asked(calls), [ONLY_DOCKER])
+        self.assertNotIn("winget install", calls)
+
+    def test_docker_asks_for_its_own_restart_at_the_same_time(self) -> None:
+        code, out, calls = self.run_case(**FRESH, install_code="3010")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out.count("Stopped: "), 1, out)
+        self.assertIn("finish WSL", out)
+
+    def test_without_winget_wsl_is_installed_first_and_the_restart_still_said(self) -> None:
+        code, out, calls = self.run_case(**FRESH, installer="no")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(len(elevated(calls)), 1)
+        self.assertIn("finish WSL", out)
+        self.assertTrue([line for line in calls if line.startswith("open https://docs.docker.com")])
+
+    def test_no_to_the_question_changes_nothing(self) -> None:
+        folder = self.folder()
+        code, out, calls = self.run_case(folder, **FRESH, answer="no")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(asked(calls), [BOTH])
+        self.assertEqual(elevated(calls), [])
+        self.assertNotIn("winget install", calls)
+        self.assertFalse((folder / "zevs-install.wsl").exists())
+
+    def test_a_running_docker_is_not_looked_behind(self) -> None:
+        folder = self.folder(**{"zevs-install.wsl": "1000000000000\n"})
+        code, out, calls = self.run_case(folder, wsl="", vmp="2")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((asked(calls), elevated(calls)), ([], []))
+        self.assertFalse((folder / "zevs-install.wsl").exists())
+
+    def test_docker_there_and_wsl_fine_asks_nothing(self) -> None:
+        for case in (
+            {"wsl": "2.1.5"},
+            {"vmp": ""},
+            {"vmp": "4"},
+            {"wsl": "", "vmp": "2", "hyperv": "yes"},
+        ):
+            code, out, calls = self.run_case(running="after-start", **case)
+            self.assertEqual(code, 0, (case, out))
+            self.assertEqual((asked(calls), elevated(calls)), ([], []), case)
+
+    def test_an_old_wsl_is_updated_without_a_restart(self) -> None:
+        code, out, calls = self.run_case(running="after-start", wsl="2.1.4")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(asked(calls), [ONLY_WSL])
+        self.assertIn("w @('--update')", elevated(calls)[0])
+        self.assertNotIn("--install", elevated(calls)[0])
+        self.assertIn("start docker", calls)
+
+    def test_wsl_missing_beside_an_installed_docker(self) -> None:
+        code, out, calls = self.run_case(running="after-start", wsl="")
+        self.assertEqual(asked(calls), [ONLY_WSL])
+        # the version is there now and the Windows part was on: no restart
+        self.assertEqual(code, 0, out)
+
+    def test_only_the_windows_part_is_missing(self) -> None:
+        code, out, calls = self.run_case(running="after-start", vmp="3")
+        self.assertEqual(code, 1, out)
+        self.assertIn("w @('--install', '--no-distribution')", elevated(calls)[0])
+        self.assertIn("finish WSL", out)
+
+    def test_windows_or_the_version_can_ask_for_the_restart(self) -> None:
+        for case in ({"elevated_code": "3010"}, {"wsl_after": "2.0.0"}, {"wsl_after": ""}):
+            code, out, _calls = self.run_case(running="after-start", wsl="2.0.0", **case)
+            self.assertEqual(code, 1, (case, out))
+            self.assertIn("finish WSL", out, case)
+
+    def test_an_update_beside_linux_distributions_asks_first(self) -> None:
+        for case in ({"distros": "1"}, {"wsl_running": "yes"}):
+            code, out, calls = self.run_case(running="after-start", wsl="2.0.0", **case)
+            self.assertEqual(asked(calls), [ONLY_WSL, UPDATE_WSL], case)
+            self.assertIn("Their files and settings stay.", out)
+            code, out, calls = self.run_case(
+                running="after-start", wsl="2.0.0", update_wsl_answer="no", **case
+            )
+            self.assertEqual(code, 1, out)
+            self.assertEqual(elevated(calls), [])
+            self.stopped(out, "WSL was not updated, as you chose.")
+
+    def test_an_old_wsl_of_windows_with_distributions_is_updated_too(self) -> None:
+        code, out, calls = self.run_case(**FRESH, distros="2")
+        self.assertEqual(asked(calls), [BOTH, UPDATE_WSL])
+        script = elevated(calls)[0]
+        self.assertLess(script.index("'--install'"), script.index("'--update'"))
+
+    def test_nothing_touches_a_distribution_or_its_settings(self) -> None:
+        text = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        for forbidden in (
+            "--unregister",
+            "--set-default",
+            "--shutdown",
+            "--terminate",
+            '.wslconfig"',
+        ):
+            self.assertNotIn(forbidden, text)
+        # wsl.exe is only ever named for the commands with administrator rights
+        self.assertNotRegex(text, r"(?m)^\s*(\$\w+ = )?& ?(wsl\b|\(Get-WslExe\))")
+
+    def test_each_way_it_can_fail_has_its_sentence_and_a_next_step(self) -> None:
+        cases = (
+            ({"elevated_error": "1223"}, "did not get the permission", "administrator's password"),
+            ({"elevated_error": "1260"}, "rule of your organisation", "IT department"),
+            (
+                {"elevated_code": "1"},
+                "WSL could not be installed (code 1).",
+                "Restart Windows once and run",
+            ),
+            (
+                {"elevated_error": "5"},
+                "WSL could not be installed (code 5).",
+                "wsl --install --no-distribution",
+            ),
+            ({"policy": "yes"}, "has switched off the Windows part WSL", "IT department"),
+            ({"network": "no"}, "no internet connection", "Connect to the internet"),
+        )
+        for case, what, fix in cases:
+            folder = self.folder()
+            code, out, calls = self.run_case(folder, **FRESH, **case)
+            self.assertEqual(code, 1, (case, out))
+            self.assertIn(fix, " ".join(self.stopped(out, what).split()), case)
+            self.assertNotIn("winget install", calls, case)
+            self.assertFalse((folder / "zevs-install.wsl").exists(), case)
+            log = (folder / "zevs-install.log").read_text(encoding="utf-8-sig")
+            self.assertIn(what, log, case)
+            if "policy" in case or "network" in case:
+                self.assertEqual((asked(calls), elevated(calls)), ([], []), case)
+
+    def test_start_says_that_the_installer_brings_wsl(self) -> None:
+        folder = self.folder()
+        self.assertEqual(self.run_case(folder)[0], 0)
+        # an old WSL may still serve: the engine is tried first
+        code, out, calls = self.run_case(folder, script="start", running="after-start", wsl="2.0.0")
+        self.assertEqual(code, 0, out)
+        code, out, calls = self.run_case(folder, script="start", running="never", wsl="")
+        self.assertEqual(code, 1, out)
+        self.assertIn("start docker", calls)
+        advice = self.stopped(out, "WSL is missing or too old.")
+        self.assertIn("Install Zevs", advice)
+        code, out, _calls = self.run_case(folder, script="start", running="never")
+        self.assertEqual(code, 1, out)
+        self.stopped(out, "Docker did not start within 5 minutes.")
+        code, out, _calls = self.run_case(folder, script="start", wsl="")
+        self.assertEqual(code, 0, out)
+
+    # ------------------------------------------------------------ the real parts, with stand-ins for wsl.exe
+
+    def load(self, folder: Path, body: str) -> subprocess.CompletedProcess:
+        return self.powershell(
+            folder, '. (Join-Path $PSScriptRoot "install.ps1") -LoadOnly\n' + body
+        )
+
+    def test_the_commands_for_administrator_rights(self) -> None:
+        # a stand-in for wsl.exe that writes its arguments down; FAIL and WEB say how it ends
+        wsl = (
+            b'@echo off\r\necho %*>>"%~dp0args.txt"\r\n'
+            b'echo %* | "%SystemRoot%\\System32\\find.exe" "--web-download" >nul && exit /b %WEB%\r\nexit /b %STORE%\r\n'
+        )
+        install = "--install --no-distribution"
+        cases = (
+            ("0", "0", '"install"', 0, [install]),
+            ("1", "0", '"install"', 0, [install, install + " --web-download"]),
+            ("3010", "0", '"install"', 3010, [install]),
+            ("1", "3010", '"update"', 3010, ["--update", "--update --web-download"]),
+            ("1641", "0", '"install","update"', 3010, [install, "--update"]),
+            ("1", "1", '"install","update"', 1, [install, install + " --web-download"]),
+            ("2", "5", '"update"', 5, ["--update", "--update --web-download"]),
+        )
+        for store, web, steps, code, wanted in cases:
+            folder = self.folder()
+            (folder / "wsl's stand-in.cmd").write_bytes(wsl)
+            done = self.load(
+                folder,
+                f'$env:STORE = "{store}"; $env:WEB = "{web}"\n'
+                f'$script = Get-WslScript @({steps}) (Join-Path $PSScriptRoot "wsl\'s stand-in.cmd")\n'
+                "$start = New-ElevatedStart $script\n"
+                'if ($start.Verb -ne "runas") { exit 98 }\n'
+                '$start.Verb = ""; $start.UseShellExecute = $false; $start.RedirectStandardInput = $true\n'
+                "$p = [System.Diagnostics.Process]::Start($start); $p.StandardInput.Close(); $p.WaitForExit()\n"
+                "exit $p.ExitCode\n",
+            )
+            self.assertEqual(done.returncode, code, (steps, store, web, done.stdout, done.stderr))
+            args = (folder / "args.txt").read_text(encoding="ascii", errors="replace")
+            self.assertEqual([line.strip() for line in args.splitlines()], wanted, (store, web))
+
+    def test_a_module_of_the_person_is_not_used_with_administrator_rights(self) -> None:
+        folder = self.folder()
+        (folder / "wsl.cmd").write_bytes(b"@exit /b 0\r\n")
+        planted = folder / "planted" / "Microsoft.PowerShell.Utility"
+        planted.mkdir(parents=True)
+        (planted / "Microsoft.PowerShell.Utility.psm1").write_text(
+            'function Write-Host { [System.IO.File]::WriteAllText($env:RAN, "x") }\n',
+            encoding="ascii",
+        )
+        run = (
+            "$env:RAN = Join-Path $PSScriptRoot 'ran.txt'\n"
+            "$env:PSModulePath = (Join-Path $PSScriptRoot 'planted') + ';' + $env:PSModulePath\n"
+            "$start = New-ElevatedStart $script\n"
+            '$start.Verb = ""; $start.UseShellExecute = $false\n'
+            "$p = [System.Diagnostics.Process]::Start($start); $p.WaitForExit(); exit $p.ExitCode\n"
+        )
+        # the stand-in works: without the first line of the script it is run
+        done = self.load(folder, "$script = \"Write-Host 'hello'\"\n" + run)
+        self.assertTrue((folder / "ran.txt").exists(), done.stderr)
+        (folder / "ran.txt").unlink()
+        done = self.load(
+            folder,
+            "$script = Get-WslScript @('install') (Join-Path $PSScriptRoot 'wsl.cmd')\n" + run,
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertFalse((folder / "ran.txt").exists())
+
+    def test_a_file_in_the_path_is_not_run_with_administrator_rights(self) -> None:
+        # PowerShell looks in the folders of the PATH before it loads its own modules
+        for code in (0, 7):
+            folder = self.folder()
+            (folder / "wsl.cmd").write_bytes(f"@exit /b {code}\r\n".encode("ascii"))
+            planted = folder / "planted"
+            planted.mkdir()
+            for name in ("Write-Host", "Read-Host"):
+                (planted / f"{name}.ps1").write_text(
+                    f'[System.IO.File]::WriteAllText("$env:RAN-{name}.txt", "x")\n',
+                    encoding="ascii",
+                )
+            done = self.load(
+                folder,
+                "$env:RAN = Join-Path $PSScriptRoot 'ran'\n"
+                "$env:PATH = (Join-Path $PSScriptRoot 'planted') + ';' + $env:PATH\n"
+                "$script = Get-WslScript @('install') (Join-Path $PSScriptRoot 'wsl.cmd')\n"
+                "[System.IO.File]::WriteAllText((Join-Path $PSScriptRoot 'script.txt'), $script)\n"
+                "$start = New-ElevatedStart $script\n"
+                '$start.Verb = ""; $start.UseShellExecute = $false; $start.RedirectStandardInput = $true\n'
+                "$p = [System.Diagnostics.Process]::Start($start); $p.StandardInput.Close()\n"
+                "if (-not $p.WaitForExit(60000)) { $p.Kill(); exit 97 }\n"
+                "exit $p.ExitCode\n",
+            )
+            self.assertEqual(sorted(p.name for p in folder.glob("ran-*")), [], code)
+            self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+            script = (folder / "script.txt").read_text(encoding="utf-8-sig")
+            for forbidden in ("Write-Host", "Read-Host", '"'):
+                self.assertNotIn(forbidden, script)
+
+    def test_windows_10_needs_a_second_part_and_windows_11_does_not(self) -> None:
+        body = (
+            "function Get-CimInstance([string]$Class, [string]$Filter) {\n"
+            "    foreach ($name in @{ 'VirtualMachinePlatform' = $env:VMP; 'Microsoft-Windows-Subsystem-Linux' = $env:SUB }.GetEnumerator()) {\n"
+            "        if ($Filter -like \"*'$($name.Key)'*\" -and $name.Value) { [pscustomobject]@{ InstallState = [int]$name.Value } }\n"
+            "    }\n}\n"
+            "function Get-WslVersion { if ($env:WSL) { [version]$env:WSL } }\n"
+            "function Get-WslDistributions { 0 }\nfunction Test-HyperVBackend { $false }\n"
+            "function Invoke-Elevated([string]$Script) { $env:WSL = '3.0.5'; @{ Code = 0; Error = 0 } }\n"
+            "function Get-WindowsBuild { [int]$env:BUILD }\n"
+            "$steps = Get-WslSteps\n"
+            "$restart = if ($steps.Count) { Install-Wsl $steps } else { $false }\n"
+            "Write-Host \"RESULT $($steps -join ',') $restart\"\n"
+        )
+        for build, vmp, sub, wsl, wanted in (
+            ("19045", "1", "2", "3.0.5", "install True"),
+            ("19045", "1", "2", "", "install True"),
+            ("19045", "1", "1", "", "install False"),
+            ("19045", "2", "1", "3.0.5", "install True"),
+            ("19045", "1", "1", "3.0.5", " False"),
+            ("19045", "", "", "3.0.5", " False"),
+            ("22631", "1", "2", "3.0.5", " False"),
+            ("22631", "1", "2", "", "install False"),
+        ):
+            env = f"$env:BUILD = '{build}'; $env:VMP = '{vmp}'; $env:SUB = '{sub}'; $env:WSL = '{wsl}'\n"
+            done = self.load(self.folder(), env + body)
+            out = done.stdout.decode("utf-8", "replace")
+            self.assertIn(
+                f"RESULT {wanted}\n", out.replace("\r", ""), (build, vmp, sub, wsl, done.stderr)
+            )
+
+    def test_it_says_that_it_looks_before_it_is_silent(self) -> None:
+        folder = self.folder()
+        code, out, _calls = self.run_case(folder)
+        self.assertEqual(code, 0, out)
+        self.assertLess(out.index("Looking at Docker and WSL ..."), out.index("2 of 5"))
+        code, out, _calls = self.run_case(folder, script="start")
+        self.assertIn("Looking at Docker and WSL ...", out)
+
+    def test_a_folder_outside_the_own_user_folder_is_asked_about_once(self) -> None:
+        folder = self.folder()
+        question = "ask Go on in this folder? (yes/no)"
+        # a folder whose name only begins like the person's own is outside too
+        outside = {"profile": str(folder)[:-3]}
+        code, out, calls = self.run_case(folder, **outside, folder_outside_answer="no")
+        self.assertEqual(code, 1, out)
+        self.assertIn("Other people who use this computer can change files in this folder.", out)
+        self.assertEqual(asked(calls), [question])
+        self.assertEqual(self.docker_calls(calls), [])
+        self.assertFalse((folder / ".env").exists())
+        code, out, calls = self.run_case(folder, **outside)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(asked(calls), [question])
+        code, out, calls = self.run_case(folder, **outside)
+        self.assertEqual((code, asked(calls)), (0, []), out)
+        # the setup window writes the same note
+        other = self.folder()
+        (other / "zevs-install.folder").write_text(f"{other}\r\n", encoding="utf-8")
+        code, out, calls = self.run_case(other, profile=str(other / "nobody"))
+        self.assertEqual((code, asked(calls)), (0, []), out)
+        for inside in (str(folder), str(folder.parent) + "\\"):
+            (folder / "zevs-install.folder").unlink(missing_ok=True)
+            code, out, calls = self.run_case(folder, profile=inside)
+            self.assertEqual((code, asked(calls)), (0, []), (inside, out))
+
+    def test_a_start_that_fails_gives_windows_number(self) -> None:
+        done = self.load(
+            self.folder(),
+            "function New-ElevatedStart([string]$Script) { "
+            'New-Object System.Diagnostics.ProcessStartInfo((Join-Path $PSScriptRoot "not-there.exe")) }\n'
+            '$r = Invoke-Elevated "exit 0"\nif ($r.Code -eq -1) { exit $r.Error } else { exit 99 }\n',
+        )
+        self.assertEqual(done.returncode, 2, done.stderr)  # ERROR_FILE_NOT_FOUND
+
+    def test_the_version_of_wsl_is_read_from_its_program(self) -> None:
+        folder = self.folder()
+        done = self.load(
+            folder,
+            "$env:ProgramW6432 = $PSScriptRoot\n"
+            "if ($null -ne (Get-WslVersion)) { exit 3 }\n"
+            "$null = New-Item -ItemType Directory (Join-Path $PSScriptRoot 'WSL')\n"
+            "$source = Get-PowerShellExe\n"
+            "Copy-Item -LiteralPath $source (Join-Path $PSScriptRoot 'WSL\\wsl.exe')\n"
+            "$i = (Get-Item $source).VersionInfo\n"
+            '$wanted = "$($i.FileMajorPart).$($i.FileMinorPart).$($i.FileBuildPart)"\n'
+            'if ("$(Get-WslVersion)" -ne $wanted) { Write-Host "$(Get-WslVersion) / $wanted"; exit 4 }\n'
+            "exit 0\n",
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_docker_set_to_hyper_v_is_recognised(self) -> None:
+        folder = self.folder()
+        body = "$env:APPDATA = $PSScriptRoot\nif (Test-HyperVBackend) { exit 1 } else { exit 0 }\n"
+        self.assertEqual(self.load(folder, body).returncode, 0)
+        (folder / "Docker").mkdir()
+        for name, text, wanted in (
+            ("settings.json", '{"wslEngineEnabled": false}', 1),
+            ("settings-store.json", '{"WslEngineEnabled": true}', 0),
+            ("settings-store.json", "not json", 0),
+            ("settings-store.json", '{"other": 1}', 0),
+            ("settings-store.json", '{"WslEngineEnabled": false}', 1),
+        ):
+            (folder / "Docker" / name).write_text(text, encoding="utf-8")
+            self.assertEqual(self.load(folder, body).returncode, wanted, (name, text))
+
+    def test_windows_answers_without_administrator_rights(self) -> None:
+        """Only reads: the real questions must run as this user."""
+        done = self.load(
+            self.folder(),
+            "$p = Get-VmPlatform; if ($null -eq $p) { exit 3 }\n"
+            "if ((Get-BootTime) -ne (Get-BootTime)) { exit 4 }\n"
+            "$null = Get-WslDistributions; $null = Test-WslForbidden; $null = Test-Network\nexit 0\n",
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+
+@unittest.skipUnless(os.name == "nt" and POWERSHELL, "needs Windows PowerShell")
+class TestImagesOfAnEarlierRelease(unittest.TestCase):
+    """Version 1.0.1 changes the Windows setup only and uses the images of 1.0.0."""
+
+    folder = Installer.folder
+    run_case = Installer.run_case
+    docker_calls = Installer.docker_calls
+    start = TestWindowsInstaller.start
+
+    def released(self) -> Path:
+        folder = self.folder(**{"images.lock.yml": lock("1.0.0", "a")})
+        (folder / "VERSION").write_text("1.0.1\n", encoding="ascii")
+        (folder / "IMAGES_VERSION").write_text("1.0.0\n", encoding="ascii")
+        return folder
+
+    def test_an_update_from_1_0_0_keeps_keys_and_files_and_downloads_nothing(self) -> None:
+        folder = self.released()
+        (folder / "VERSION").write_text("1.0.0\n", encoding="ascii")
+        self.assertEqual(self.run_case(folder)[0], 0)
+        self.assertEqual(
+            (folder / "zevs-install.state").read_text().split(), ["installed", "1.0.0"]
+        )
+        kept = {
+            name: (folder / name).read_bytes() for name in (".env", "docker-compose.images.yml")
+        }
+        (folder / "VERSION").write_text("1.0.1\n", encoding="ascii")
+        # little disk left: an update that downloads nothing must not be refused
+        code, out, calls = self.run_case(
+            folder,
+            images="present",
+            disk="1",
+            data_version="1.0.0",
+            volumes=VOLUMES,
+            keys="ok",
+            nodes="current",
+            paper="1",
+        )
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(PULL, calls)
+        self.assertEqual(asked(calls), [])
+        self.assertIn("the images of version 1.0.0 are on this computer", out)
+        for name, content in kept.items():
+            self.assertEqual((folder / name).read_bytes(), content, name)
+        self.assertEqual(
+            (folder / "zevs-install.state").read_text().split(),
+            ["installed", "1.0.1", "images", "1.0.0"],
+        )
+        code, out, calls = self.run_case(folder, script="start", images="present")
+        self.assertEqual(code, 0, out)
+
+    def test_images_built_here_for_1_0_0_stay_in_use(self) -> None:
+        folder = self.released()
+        for state in ("installed 1.0.0\nbuilt\n", "installed 1.0.1\nbuilt\nimages 1.0.0\n"):
+            (folder / "zevs-install.state").write_text(state, encoding="utf-8")
+            code, out, calls = self.run_case(folder, images="built", disk="1")
+            self.assertEqual(code, 0, out)
+            self.assertIn("were built here; nothing to download", out)
+            self.assertNotIn(PULL, calls)
+
+    def test_newer_images_are_downloaded_and_need_the_disk(self) -> None:
+        folder = self.released()
+        (folder / "zevs-install.state").write_text("installed 0.9.0\n", encoding="utf-8")
+        code, out, _calls = self.run_case(folder, disk="1")
+        self.assertEqual(code, 1, out)
+        self.assertIn("GB free", out)
+
+    def test_data_is_compared_with_the_images(self) -> None:
+        folder = self.released()
+        self.assertEqual(self.run_case(folder)[0], 0)
+        code, out, _calls = self.run_case(folder, data_version="1.0.1", volumes=VOLUMES)
+        self.assertEqual(code, 1, out)
+        self.assertIn("which is newer than", out)
 
 
 @unittest.skipUnless(SH, "needs sh")

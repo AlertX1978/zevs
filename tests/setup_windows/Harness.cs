@@ -77,6 +77,11 @@ namespace ZevsSetup
                 Console.WriteLine("asked");
                 return Value("answer", "no") == "yes";
             };
+            flow.AskOutsideProfile = delegate
+            {
+                Console.WriteLine("asked outside");
+                return Value("outside", "no") == "yes";
+            };
             return flow;
         }
 

@@ -9,7 +9,9 @@ zlib versions).
 
 images.lock.yml (written by tools/publish_images.py after a push, then committed) fixes the images of the release
 by digest. Without it the release is a test release that uses the version tags. With it, the release is refused
-unless dist/zevs-sources-<version>.tar is there (tools/publish_images.py --collect). It writes SHA256SUMS with the
+unless dist/zevs-sources-<version>.tar is there (tools/publish_images.py --collect). The file IMAGES_VERSION names
+the version of the images: a release that changes only the installer keeps the images, and their published sources,
+of an earlier version, and needs no new source archive. It writes SHA256SUMS with the
 ZIP only (tools/build_setup.py then adds the setup file for Windows): the source archive is attached to the
 pre-release sources-<version>, with a sums file of its own.
 """
@@ -74,8 +76,9 @@ def build(commit: str = "HEAD") -> tuple[str, bytes]:
     version = git("show", f"{commit}:VERSION").decode("ascii").strip()
     stamp = time.gmtime(int(git("show", "-s", "--format=%ct", commit)))[:6]
     names = git("ls-tree", "-r", "-z", "--name-only", commit).decode("utf-8").split("\0")
+    images = git("show", f"{commit}:IMAGES_VERSION").decode("ascii").strip()
     if LOCK in names:
-        check_lock(git("show", f"{commit}:{LOCK}").decode("utf-8"), version)
+        check_lock(git("show", f"{commit}:{LOCK}").decode("utf-8"), images)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
         wanted = sorted(n for n in names if n)
@@ -96,9 +99,12 @@ def main() -> None:
     out = ROOT / "dist"
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         published = LOCK in archive.namelist()
+        images = archive.read("IMAGES_VERSION").decode("ascii").strip() if published else ""
     version = name.removeprefix("zevs-").removesuffix(".zip")
     sources = out / f"zevs-sources-{version}.tar"
-    if published and not sources.is_file():
+    if published and images != version:
+        print(f"Images of {images}: their sources are those of the pre-release sources-{images}.")
+    elif published and not sources.is_file():
         raise SystemExit(
             f"{sources} is missing: a release with fixed images offers their source packages. "
             "Run tools/publish_images.py --collect."

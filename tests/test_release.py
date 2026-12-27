@@ -65,6 +65,8 @@ class TestRelease(unittest.TestCase):
 class TestReleaseWithFixedImages(unittest.TestCase):
     """main() on a made-up release that has images.lock.yml, in a folder of its own."""
 
+    images = "1.0.0"
+
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -72,6 +74,7 @@ class TestReleaseWithFixedImages(unittest.TestCase):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as archive:
             archive.writestr(release.LOCK, "services: {}\n")
+            archive.writestr("IMAGES_VERSION", self.images + "\n")
         built = mock.patch.object(
             release, "build", lambda *a: ("zevs-1.0.0.zip", buffer.getvalue())
         )
@@ -95,6 +98,21 @@ class TestReleaseWithFixedImages(unittest.TestCase):
         # the source archive is attached to the pre-release sources-<version>, with a sums file of its own
         self.dist.mkdir()
         (self.dist / "zevs-sources-1.0.0.tar").write_bytes(b"sources")
+        release.main()
+        sums = (self.dist / "SHA256SUMS").read_text(encoding="ascii")
+        self.assertRegex(sums, r"^[0-9a-f]{64}  zevs-1\.0\.0\.zip\n$")
+
+
+class TestReleaseWithImagesOfAnEarlierVersion(TestReleaseWithFixedImages):
+    """A release that changes the installer only: its images and their sources are published already."""
+
+    images = "0.9.0"
+
+    def test_no_release_without_the_source_archive(self) -> None:
+        release.main()
+        self.assertTrue((self.dist / "zevs-1.0.0.zip").exists())
+
+    def test_the_checksums_name_only_what_the_release_holds(self) -> None:
         release.main()
         sums = (self.dist / "SHA256SUMS").read_text(encoding="ascii")
         self.assertRegex(sums, r"^[0-9a-f]{64}  zevs-1\.0\.0\.zip\n$")

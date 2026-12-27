@@ -38,7 +38,7 @@ CODE = ("Payload.cs", "Flow.cs", "SetupForm.cs", "Program.cs")
 RESOURCES = ("zevs.ico", "zevs-setup-uninstall.ps1", "zevs-setup-start.cmd")
 LIBRARIES = ("System.dll", "System.Drawing.dll", "System.Windows.Forms.dll")
 LIBRARIES += ("System.IO.Compression.dll",)
-# install.ps1 begins both of its "restart Windows" texts so; setup recognises them by it
+# install.ps1 begins each of its "restart Windows" texts so; setup recognises them by it
 RESTART_ADVICE = "Restart the computer, then double-click"
 
 INFO = """\
@@ -77,6 +77,34 @@ def check_payload(data: bytes, version: str) -> None:
         )
 
 
+def metadata_start(data: bytes) -> int:
+    """
+    Where the .NET metadata begins, as the headers of the program say. Its first four letters are not searched
+    for: the embedded ZIP may hold them too.
+    """
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    count, optional_size = (struct.unpack_from("<H", data, pe + at)[0] for at in (6, 20))
+    optional = pe + 24
+    directories = optional + (112 if struct.unpack_from("<H", data, optional)[0] == 0x20B else 96)
+    sections = [
+        struct.unpack_from("<IIII", data, optional + optional_size + 40 * number + 8)
+        for number in range(count)
+    ]
+
+    def offset(address: int) -> int:
+        for virtual_size, virtual, raw_size, raw in sections:
+            if virtual <= address < virtual + max(virtual_size, raw_size):
+                return raw + address - virtual
+        raise SystemExit("the compiled file is not laid out as expected")
+
+    # directory 14 is the .NET header; the metadata's address is 8 bytes into it
+    header = offset(struct.unpack_from("<I", data, directories + 14 * 8)[0])
+    start = offset(struct.unpack_from("<I", data, header + 8)[0])
+    if data[start : start + 4] != b"BSJB":
+        raise SystemExit("the compiled file is not laid out as expected")
+    return start
+
+
 def normalise(path: Path) -> None:
     """Replaces the compile time, the checksum and the module number by values from the content."""
     data = bytearray(path.read_bytes())
@@ -85,7 +113,7 @@ def normalise(path: Path) -> None:
     data[stamp : stamp + 4] = bytes(4)
     data[checksum : checksum + 4] = bytes(4)
     # the module number (MVID) is the only entry of the #GUID heap of the .NET metadata
-    metadata = data.index(b"BSJB")
+    metadata = metadata_start(data)
     length = struct.unpack_from("<I", data, metadata + 12)[0]
     at = metadata + 16 + length + 2
     streams = struct.unpack_from("<H", data, at)[0]

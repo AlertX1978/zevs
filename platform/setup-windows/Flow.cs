@@ -95,7 +95,7 @@ namespace ZevsSetup
     /// <summary>Reads what install.ps1 wrote, to say in our window how it ended.</summary>
     public class Report
     {
-        // the two places where install.ps1 asks for a restart of Windows both begin their advice so
+        // each place where install.ps1 asks for a restart of Windows begins its advice so
         public const string RestartAdvice = "Restart the computer, then double-click";
 
         readonly string folder;
@@ -340,6 +340,11 @@ namespace ZevsSetup
         public Log Log;
         /// <summary>Asks the person whether setup goes on by itself after a restart.</summary>
         public Func<bool> AskGoOnAfterRestart;
+        /// <summary>Asks whether a folder outside the person's own user folder is to be used.</summary>
+        public Func<string, bool> AskOutsideProfile;
+        public const string OthersCanChange = "Other people who use this computer can change files in this folder. Your own user folder is safer.";
+        /// <summary>install.ps1 reads it and does not ask a second time.</summary>
+        public const string FolderNote = "zevs-install.folder";
         /// <summary>Says what is going on.</summary>
         public Action<string> Say;
 
@@ -350,8 +355,14 @@ namespace ZevsSetup
             try
             {
                 string folder = Folders.Check(chosen, Machine);
+                string note = Path.Combine(folder, FolderNote);
+                bool outside = !Machine.Inside(folder, Machine.Profile) && !(File.Exists(note)
+                    && String.Equals(File.ReadAllText(note).Trim(), folder, StringComparison.OrdinalIgnoreCase));
+                if (outside && !AskOutsideProfile(folder))
+                    throw new Refusal("Nothing was installed. Choose a folder in your own user folder, then press Try again.");
                 Say("Putting Zevs into the folder ...");
                 Payload.Unpack(folder, Log);
+                if (outside) File.WriteAllText(note, folder + Environment.NewLine);
                 Report report = new Report(folder);
                 Say("The black window asks you questions. Answer there.");
                 installLog = Path.Combine(folder, "zevs-install.log");

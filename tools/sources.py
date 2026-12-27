@@ -451,9 +451,11 @@ def images_of(version: str) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--list", action="store_true", help="say what would be collected")
-    parser.add_argument("--images", nargs="+", help="other image names than those of VERSION")
+    parser.add_argument(
+        "--images", nargs="+", help="other image names than those of IMAGES_VERSION"
+    )
     args = parser.parse_args()
-    version = (ROOT / "VERSION").read_text(encoding="ascii").strip()
+    version = (ROOT / "IMAGES_VERSION").read_text(encoding="ascii").strip()
     files = plan(args.images or images_of(version))
     if args.list:
         for file in files:

@@ -86,14 +86,14 @@ Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader
    SHA-256 with the line in `SHA256SUMS`: in PowerShell type `Get-FileHash`, a space, drag the file into the window and
    press Enter. Capital or small letters do not matter. Only if the two are the same, press **More info**, then
    **Run anyway**. If there is no such choice, see [Windows warnings](docs/INSTALL.md#windows-warnings).
-3. Double-click the file and press **Install**. Answer the questions in the black window. If Docker is missing, it
-   asks before it installs Docker Desktop. [More about Docker](docs/INSTALL.md#docker). If Windows restarts and
-   nothing goes on, open **Zevs** in the Start menu, or double-click the setup file again.
+3. Double-click the file and press **Install**. Answer the questions in the black window. If Docker Desktop or
+   WSL (the Windows part that Docker runs on) is missing, it asks once and installs both. Windows asks for permission,
+   and this takes some minutes. [More about Docker](docs/INSTALL.md#docker). If Windows has to restart, that is
+   normal: restart, and the installation goes on. If nothing goes on, open **Zevs** in the Start menu, or
+   double-click the setup file again.
 
-   **If Docker says "Windows Subsystem for Linux (WSL) is not installed":** this is normal on a computer that never had
-   Docker. Open the Start menu, type **PowerShell**, right-click it, choose **Run as administrator**, type
-   `wsl --install --no-distribution` and press Enter. Then restart the computer and open **Zevs** in the Start menu, or
-   double-click the setup file again. It goes on from there.
+   Only if the installer or Docker still says that WSL is missing or too old, install it
+   [by hand](docs/INSTALL.md#wsl-by-hand).
 4. Wait for the download; it can take a while. Your browser then opens <http://127.0.0.1:3400>. The password is the
    `PLATFORM_PASSWORD` line in the file `.env` in the folder `C:\Users\<your name>\Zevs` (or the folder you chose).
    Right-click `.env`, choose **Open with**, then **Notepad**.
@@ -108,7 +108,7 @@ Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader
 4. Start the installer. On Windows double-click **Install Zevs.cmd**. On Linux and macOS open a terminal in the
    folder and run `sh install.sh`. If Windows warns or blocks the file, see
    [Windows warnings](docs/INSTALL.md#windows-warnings).
-5. Answer the questions of the installer. If Docker is missing, it asks before it installs Docker Desktop.
+5. Answer the questions of the installer. If Docker is missing (on Windows also WSL), it asks before it installs it.
    [More about Docker](docs/INSTALL.md#docker).
 6. Wait for the download. Your browser then opens <http://127.0.0.1:3400>.
 7. Sign in. The password is the `PLATFORM_PASSWORD` line in the file `.env` in the folder. On Windows right-click

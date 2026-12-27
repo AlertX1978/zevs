@@ -21,8 +21,8 @@ A virtual machine needs nested virtualisation for Docker Desktop to start in it.
    installed. Note whether winget asks to accept source terms and whether that question is visible before it is
    answered. Note that Docker Desktop shows its Subscription Service Agreement itself at the first start (the
    installer must not have accepted it).
-6. If it asks for a restart, restart and double-click again. Expected: it goes on. Note what Docker or WSL ask by
-   themselves (WSL update, licence window, sign-in offer, survey).
+6. If it asks for a restart, restart and double-click again. Expected: it goes on, without a second question. Note
+   what Docker or WSL ask by themselves (WSL update, licence window, sign-in offer, survey).
 7. Note the time of each of the five steps, the highest memory use and the size of the download. Expected: the images
    are downloaded (not built), the browser opens,
    the password from `.env` signs in.
@@ -36,6 +36,24 @@ A virtual machine needs nested virtualisation for Docker Desktop to start in it.
     then type `DELETE` (data gone).
 
 Repeat steps 3 to 7 once on a computer without winget (older Windows image) and once with port 3400 taken.
+
+## WSL
+
+On a computer that never had WSL or Docker (a new Windows 10 22H2 and a new Windows 11):
+
+1. One question for Docker Desktop and WSL, at most two permission windows, one restart. After the restart no second
+   question, and Docker starts. No Linux distribution is added (`wsl -l -v` lists only Docker's own).
+2. Answer **No** in the permission window: a clear sentence, nothing installed. Run again and allow it.
+3. Without internet, and on a computer where the Microsoft Store is blocked: note what the black window says.
+4. With a standard account and an administrator's password.
+5. After the question, choose **Shut down** instead of **Restart**, start again: it must ask for a restart.
+6. On a computer with an old WSL and an own Linux distribution: it asks before the update; the distribution, its
+   files and the default distribution are unchanged afterwards.
+
+Result so far: in December 2026 the published Zevs-Setup-1.0.0.exe was run on a computer without Docker. It installed
+Docker Desktop; Docker Desktop then said "Windows Subsystem for Linux (WSL) is not installed" and asked for
+`wsl --install` and a restart. After the restart the setup file had to be started again. Version 1.0.1 installs WSL
+itself. It has not been run on a clean computer yet.
 
 ## The setup file for Windows
 

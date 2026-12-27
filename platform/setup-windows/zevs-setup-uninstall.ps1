@@ -4,34 +4,48 @@
 param(
     # only take the entries away (uninstall.ps1 calls it so after it removed Zevs)
     [switch]$RemoveOnly,
-    [string]$Key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Zevs"
+    [string]$Key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Zevs",
+    [string]$RunOnce = "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce"
 )
 
-function Remove-ZevsEntries([string]$Folder, [string]$EntryKey) {
+function Remove-ZevsEntries([string]$Folder, [string]$EntryKey, [string]$RunOnceKey) {
+    # what would go on installing after the next restart, if it starts from this folder
+    $next = (Get-ItemProperty -LiteralPath $RunOnceKey -ErrorAction SilentlyContinue).ZevsSetup
+    $mine = '"' + (Join-Path $Folder "Install Zevs.cmd") + '"'
+    if ($next -and $next.IndexOf($mine, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        Remove-ItemProperty -LiteralPath $RunOnceKey -Name "ZevsSetup" -ErrorAction Stop
+    }
     $entry = Get-ItemProperty -LiteralPath $EntryKey -ErrorAction SilentlyContinue
     # the entries of another Zevs folder stay
     if (-not $entry -or "$($entry.InstallLocation)".TrimEnd("\") -ne $Folder.TrimEnd("\")) { return }
     foreach ($link in @($entry.ZevsStartMenu, $entry.ZevsDesktop)) {
         if ($link -and $link.EndsWith(".lnk") -and (Test-Path -LiteralPath $link)) {
-            Remove-Item -LiteralPath $link -Force
+            # a locked icon stops here: the entry stays, so that it can be tried again
+            Remove-Item -LiteralPath $link -Force -ErrorAction Stop
         }
     }
-    Remove-Item -LiteralPath $EntryKey -Recurse -Force
+    Remove-Item -LiteralPath $EntryKey -Recurse -Force -ErrorAction Stop
     # what the icons ran goes with them, never before them
     $starter = Join-Path $Folder "zevs-setup-start.cmd"
     if (Test-Path -LiteralPath $starter) { Remove-Item -LiteralPath $starter -Force }
 }
 
-if ($RemoveOnly) { Remove-ZevsEntries $PSScriptRoot $Key; return }
-
 $EntryKeyToRemove = $Key
+$RunOnceToRemove = $RunOnce
+$NotRemoved = "The Zevs icon could not be removed. Close programs that hold it and run the uninstall again, or delete it by hand."
+if ($RemoveOnly) {
+    try { Remove-ZevsEntries $PSScriptRoot $EntryKeyToRemove $RunOnceToRemove }
+    catch { Write-Host $NotRemoved }
+    return
+}
+
 . (Join-Path $PSScriptRoot "uninstall.ps1") -LoadOnly
 # without Docker, uninstall.ps1 cannot run: the entries can still be taken away
 if (-not (Find-Docker)) {
     Write-Host "Docker is not installed any more, so Zevs cannot run. Its files and any Docker data are left alone."
     if (Test-Yes (Read-Answer "Remove the Windows entries of Zevs? (yes/no)")) {
-        try { Remove-ZevsEntries $PSScriptRoot $EntryKeyToRemove }
-        catch { Write-Host "The Start menu entry could not be removed; delete it by hand." }
+        try { Remove-ZevsEntries $PSScriptRoot $EntryKeyToRemove $RunOnceToRemove }
+        catch { Write-Host $NotRemoved }
     } else { Write-Host "Nothing was changed." }
     Write-Host ""
     Read-Host "Press Enter to close this window" | Out-Null
@@ -47,8 +61,8 @@ function Invoke-Docker([string[]]$Arguments) {
 }
 $result = Invoke-Uninstall
 if ($script:ZevsRemoved) {
-    try { Remove-ZevsEntries $PSScriptRoot $EntryKeyToRemove }
-    catch { Write-Host "The Start menu entry could not be removed; delete it by hand." }
+    try { Remove-ZevsEntries $PSScriptRoot $EntryKeyToRemove $RunOnceToRemove }
+    catch { Write-Host $NotRemoved }
 }
 Write-Host ""
 Read-Host "Press Enter to close this window" | Out-Null

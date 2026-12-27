@@ -19,7 +19,14 @@ SKIP_DIRS = {
 }
 # Untracked files a working folder can have: the secrets made at first start and what the installer writes.
 # In a Git worktree ".git" is a file that names a folder of this computer.
-SKIP_FILES = {".env", "zevs-install.log", "zevs-install.state", ".git"}
+SKIP_FILES = {
+    ".env",
+    "zevs-install.log",
+    "zevs-install.state",
+    "zevs-install.wsl",
+    "zevs-install.folder",
+    ".git",
+}
 # The only files that are not text. Every other file has to be UTF-8, so that the tests can read it.
 BINARY_TYPES = (".png", ".jpg", ".ico")
 

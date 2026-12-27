@@ -135,7 +135,7 @@ namespace ZevsSetup
         static readonly string[] Carried =
         {
             ".env", "docker-compose.override.yml", "docker-compose.override.yaml", "compose.override.yml",
-            "compose.override.yaml", "zevs-install.log", "zevs-install.state", "desktop.ini"
+            "compose.override.yaml", "zevs-install.log", "zevs-install.state", "zevs-install.folder", "zevs-install.wsl", "desktop.ini"
         };
 
         readonly byte[] data;
@@ -358,7 +358,7 @@ namespace ZevsSetup
                     {
                         string target = Path.Combine(folder, done[i]);
                         string kept = Path.Combine(old, done[i]);
-                        if (File.Exists(target)) File.Delete(target);
+                        if (File.Exists(target)) Patiently(delegate { File.Delete(target); });
                         if (File.Exists(kept)) Move(kept, target);
                     }
                     catch (IOException) { back = false; }

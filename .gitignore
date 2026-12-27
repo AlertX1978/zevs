@@ -28,6 +28,8 @@ platform/web/e2e/.out/
 # written by the installer
 zevs-install.log
 zevs-install.state
+zevs-install.wsl
+zevs-install.folder
 # the image digests in use (a copy of images.lock.yml)
 docker-compose.images.yml
 docker-compose.images.yml.old

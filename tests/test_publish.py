@@ -207,6 +207,7 @@ class TestPublishing(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
         (self.folder / "VERSION").write_text("1.0.0\n", encoding="ascii")
+        (self.folder / "IMAGES_VERSION").write_text("1.0.0\n", encoding="ascii")
         (self.folder / "words.txt").write_text(WORD + "\n", encoding="utf-8")
         self.lock = self.folder / publish.LOCK
         self.calls: list[tuple[str, ...]] = []
@@ -288,6 +289,13 @@ class TestPublishing(unittest.TestCase):
         with mock.patch.multiple(publish, **patches), mock.patch("builtins.print", say):
             with mock.patch.object(sys, "argv", ["publish_images.py", *arguments]):
                 publish.main()
+
+    def test_no_push_while_the_release_keeps_the_images_of_an_earlier_one(self) -> None:
+        (self.folder / "VERSION").write_text("1.0.1\n", encoding="ascii")
+        for flag in ("--push", "--collect"):
+            with self.assertRaisesRegex(SystemExit, "IMAGES_VERSION is 1.0.0 and VERSION is 1.0.1"):
+                self.run_main(flag, "--private-words", str(self.folder / "words.txt"))
+        self.assertEqual(self.calls, [])
 
     def pushes(self) -> int:
         return len([c for c in self.calls if "push" in c])

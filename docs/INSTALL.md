@@ -10,8 +10,8 @@ a log, `%TEMP%\zevs-setup.log`, without any password or key.
 
 After the installation, or before a restart that Docker needs, it adds, for your Windows user only, **Zevs** in the
 Start menu, a **Zevs** desktop icon if you left that box ticked, and an entry in **Installed apps**. **Zevs** starts an
-installed Zevs, and goes on with an installation that is not finished. If Windows has to restart for Docker Desktop,
-setup asks whether the installation should go on by itself after you sign in again. Windows does this for
+installed Zevs, and goes on with an installation that is not finished. If Windows has to restart for WSL or Docker
+Desktop, setup asks whether the installation should go on by itself after you sign in again. Windows does this for
 administrator accounts only; if no black window opens, open **Zevs** in the Start menu.
 
 What the installer did, and why it stopped, is in `zevs-install.log` in the folder of Zevs.
@@ -40,7 +40,8 @@ built.
 
 Your keys are in the folder of Zevs, in the file `.env`. Do not unpack Zevs into a folder that OneDrive or another
 service copies to the cloud. On Windows use `C:\Users\<your name>\Zevs`. The installer says so when the folder is
-inside OneDrive.
+inside OneDrive. In a folder outside your own user folder other people who use the computer can change the files; the
+installer asks once before it goes on there.
 
 ## Windows warnings
 
@@ -57,24 +58,36 @@ Control off for this. If the file is still blocked, Zevs cannot be installed on 
 
 ## Docker
 
-The installer installs Docker Desktop only after you say yes (Windows, and macOS with Homebrew). On Linux it names
+The installer installs Docker Desktop, and on Windows WSL, only after you say yes (Windows, and macOS with
+Homebrew). On Linux it names
 Docker's own instructions. Docker Desktop is free for personal use and small companies. The installer does not accept
 Docker's terms for you: Docker Desktop shows its Subscription Service Agreement when it first starts. If Windows has
 to restart, run the installer again afterwards.
 
 What you may meet on Windows:
 
-- Windows asks for administrator permission while Docker Desktop is installed: press **Yes**.
+- Docker Desktop runs on WSL, the Windows Subsystem for Linux. The installer looks whether WSL is there, is at least
+  version 2.1.5 and whether the Windows part Virtual Machine Platform is on. If not, it asks once for WSL and Docker
+  Desktop together and installs WSL without a Linux distribution. At most one restart is needed for both.
+- Linux distributions that you already have are not changed. If WSL has to be updated, running Linux programs stop;
+  the installer asks first.
+- Windows asks for permission twice at most, for WSL and for Docker Desktop: press **Yes**. With a standard account
+  an administrator has to type the password there.
+- A rule of a company can forbid WSL. Then only the IT department can help.
 - When Docker Desktop first starts, read its terms and press **Accept**. You can skip the sign-in and the questions
   about you.
-- If Docker says that WSL is missing or too old: open the Start menu, type PowerShell, right-click it and choose
-  **Run as administrator**. If WSL is missing, type `wsl --install --no-distribution`. If it is too old, type
-  `wsl --update`. Press Enter, restart the computer, then open **Zevs** in the Start menu or double-click
-  the setup file again (with the ZIP: **Install Zevs**).
 - The installer waits 5 minutes for Docker. If it says "Docker did not start within 5 minutes", finish what Docker
   Desktop asks, then double-click **Install Zevs** again. Nothing is lost.
 - In Docker Desktop, **Settings**, **General**, switch on **Start Docker Desktop when you sign in**. Otherwise Zevs
   is off after each restart of the computer, and no strategy runs.
+
+### WSL by hand
+
+Only needed if the installer could not do it. Run Windows Update first. Then open the Start menu, type PowerShell,
+right-click it and choose **Run as administrator**. If WSL is missing, type `wsl --install --no-distribution`. If it
+is too old, type `wsl --update`. If the Microsoft Store does not work, add `--web-download` to the command. Press
+Enter, restart the computer (choose **Restart**, not Shut down), then open **Zevs** in the Start menu or double-click
+the setup file again (with the ZIP: **Install Zevs**).
 
 ## Memory
 

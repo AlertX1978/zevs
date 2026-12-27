@@ -65,6 +65,8 @@ stop_install() {
 }
 
 version() { head -n 1 "$ROOT/VERSION" | tr -d '\r'; }
+# The version of the ready-made images. A release that only changes the Windows setup keeps those of an earlier one.
+images_version() { head -n 1 "$ROOT/IMAGES_VERSION" | tr -d '\r'; }
 
 # ------------------------------------------------------------------ what the computer has
 os_name() { uname -s; }
@@ -221,6 +223,16 @@ check_computer() {
 # Has this version been installed here before?
 installed() { [ -f "$STATE" ] && [ "$(head -n 1 "$STATE" | tr -d '\r')" = "installed $(version)" ]; }
 
+# Were the images of this version installed here before? A line "images X" of the state file names them when
+# they are not those of the installed version.
+same_images() {
+  [ -f "$STATE" ] || return 1
+  had=$(head -n 1 "$STATE" | tr -d '\r' | sed -n 's/^installed //p')
+  [ -n "$had" ] || return 1
+  named=$(tr -d '\r' <"$STATE" | sed -n 's/^images //p')
+  [ "${named:-$had}" = "$(images_version)" ]
+}
+
 # The computer's memory and free disk for the way that is about to be taken.
 check_needs() {
   what="Zevs"
@@ -234,7 +246,7 @@ check_needs() {
   memory=$(memory_gb)
   [ "$memory" -ge "$least" ] || stop_install "This computer has $memory GB of memory; $what needs a computer with at least $least GB." "Use a computer with more memory."
   disk=$(free_disk_gb)
-  if ! installed && [ "$disk" -lt "$need" ]; then
+  if ! same_images && [ "$disk" -lt "$need" ]; then
     stop_install "There are $disk GB free on the disk; $what needs about $need GB." "Free some space, then run the installer again."
   fi
 }
@@ -399,7 +411,7 @@ check_installation() {
 # images.lock.yml of another version (left over when a release was unpacked over an older one).
 check_lock_version() {
   [ -f "$LOCK" ] || return 0
-  if grep -E '^[[:space:]]+image: ' "$LOCK" | grep -qvF ":$(version)@sha256:"; then
+  if grep -E '^[[:space:]]+image: ' "$LOCK" | grep -qvF ":$(images_version)@sha256:"; then
     stop_install "images.lock.yml in this folder belongs to another version than $(version)." "Unpack the release into an empty folder, copy your .env into it and run the installer there."
   fi
 }
@@ -409,7 +421,7 @@ target_node_image() {
   if [ -f "$LOCK" ] && ! arm_processor; then
     image=$(sed -n 's|^[[:space:]]*image: \([^[:space:]]*/zevs-node:[^[:space:]]*\).*|\1|p' "$LOCK" | head -n 1)
   fi
-  echo "${image:-ghcr.io/alertx1978/zevs-node:$(version)}"
+  echo "${image:-ghcr.io/alertx1978/zevs-node:$(images_version)}"
 }
 
 # The files the next `up` of the installer reads, in order: the fixed images come last and win.
@@ -654,7 +666,7 @@ keep_pins() {
   rm -f "$PINS.old"
 }
 # Line 2 of the state file: the images of this installed version were built here.
-built_here() { installed && [ "$(sed -n 2p "$STATE" | tr -d '\r')" = built ]; }
+built_here() { same_images && [ "$(sed -n 2p "$STATE" | tr -d '\r')" = built ]; }
 
 image_names() { ask_docker compose --profile forecast config --images; }
 images_present() {
@@ -713,14 +725,14 @@ get_images() {
     remove_pins
     if images_present; then
       built=yes
-      say "4 of 5: the images of version $(version) were built here; nothing to download."
+      say "4 of 5: the images of version $(images_version) were built here; nothing to download."
       return 0
     fi
   fi
   if arm_processor; then remove_pins; else set_pins; fi
   check_config
   if images_present; then
-    say "4 of 5: the images of version $(version) are on this computer; nothing to download."
+    say "4 of 5: the images of version $(images_version) are on this computer; nothing to download."
     return 0
   fi
   if arm_processor; then
@@ -729,7 +741,7 @@ get_images() {
     say "4 of 5: downloading Zevs ($DOWNLOAD_SIZE; less for an update)."
     pull_images && return 0
     code=$?
-    ! installed || stop_install "Images of this installed version are missing and the download did not work (code $code)." "Check the internet connection, then run the installer again."
+    ! same_images || stop_install "Images of this installed version are missing and the download did not work (code $code)." "Check the internet connection, then run the installer again."
     remove_pins
     confirm_build "The download did not work (code $code); Docker's messages are above." "Check the internet connection, then run the installer again; finished parts of the download are kept."
   fi
@@ -768,7 +780,7 @@ check_stored_data() {
   [ -n "$stored" ] || stop_install "$unsaid" "$again"
   case "$stored" in
     [0-9]*.[0-9]*.[0-9]*)
-      ! newer "$stored" "$(version)" || stop_install "The data on this computer was written by Zevs $stored, which is newer than this $(version)." "Install version $stored or a newer one."
+      ! newer "$stored" "$(images_version)" || stop_install "The data on this computer was written by Zevs $stored, which is newer than this $(version)." "Install version $stored or a newer one."
       ;;
   esac
   if [ "$keys" = other ] && [ "$new_keys_confirmed" != yes ]; then
@@ -810,6 +822,7 @@ wait_web() {
       if ! { {
         echo "installed $(version)"
         [ "$built" != yes ] || echo built
+        [ "$(images_version)" = "$(version)" ] || echo "images $(images_version)"
       } >"$STATE.new" && mv -f "$STATE.new" "$STATE"; }; then
         say "Note: zevs-install.state could not be written; sh start.sh needs it. Free some disk space and run the installer again."
       fi

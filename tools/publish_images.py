@@ -1,5 +1,5 @@
 """
-Builds the ready-made images of the version in VERSION, checks what is inside them, and publishes them.
+Builds the ready-made images of the version in IMAGES_VERSION, checks what is inside them, and publishes them.
 
 Usage, from the repository root:
     python tools/publish_images.py --private-words FILE             dry run: build, check, say what would be pushed
@@ -393,13 +393,19 @@ def main() -> None:
         raise SystemExit("--collect first, then --push: the sources are offered before the images.")
     words = read_words(args.private_words) if args.private_words else []
     private = words_pattern(words)
-    version = (ROOT / "VERSION").read_text(encoding="ascii").strip()
+    release = (ROOT / "VERSION").read_text(encoding="ascii").strip()
+    version = (ROOT / "IMAGES_VERSION").read_text(encoding="ascii").strip()
+    if (args.push or args.collect) and version != release:
+        raise SystemExit(
+            f"IMAGES_VERSION is {version} and VERSION is {release}: this release uses the published images of "
+            f"{version}. To publish new images, write {release} into IMAGES_VERSION and docker-compose.yml."
+        )
     if private is None:
         print("WARNING: no private words given; only the general checks run.")
     if (args.push or args.collect) and f":{version}@" in committed_lock():
         raise SystemExit(
             f"The images of version {version} are published already ({LOCK} is committed). Pushing again would "
-            "move their tags: give this release a new version number in VERSION."
+            "move their tags: give this release a new version number in VERSION and IMAGES_VERSION."
         )
 
     with tempfile.TemporaryDirectory(prefix="zevs-publish-") as temporary:
