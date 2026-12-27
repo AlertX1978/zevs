@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: limit buy 0.04 % below a down bar, profit-scaled armed trail (2.3b), SL 0.5 %",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "sig",
+      "type": "calculus",
+      "params": {
+        "expr": "close < open"
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "re",
+      "type": "limit_entry",
+      "params": {
+        "side": "buy",
+        "offset_pct": 0.04,
+        "post_only": true,
+        "expire_bars": 4
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 0.5
+      }
+    },
+    {
+      "id": "trail",
+      "type": "armed_trailing_exit",
+      "params": {
+        "arm_kind": "profit_pct",
+        "arm_profit_pct": 0.05,
+        "trail_kind": "profit_steps",
+        "ps_start_profit": 0.05,
+        "ps_start_distance": 0.05,
+        "ps_profit_step": 0.03,
+        "ps_distance_step": 0.05,
+        "ps_max_distance": 0.6
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "sig",
+      "source_port": "out",
+      "target": "re",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "re",
+      "target_port": "size"
+    }
+  ]
+}

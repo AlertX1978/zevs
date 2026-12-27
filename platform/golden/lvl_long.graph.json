@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: long, SL 1 %, TP 2 % (exits at the level)",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "flat",
+      "type": "calculus",
+      "params": {
+        "expr": "position_qty == 0"
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 1.0
+      }
+    },
+    {
+      "id": "go",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 1.0
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 2.0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "flat",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "go",
+      "target_port": "size"
+    }
+  ]
+}

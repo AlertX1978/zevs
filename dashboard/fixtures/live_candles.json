@@ -1,0 +1,322 @@
+[
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+    "id": "1768577760745-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL\",\"open\":\"50000.00\",\"high\":\"50037.64\",\"low\":\"49985.42\",\"close\":\"50033.90\",\"volume\":\"7.002\",\"ts_event\":1768577760000000000,\"ts_init\":1768577760743564338}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+    "id": "1768577820750-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL\",\"open\":\"50033.90\",\"high\":\"50048.53\",\"low\":\"50001.75\",\"close\":\"50002.92\",\"volume\":\"8.842\",\"ts_event\":1768577820000000000,\"ts_init\":1768577820743276122}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+    "id": "1768577880797-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL\",\"open\":\"50002.92\",\"high\":\"50013.04\",\"low\":\"49967.22\",\"close\":\"49979.06\",\"volume\":\"22.974\",\"ts_event\":1768577880000000000,\"ts_init\":1768577880744691445}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+    "id": "1768577940762-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL\",\"open\":\"49979.06\",\"high\":\"50002.13\",\"low\":\"49967.51\",\"close\":\"49992.13\",\"volume\":\"6.553\",\"ts_event\":1768577940000000000,\"ts_init\":1768577940743885402}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL",
+    "id": "1768577985765-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL\",\"open\":\"49992.13\",\"high\":\"50000.69\",\"low\":\"49964.07\",\"close\":\"49965.54\",\"volume\":\"8.145\",\"ts_event\":1768577986000000000,\"ts_init\":1768577986000441835}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL",
+    "id": "1768577986798-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL\",\"open\":\"49965.54\",\"high\":\"50009.03\",\"low\":\"49957.96\",\"close\":\"50000.33\",\"volume\":\"39.304\",\"ts_event\":1768577987000000000,\"ts_init\":1768577987000605630}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL",
+    "id": "1768577987781-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL\",\"open\":\"50000.33\",\"high\":\"50035.18\",\"low\":\"49990.98\",\"close\":\"50032.13\",\"volume\":\"13.787\",\"ts_event\":1768577988000000000,\"ts_init\":1768577988000341364}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL",
+    "id": "1768577988763-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL\",\"open\":\"50032.13\",\"high\":\"50050.54\",\"low\":\"50026.11\",\"close\":\"50039.96\",\"volume\":\"12.802\",\"ts_event\":1768577989000000000,\"ts_init\":1768577989000500888}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL",
+    "id": "1768577959784-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL\",\"open\":\"50039.96\",\"high\":\"50054.23\",\"low\":\"50013.54\",\"close\":\"50016.89\",\"volume\":\"12.750\",\"ts_event\":1768577960000000000,\"ts_init\":1768577960000561426}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL",
+    "id": "1768577969775-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL\",\"open\":\"50016.89\",\"high\":\"50031.64\",\"low\":\"49978.86\",\"close\":\"49988.25\",\"volume\":\"11.377\",\"ts_event\":1768577970000000000,\"ts_init\":1768577970000335844}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL",
+    "id": "1768577979811-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL\",\"open\":\"49988.25\",\"high\":\"49991.68\",\"low\":\"49951.10\",\"close\":\"49963.12\",\"volume\":\"14.929\",\"ts_event\":1768577980000000000,\"ts_init\":1768577980000529430}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL",
+    "id": "1768577989797-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-10-SECOND-LAST-INTERNAL\",\"open\":\"49963.12\",\"high\":\"49975.03\",\"low\":\"49948.25\",\"close\":\"49972.64\",\"volume\":\"33.647\",\"ts_event\":1768577990000000000,\"ts_init\":1768577990000029134}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL",
+    "id": "1768577939782-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL\",\"open\":\"49972.64\",\"high\":\"49989.51\",\"low\":\"49960.38\",\"close\":\"49980.99\",\"volume\":\"1.652\",\"ts_event\":1768577940000000000,\"ts_init\":1768577940000114127}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL",
+    "id": "1768577954773-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL\",\"open\":\"49980.99\",\"high\":\"49986.85\",\"low\":\"49963.80\",\"close\":\"49977.39\",\"volume\":\"39.260\",\"ts_event\":1768577955000000000,\"ts_init\":1768577955000257442}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL",
+    "id": "1768577969775-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL\",\"open\":\"49977.39\",\"high\":\"49983.36\",\"low\":\"49935.18\",\"close\":\"49946.09\",\"volume\":\"18.712\",\"ts_event\":1768577970000000000,\"ts_init\":1768577970000418864}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL",
+    "id": "1768577984785-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-15-SECOND-LAST-INTERNAL\",\"open\":\"49946.09\",\"high\":\"49960.83\",\"low\":\"49901.52\",\"close\":\"49910.22\",\"volume\":\"16.310\",\"ts_event\":1768577985000000000,\"ts_init\":1768577985000186919}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL",
+    "id": "1768577879814-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL\",\"open\":\"49910.22\",\"high\":\"49949.15\",\"low\":\"49898.05\",\"close\":\"49935.72\",\"volume\":\"19.696\",\"ts_event\":1768577880000000000,\"ts_init\":1768577880000200122}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL",
+    "id": "1768577909783-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL\",\"open\":\"49935.72\",\"high\":\"49946.22\",\"low\":\"49926.79\",\"close\":\"49939.64\",\"volume\":\"4.286\",\"ts_event\":1768577910000000000,\"ts_init\":1768577910000998451}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL",
+    "id": "1768577939782-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL\",\"open\":\"49939.64\",\"high\":\"49965.67\",\"low\":\"49937.74\",\"close\":\"49960.42\",\"volume\":\"30.768\",\"ts_event\":1768577940000000000,\"ts_init\":1768577940000223446}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL",
+    "id": "1768577969775-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-30-SECOND-LAST-INTERNAL\",\"open\":\"49960.42\",\"high\":\"49988.81\",\"low\":\"49956.06\",\"close\":\"49984.01\",\"volume\":\"21.469\",\"ts_event\":1768577970000000000,\"ts_init\":1768577970000566897}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+    "id": "1768577974798-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL\",\"open\":\"49984.01\",\"high\":\"49985.99\",\"low\":\"49957.26\",\"close\":\"49966.29\",\"volume\":\"24.668\",\"ts_event\":1768577975000000000,\"ts_init\":1768577975000244691}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+    "id": "1768577979811-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL\",\"open\":\"49966.29\",\"high\":\"49971.71\",\"low\":\"49919.32\",\"close\":\"49932.18\",\"volume\":\"37.755\",\"ts_event\":1768577980000000000,\"ts_init\":1768577980000460599}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+    "id": "1768577984785-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL\",\"open\":\"49932.18\",\"high\":\"49932.85\",\"low\":\"49921.05\",\"close\":\"49930.64\",\"volume\":\"26.480\",\"ts_event\":1768577985000000000,\"ts_init\":1768577985000107377}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+    "id": "1768577989797-0",
+    "fields": {
+      "topic": "data.bars.BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"BTCUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL\",\"open\":\"49930.64\",\"high\":\"49946.35\",\"low\":\"49924.41\",\"close\":\"49936.85\",\"volume\":\"30.952\",\"ts_event\":1768577990000000000,\"ts_init\":1768577990000441940}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+    "id": "1768577760693-0",
+    "fields": {
+      "topic": "data.bars.ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL\",\"open\":\"2500.00\",\"high\":\"2500.34\",\"low\":\"2499.40\",\"close\":\"2499.80\",\"volume\":\"21.396\",\"ts_event\":1768577760000000000,\"ts_init\":1768577760654032513}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+    "id": "1768577820697-0",
+    "fields": {
+      "topic": "data.bars.ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL\",\"open\":\"2499.80\",\"high\":\"2502.06\",\"low\":\"2499.44\",\"close\":\"2501.58\",\"volume\":\"11.969\",\"ts_event\":1768577820000000000,\"ts_init\":1768577820654627786}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+    "id": "1768577880693-0",
+    "fields": {
+      "topic": "data.bars.ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL\",\"open\":\"2501.58\",\"high\":\"2501.74\",\"low\":\"2501.14\",\"close\":\"2501.66\",\"volume\":\"37.728\",\"ts_event\":1768577880000000000,\"ts_init\":1768577880654137112}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+    "id": "1768577940659-0",
+    "fields": {
+      "topic": "data.bars.ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL\",\"open\":\"2501.66\",\"high\":\"2502.24\",\"low\":\"2501.27\",\"close\":\"2501.60\",\"volume\":\"3.913\",\"ts_event\":1768577940000000000,\"ts_init\":1768577940653326245}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+    "id": "1768577974798-0",
+    "fields": {
+      "topic": "data.bars.ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL\",\"open\":\"2501.60\",\"high\":\"2503.69\",\"low\":\"2501.17\",\"close\":\"2503.04\",\"volume\":\"5.633\",\"ts_event\":1768577975000000000,\"ts_init\":1768577975000915950}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+    "id": "1768577979811-0",
+    "fields": {
+      "topic": "data.bars.ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL\",\"open\":\"2503.04\",\"high\":\"2503.13\",\"low\":\"2501.19\",\"close\":\"2501.82\",\"volume\":\"10.362\",\"ts_event\":1768577980000000000,\"ts_init\":1768577980000972644}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+    "id": "1768577984785-0",
+    "fields": {
+      "topic": "data.bars.ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL\",\"open\":\"2501.82\",\"high\":\"2502.33\",\"low\":\"2500.72\",\"close\":\"2501.34\",\"volume\":\"29.864\",\"ts_event\":1768577985000000000,\"ts_init\":1768577985000107170}",
+      "encoding": "Json"
+    }
+  },
+  {
+    "stream": "trader-TRADER-001:stream:data.bars.ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+    "id": "1768577989797-0",
+    "fields": {
+      "topic": "data.bars.ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL",
+      "type": "Bar",
+      "payload": "{\"type\":\"Bar\",\"bar_type\":\"ETHUSDT-LINEAR.BYBIT-5-SECOND-LAST-INTERNAL\",\"open\":\"2501.34\",\"high\":\"2501.80\",\"low\":\"2501.01\",\"close\":\"2501.17\",\"volume\":\"25.748\",\"ts_event\":1768577990000000000,\"ts_init\":1768577990000494465}",
+      "encoding": "Json"
+    }
+  }
+]

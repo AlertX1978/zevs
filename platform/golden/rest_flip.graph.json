@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: limit buy on a down bar and limit sell on an up bar, each closing the opposite position first, SL 0.6 %",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "dn",
+      "type": "calculus",
+      "params": {
+        "expr": "close < open"
+      }
+    },
+    {
+      "id": "upb",
+      "type": "calculus",
+      "params": {
+        "expr": "close > open"
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "lb",
+      "type": "limit_entry",
+      "params": {
+        "side": "buy",
+        "offset_pct": 0.04,
+        "expire_bars": 3,
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "ls",
+      "type": "limit_entry",
+      "params": {
+        "side": "sell",
+        "offset_pct": 0.04,
+        "expire_bars": 3,
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 0.6
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "lb",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "lb",
+      "target_port": "size"
+    },
+    {
+      "source": "upb",
+      "source_port": "out",
+      "target": "ls",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "ls",
+      "target_port": "size"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+# Applies to docker/platform-api.Dockerfile only (BuildKit): send just what the image needs.
+*
+!LICENSE
+!COPYRIGHT
+!THIRD-PARTY-NOTICES.md
+!LICENSES/dydx-proto-permissive.txt
+!platform/api
+!platform/worker
+!node/manifest.py
+!node/runtime_settings.py
+!node/secretstore.py
+# no tests, test data or test tools in the image
+platform/api/tests
+platform/worker/tests
+platform/worker/fixtures.py
+platform/worker/parity_check.py
+platform/worker/memory_probe.py
+**/__pycache__
+**/*.pyc

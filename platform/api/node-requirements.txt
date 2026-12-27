@@ -1,0 +1,5 @@
+# The only packages added on top of nautilus-trader:local for the node image (docker/node.Dockerfile):
+# `cryptography` reads the encrypted key store. Exact versions, same as platform/api/requirements.txt.
+cffi==2.1.1
+cryptography==46.0.7
+pycparser==3.12

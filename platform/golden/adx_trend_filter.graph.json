@@ -1,0 +1,265 @@
+{
+  "schema_version": 1,
+  "name": "EMA cross with ADX trend filter",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ema",
+      "params": {
+        "period": 8
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ema",
+      "params": {
+        "period": 21
+      }
+    },
+    {
+      "id": "adx",
+      "type": "adx",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "trend",
+      "type": "calculus",
+      "params": {
+        "expr": "a > 20"
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "di_up",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "di_dn",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "l_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "s_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "l_all",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "s_all",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.005
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "fast",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "slow",
+      "target_port": "input"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "adx",
+      "target_port": "bar"
+    },
+    {
+      "source": "adx",
+      "source_port": "adx",
+      "target": "trend",
+      "target_port": "a"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "adx",
+      "source_port": "plus_di",
+      "target": "di_up",
+      "target_port": "a"
+    },
+    {
+      "source": "adx",
+      "source_port": "minus_di",
+      "target": "di_up",
+      "target_port": "b"
+    },
+    {
+      "source": "adx",
+      "source_port": "minus_di",
+      "target": "di_dn",
+      "target_port": "a"
+    },
+    {
+      "source": "adx",
+      "source_port": "plus_di",
+      "target": "di_dn",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "trend",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "l_ok",
+      "source_port": "out",
+      "target": "l_all",
+      "target_port": "a"
+    },
+    {
+      "source": "di_up",
+      "source_port": "out",
+      "target": "l_all",
+      "target_port": "b"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "s_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "trend",
+      "source_port": "out",
+      "target": "s_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "s_ok",
+      "source_port": "out",
+      "target": "s_all",
+      "target_port": "a"
+    },
+    {
+      "source": "di_dn",
+      "source_port": "out",
+      "target": "s_all",
+      "target_port": "b"
+    },
+    {
+      "source": "l_all",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "s_all",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: EMA cross sized by risk 0.5 % with a 1 % stop",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ema",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ema",
+      "params": {
+        "period": 30
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "rs",
+      "type": "risk_percent_size",
+      "params": {
+        "risk_percent": 0.5
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 1.0
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 2.0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "fast",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "slow",
+      "target_port": "input"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "rs",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "rs",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

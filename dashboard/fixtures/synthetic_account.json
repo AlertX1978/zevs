@@ -1,0 +1,12 @@
+[
+ {
+  "stream": "trader-TRADER-001:stream:events.account.BYBIT-001",
+  "id": "1793721600001-0",
+  "fields": {
+   "topic": "events.account.BYBIT-001",
+   "type": "AccountState",
+   "payload": "{\"account_id\":\"BYBIT-001\",\"account_type\":\"MARGIN\",\"base_currency\":null,\"balances\":[{\"currency\":\"USDT\",\"total\":\"10000.00000000 USDT\",\"locked\":\"150.00000000 USDT\",\"free\":\"9850.00000000 USDT\"},{\"currency\":\"BTC\",\"total\":\"0.50000000 BTC\",\"locked\":\"0.00000000 BTC\",\"free\":\"0.50000000 BTC\"}],\"margins\":[{\"initial\":\"150.00000000 USDT\",\"maintenance\":\"75.00000000 USDT\",\"currency\":\"USDT\",\"instrument_id\":null}],\"is_reported\":true,\"event_id\":\"00000000-0000-4000-8000-000000000001\",\"ts_event\":1793721600000000000,\"ts_init\":1793721600000000000}",
+   "encoding": "Json"
+  }
+ }
+]

@@ -1,0 +1,41 @@
+# Secrets: never commit the real .env (it holds API keys)
+.env
+
+# Runtime output
+/logs/
+/logs-mainnet/
+/data/
+
+# Python / tooling
+__pycache__/
+*.pyc
+.ruff_cache/
+
+# Any other env files (keep only the documented example)
+.env.*
+!.env.example
+
+# Web build / test artifacts
+platform/web/node_modules/
+platform/web/out/
+platform/web/.next/
+platform/web/*.tsbuildinfo
+platform/web/e2e/test-results/
+platform/web/e2e/playwright-report/
+platform/web/e2e/.cache/
+platform/web/e2e/.out/
+
+# written by the installer
+zevs-install.log
+zevs-install.state
+# the image digests in use (a copy of images.lock.yml)
+docker-compose.images.yml
+docker-compose.images.yml.old
+.env.new
+zevs-write-test
+.docker-output
+.docker-status
+# your own settings, never committed
+docker-compose.override.yml
+# release files
+dist/

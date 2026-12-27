@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "name": "Log-only EMA cross (places no orders)",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ema",
+      "params": {
+        "period": 5
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ema",
+      "params": {
+        "period": 15
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "log_up",
+      "type": "log_only",
+      "params": {
+        "message": "fast crossed above slow"
+      }
+    },
+    {
+      "id": "log_dn",
+      "type": "log_only",
+      "params": {
+        "message": "fast crossed below slow"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "fast",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "slow",
+      "target_port": "input"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "log_up",
+      "target_port": "when"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "log_dn",
+      "target_port": "when"
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: market buy, resting limit add 1 % below, SL 0.3 %, daily loss limit 15 USDT",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "dn",
+      "type": "calculus",
+      "params": {
+        "expr": "close < open"
+      }
+    },
+    {
+      "id": "flat",
+      "type": "calculus",
+      "params": {
+        "expr": "position_qty == 0"
+      }
+    },
+    {
+      "id": "flatdn",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "a_mb",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "la",
+      "type": "limit_entry",
+      "params": {
+        "side": "buy",
+        "offset_pct": 1.0,
+        "expire_bars": 20,
+        "allow_add": true
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 0.3
+      }
+    },
+    {
+      "id": "mp",
+      "type": "max_position",
+      "params": {
+        "qty": 0.2
+      }
+    },
+    {
+      "id": "dl",
+      "type": "daily_loss_limit",
+      "params": {
+        "limit_kind": "amount",
+        "limit_amount": 15.0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "flat",
+      "source_port": "out",
+      "target": "flatdn",
+      "target_port": "a"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "flatdn",
+      "target_port": "b"
+    },
+    {
+      "source": "flatdn",
+      "source_port": "out",
+      "target": "a_mb",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "a_mb",
+      "target_port": "size"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "la",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "la",
+      "target_port": "size"
+    }
+  ]
+}

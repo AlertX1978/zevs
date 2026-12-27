@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "name": "Volume profile: distance to the POC",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "vp",
+      "type": "volume_profile_poc",
+      "params": {
+        "mode": "session",
+        "session": "day",
+        "bin_ticks": 10,
+        "value_area_pct": 70
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "calc_up",
+      "type": "calculus",
+      "params": {
+        "expr": "a < -0.05"
+      }
+    },
+    {
+      "id": "calc_dn",
+      "type": "calculus",
+      "params": {
+        "expr": "a > 0.05"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "vp",
+      "target_port": "bar"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    },
+    {
+      "source": "vp",
+      "source_port": "dist",
+      "target": "calc_up",
+      "target_port": "a"
+    },
+    {
+      "source": "vp",
+      "source_port": "dist",
+      "target": "calc_dn",
+      "target_port": "a"
+    },
+    {
+      "source": "calc_up",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "calc_dn",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    }
+  ]
+}

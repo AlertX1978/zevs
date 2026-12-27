@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "name": "HMA/AMA cross with efficiency ratio filter",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "hma",
+      "type": "hma",
+      "params": {
+        "period": 16
+      }
+    },
+    {
+      "id": "ama",
+      "type": "ama",
+      "params": {
+        "er_period": 10,
+        "fast_period": 2,
+        "slow_period": 30
+      }
+    },
+    {
+      "id": "er",
+      "type": "efficiency_ratio",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "thr",
+      "type": "constant",
+      "params": {
+        "value": 0.2
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "eff",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "l_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "s_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.005
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "hma",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "ama",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "er",
+      "target_port": "input"
+    },
+    {
+      "source": "hma",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "ama",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "hma",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "ama",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "er",
+      "source_port": "value",
+      "target": "eff",
+      "target_port": "a"
+    },
+    {
+      "source": "thr",
+      "source_port": "value",
+      "target": "eff",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "eff",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "s_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "eff",
+      "source_port": "out",
+      "target": "s_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "l_ok",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "s_ok",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

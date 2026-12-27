@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "name": "golden poc on another timeframe",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE",
+        "interval_2": "1-HOUR"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "poc",
+      "type": "volume_profile_poc",
+      "params": {
+        "mode": "rolling",
+        "rolling_bars": 6,
+        "bin_ticks": 10,
+        "value_area_pct": 70
+      }
+    },
+    {
+      "id": "poc2",
+      "type": "volume_profile_poc",
+      "params": {
+        "mode": "session",
+        "session": "day",
+        "bin_ticks": 10,
+        "value_area_pct": 70
+      }
+    },
+    {
+      "id": "up",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar_2",
+      "target": "poc",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar_2",
+      "target": "poc2",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "poc",
+      "source_port": "poc",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "poc2",
+      "source_port": "vah",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

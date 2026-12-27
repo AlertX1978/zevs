@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "name": "Donchian breakout + Keltner trend filter",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "hi",
+      "type": "highest",
+      "params": {
+        "period": 20,
+        "window": "previous"
+      }
+    },
+    {
+      "id": "lo",
+      "type": "lowest",
+      "params": {
+        "period": 20,
+        "window": "previous"
+      }
+    },
+    {
+      "id": "kc",
+      "type": "keltner",
+      "params": {
+        "period": 20,
+        "k": 1.5
+      }
+    },
+    {
+      "id": "above",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "below",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "l_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "s_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.005
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    },
+    {
+      "id": "brk_up",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "brk_dn",
+      "type": "less_than",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "hi",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "lo",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "kc",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "above",
+      "target_port": "a"
+    },
+    {
+      "source": "kc",
+      "source_port": "middle",
+      "target": "above",
+      "target_port": "b"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "below",
+      "target_port": "a"
+    },
+    {
+      "source": "kc",
+      "source_port": "middle",
+      "target": "below",
+      "target_port": "b"
+    },
+    {
+      "source": "above",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "below",
+      "source_port": "out",
+      "target": "s_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "l_ok",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "s_ok",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "brk_up",
+      "target_port": "a"
+    },
+    {
+      "source": "hi",
+      "source_port": "value",
+      "target": "brk_up",
+      "target_port": "b"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "brk_dn",
+      "target_port": "a"
+    },
+    {
+      "source": "lo",
+      "source_port": "value",
+      "target": "brk_dn",
+      "target_port": "b"
+    },
+    {
+      "source": "brk_up",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "brk_dn",
+      "source_port": "out",
+      "target": "s_ok",
+      "target_port": "a"
+    }
+  ]
+}

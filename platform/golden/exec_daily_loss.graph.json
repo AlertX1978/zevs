@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: buy when flat, SL 0.3 % TP 0.5 %, daily loss limit 40 USDT",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "flat",
+      "type": "calculus",
+      "params": {
+        "expr": "position_qty == 0"
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "go",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 0.3
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 0.5
+      }
+    },
+    {
+      "id": "dl",
+      "type": "daily_loss_limit",
+      "params": {
+        "limit_kind": "amount",
+        "limit_amount": 40.0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "flat",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "go",
+      "target_port": "size"
+    }
+  ]
+}

@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: MTF 15m trigger, limit buy (0.05 % below) on an EMA cross, cancelled after 2 trigger bars, SL 0.3 % TP 0.5 %",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE",
+        "interval_2": "15-MINUTE",
+        "trigger_interval": "15-MINUTE"
+      }
+    },
+    {
+      "id": "px15",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ema",
+      "params": {
+        "period": 4
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ema",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "px1",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "e1m",
+      "type": "ema",
+      "params": {
+        "period": 30
+      }
+    },
+    {
+      "id": "above",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "entry",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "re",
+      "type": "limit_entry",
+      "params": {
+        "side": "buy",
+        "offset_pct": 0.05,
+        "expire_bars": 2
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 0.3
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 0.5
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar_2",
+      "target": "px15",
+      "target_port": "bar"
+    },
+    {
+      "source": "px15",
+      "source_port": "value",
+      "target": "fast",
+      "target_port": "input"
+    },
+    {
+      "source": "px15",
+      "source_port": "value",
+      "target": "slow",
+      "target_port": "input"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px1",
+      "target_port": "bar"
+    },
+    {
+      "source": "px1",
+      "source_port": "value",
+      "target": "e1m",
+      "target_port": "input"
+    },
+    {
+      "source": "px1",
+      "source_port": "value",
+      "target": "above",
+      "target_port": "a"
+    },
+    {
+      "source": "e1m",
+      "source_port": "value",
+      "target": "above",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "entry",
+      "target_port": "a"
+    },
+    {
+      "source": "above",
+      "source_port": "out",
+      "target": "entry",
+      "target_port": "b"
+    },
+    {
+      "source": "entry",
+      "source_port": "out",
+      "target": "re",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "re",
+      "target_port": "size"
+    }
+  ]
+}

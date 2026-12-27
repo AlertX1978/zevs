@@ -1,0 +1,2 @@
+# Vendored third-party code (Kronos, MIT): not linted or formatted here.
+exclude = ["model"]

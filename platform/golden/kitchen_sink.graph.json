@@ -1,0 +1,373 @@
+{
+  "schema_version": 1,
+  "name": "Every node type (smoke test)",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "hi",
+      "type": "price",
+      "params": {
+        "field": "high"
+      }
+    },
+    {
+      "id": "vol",
+      "type": "price",
+      "params": {
+        "field": "volume"
+      }
+    },
+    {
+      "id": "k",
+      "type": "constant",
+      "params": {
+        "value": 50
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ema",
+      "params": {
+        "period": 5
+      }
+    },
+    {
+      "id": "sma",
+      "type": "sma",
+      "params": {
+        "period": 8
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "rsi",
+      "params": {
+        "period": 5
+      }
+    },
+    {
+      "id": "macd",
+      "type": "macd",
+      "params": {
+        "fast_period": 3,
+        "slow_period": 6,
+        "signal_period": 4
+      }
+    },
+    {
+      "id": "bb",
+      "type": "bollinger",
+      "params": {
+        "period": 5,
+        "k": 2.0
+      }
+    },
+    {
+      "id": "atr",
+      "type": "atr",
+      "params": {
+        "period": 5
+      }
+    },
+    {
+      "id": "ca",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "cb",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "gt",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "lt",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "land",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "lor",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "lnot",
+      "type": "not",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "percent_equity",
+        "percent": 5
+      }
+    },
+    {
+      "id": "size2",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.003
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "allow_add": true
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {}
+    },
+    {
+      "id": "close",
+      "type": "close_position",
+      "params": {}
+    },
+    {
+      "id": "log",
+      "type": "log_only",
+      "params": {
+        "message": "kitchen sink"
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 2.5
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 3.0
+      }
+    },
+    {
+      "id": "mp",
+      "type": "max_position",
+      "params": {
+        "qty": 0.05
+      }
+    },
+    {
+      "id": "cd",
+      "type": "cooldown",
+      "params": {
+        "bars": 2
+      }
+    },
+    {
+      "id": "unused",
+      "type": "ema",
+      "params": {
+        "period": 500
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "hi",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "vol",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "atr",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "ema",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "sma",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "rsi",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "macd",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "bb",
+      "target_port": "input"
+    },
+    {
+      "source": "ema",
+      "source_port": "value",
+      "target": "ca",
+      "target_port": "a"
+    },
+    {
+      "source": "sma",
+      "source_port": "value",
+      "target": "ca",
+      "target_port": "b"
+    },
+    {
+      "source": "ema",
+      "source_port": "value",
+      "target": "cb",
+      "target_port": "a"
+    },
+    {
+      "source": "sma",
+      "source_port": "value",
+      "target": "cb",
+      "target_port": "b"
+    },
+    {
+      "source": "rsi",
+      "source_port": "value",
+      "target": "gt",
+      "target_port": "a"
+    },
+    {
+      "source": "k",
+      "source_port": "value",
+      "target": "gt",
+      "target_port": "b"
+    },
+    {
+      "source": "macd",
+      "source_port": "hist",
+      "target": "lt",
+      "target_port": "a"
+    },
+    {
+      "source": "bb",
+      "source_port": "mid",
+      "target": "lt",
+      "target_port": "b"
+    },
+    {
+      "source": "ca",
+      "source_port": "out",
+      "target": "land",
+      "target_port": "a"
+    },
+    {
+      "source": "gt",
+      "source_port": "out",
+      "target": "land",
+      "target_port": "b"
+    },
+    {
+      "source": "cb",
+      "source_port": "out",
+      "target": "lor",
+      "target_port": "a"
+    },
+    {
+      "source": "lt",
+      "source_port": "out",
+      "target": "lor",
+      "target_port": "b"
+    },
+    {
+      "source": "lor",
+      "source_port": "out",
+      "target": "lnot",
+      "target_port": "a"
+    },
+    {
+      "source": "land",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "lnot",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size2",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    },
+    {
+      "source": "gt",
+      "source_port": "out",
+      "target": "close",
+      "target_port": "when"
+    },
+    {
+      "source": "lt",
+      "source_port": "out",
+      "target": "log",
+      "target_port": "when"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "unused",
+      "target_port": "input"
+    }
+  ]
+}

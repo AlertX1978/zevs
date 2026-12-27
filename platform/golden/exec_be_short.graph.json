@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: short, SL 2 %, break-even at 1 % (offset 0.25 %)",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "flat",
+      "type": "calculus",
+      "params": {
+        "expr": "position_qty == 0"
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "go",
+      "type": "market_sell",
+      "params": {
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 2.0
+      }
+    },
+    {
+      "id": "be",
+      "type": "break_even_stop",
+      "params": {
+        "trigger_pct": 1.0,
+        "offset_pct": 0.25
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "flat",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "go",
+      "target_port": "size"
+    }
+  ]
+}

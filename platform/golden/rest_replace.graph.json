@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: limit buy 0.1 % below the close, re-priced on every true bar (replace), expires after 3 bars",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "sig",
+      "type": "calculus",
+      "params": {
+        "expr": "close < open"
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "re",
+      "type": "limit_entry",
+      "params": {
+        "side": "buy",
+        "offset_pct": 0.1,
+        "post_only": true,
+        "expire_bars": 3,
+        "if_resting": "replace"
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 0.3
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 0.5
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "sig",
+      "source_port": "out",
+      "target": "re",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "re",
+      "target_port": "size"
+    }
+  ]
+}

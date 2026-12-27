@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "name": "golden VWAP and OBV on a supplementary coin (test support)",
+  "nodes": [
+    {
+      "id": "sol",
+      "type": "bars",
+      "params": {
+        "instrument_id": "SOLUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "btc",
+      "type": "market_bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px_s",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "vw",
+      "type": "vwap",
+      "params": {
+        "reset": "day"
+      }
+    },
+    {
+      "id": "ob",
+      "type": "obv",
+      "params": {}
+    },
+    {
+      "id": "cv",
+      "type": "calculus",
+      "params": {
+        "expr": "a"
+      }
+    },
+    {
+      "id": "co",
+      "type": "calculus",
+      "params": {
+        "expr": "a"
+      }
+    },
+    {
+      "id": "up_v",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "up_o",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "go",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "sol",
+      "source_port": "bar",
+      "target": "px_s",
+      "target_port": "bar"
+    },
+    {
+      "source": "btc",
+      "source_port": "bar",
+      "target": "vw",
+      "target_port": "bar"
+    },
+    {
+      "source": "btc",
+      "source_port": "bar",
+      "target": "ob",
+      "target_port": "bar"
+    },
+    {
+      "source": "vw",
+      "source_port": "value",
+      "target": "cv",
+      "target_port": "a"
+    },
+    {
+      "source": "ob",
+      "source_port": "value",
+      "target": "co",
+      "target_port": "a"
+    },
+    {
+      "source": "cv",
+      "source_port": "value",
+      "target": "up_v",
+      "target_port": "a"
+    },
+    {
+      "source": "px_s",
+      "source_port": "value",
+      "target": "up_v",
+      "target_port": "b"
+    },
+    {
+      "source": "co",
+      "source_port": "value",
+      "target": "up_o",
+      "target_port": "a"
+    },
+    {
+      "source": "px_s",
+      "source_port": "value",
+      "target": "up_o",
+      "target_port": "b"
+    },
+    {
+      "source": "up_v",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "a"
+    },
+    {
+      "source": "up_o",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "b"
+    },
+    {
+      "source": "go",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    }
+  ]
+}

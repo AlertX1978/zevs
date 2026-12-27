@@ -1,0 +1,82 @@
+[
+ {
+  "stream": "trader-TRADER-001:stream:events.order.S-001",
+  "id": "1793721600010-0",
+  "fields": {
+   "topic": "events.order.S-001",
+   "type": "OrderEventAny",
+   "payload": "{\"Initialized\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"client_order_id\":\"O-20261103-0001\",\"order_side\":\"BUY\",\"order_type\":\"LIMIT\",\"quantity\":\"0.010\",\"price\":\"77000.00\",\"time_in_force\":\"GTC\",\"post_only\":true,\"reduce_only\":false,\"event_id\":\"00000000-0000-4000-8000-000000000010\",\"ts_event\":1793721601000000000,\"ts_init\":1793721601000000000}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:events.order.S-001",
+  "id": "1793721600011-0",
+  "fields": {
+   "topic": "events.order.S-001",
+   "type": "OrderEventAny",
+   "payload": "{\"Submitted\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"client_order_id\":\"O-20261103-0001\",\"account_id\":\"BYBIT-001\",\"event_id\":\"00000000-0000-4000-8000-000000000011\",\"ts_event\":1793721602000000000,\"ts_init\":1793721602000000000}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:events.order.S-001",
+  "id": "1793721600012-0",
+  "fields": {
+   "topic": "events.order.S-001",
+   "type": "OrderEventAny",
+   "payload": "{\"Accepted\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"client_order_id\":\"O-20261103-0001\",\"venue_order_id\":\"1234567890\",\"account_id\":\"BYBIT-001\",\"event_id\":\"00000000-0000-4000-8000-000000000012\",\"ts_event\":1793721603000000000,\"ts_init\":1793721603000000000}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:events.order.S-001",
+  "id": "1793721600013-0",
+  "fields": {
+   "topic": "events.order.S-001",
+   "type": "OrderEventAny",
+   "payload": "{\"Filled\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"client_order_id\":\"O-20261103-0001\",\"venue_order_id\":\"1234567890\",\"account_id\":\"BYBIT-001\",\"trade_id\":\"T-1\",\"order_side\":\"BUY\",\"order_type\":\"LIMIT\",\"last_qty\":\"0.004\",\"last_px\":\"77000.00\",\"currency\":\"USDT\",\"liquidity_side\":\"MAKER\",\"position_id\":\"BTCUSDT-LINEAR.BYBIT-S-001\",\"commission\":\"0.06160000 USDT\",\"event_id\":\"00000000-0000-4000-8000-000000000013\",\"ts_event\":1793721604000000000,\"ts_init\":1793721604000000000}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:events.order.S-001",
+  "id": "1793721600014-0",
+  "fields": {
+   "topic": "events.order.S-001",
+   "type": "OrderEventAny",
+   "payload": "{\"Filled\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"client_order_id\":\"O-20261103-0001\",\"venue_order_id\":\"1234567890\",\"account_id\":\"BYBIT-001\",\"trade_id\":\"T-2\",\"order_side\":\"BUY\",\"order_type\":\"LIMIT\",\"last_qty\":\"0.006\",\"last_px\":\"76999.00\",\"currency\":\"USDT\",\"liquidity_side\":\"MAKER\",\"position_id\":\"BTCUSDT-LINEAR.BYBIT-S-001\",\"commission\":\"0.09239400 USDT\",\"event_id\":\"00000000-0000-4000-8000-000000000014\",\"ts_event\":1793721605000000000,\"ts_init\":1793721605000000000}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:events.order.S-001",
+  "id": "1793721600020-0",
+  "fields": {
+   "topic": "events.order.S-001",
+   "type": "OrderEventAny",
+   "payload": "{\"Initialized\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"client_order_id\":\"O-20261103-0002\",\"order_side\":\"SELL\",\"order_type\":\"LIMIT\",\"quantity\":\"0.010\",\"price\":\"80000.00\",\"event_id\":\"00000000-0000-4000-8000-000000000020\",\"ts_event\":1793721606000000000,\"ts_init\":1793721606000000000}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:events.order.S-001",
+  "id": "1793721600021-0",
+  "fields": {
+   "topic": "events.order.S-001",
+   "type": "OrderEventAny",
+   "payload": "{\"Accepted\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"client_order_id\":\"O-20261103-0002\",\"venue_order_id\":\"1234567891\",\"account_id\":\"BYBIT-001\",\"event_id\":\"00000000-0000-4000-8000-000000000021\",\"ts_event\":1793721607000000000,\"ts_init\":1793721607000000000}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:events.order.S-001",
+  "id": "1793721600022-0",
+  "fields": {
+   "topic": "events.order.S-001",
+   "type": "OrderEventAny",
+   "payload": "{\"Canceled\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"client_order_id\":\"O-20261103-0002\",\"venue_order_id\":\"1234567891\",\"account_id\":\"BYBIT-001\",\"reason\":\"USER_CANCEL\",\"event_id\":\"00000000-0000-4000-8000-000000000022\",\"ts_event\":1793721608000000000,\"ts_init\":1793721608000000000}}",
+   "encoding": "Json"
+  }
+ }
+]

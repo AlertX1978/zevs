@@ -1,0 +1,350 @@
+{
+  "schema_version": 1,
+  "name": "Branch flags",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ema",
+      "params": {
+        "period": 8
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ema",
+      "params": {
+        "period": 21
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "rsi",
+      "type": "rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "c40",
+      "type": "constant",
+      "params": {
+        "value": 40
+      }
+    },
+    {
+      "id": "c60",
+      "type": "constant",
+      "params": {
+        "value": 60
+      }
+    },
+    {
+      "id": "rsi_gt",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "rsi_lt",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 0.4
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 0.6
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "percent_equity",
+        "percent": 1.5
+      }
+    },
+    {
+      "id": "maxpos",
+      "type": "max_position",
+      "params": {
+        "qty": 0.003
+      }
+    },
+    {
+      "id": "cd",
+      "type": "cooldown",
+      "params": {
+        "bars": 3
+      }
+    },
+    {
+      "id": "e50",
+      "type": "ema",
+      "params": {
+        "period": 50
+      }
+    },
+    {
+      "id": "trend",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "weak",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "bias",
+      "type": "bias",
+      "params": {}
+    },
+    {
+      "id": "dir_long",
+      "type": "direction",
+      "params": {
+        "side": "long"
+      }
+    },
+    {
+      "id": "fl1",
+      "type": "filter",
+      "params": {}
+    },
+    {
+      "id": "en_long",
+      "type": "enter",
+      "params": {
+        "close_opposite": false,
+        "allow_add": true
+      }
+    },
+    {
+      "id": "dir_short",
+      "type": "direction",
+      "params": {
+        "side": "short"
+      }
+    },
+    {
+      "id": "fs1",
+      "type": "filter",
+      "params": {}
+    },
+    {
+      "id": "en_short",
+      "type": "enter",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "fast",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "slow",
+      "target_port": "input"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "rsi",
+      "target_port": "input"
+    },
+    {
+      "source": "rsi",
+      "source_port": "value",
+      "target": "rsi_gt",
+      "target_port": "a"
+    },
+    {
+      "source": "c40",
+      "source_port": "value",
+      "target": "rsi_gt",
+      "target_port": "b"
+    },
+    {
+      "source": "rsi",
+      "source_port": "value",
+      "target": "rsi_lt",
+      "target_port": "a"
+    },
+    {
+      "source": "c60",
+      "source_port": "value",
+      "target": "rsi_lt",
+      "target_port": "b"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "e50",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "trend",
+      "target_port": "a"
+    },
+    {
+      "source": "e50",
+      "source_port": "value",
+      "target": "trend",
+      "target_port": "b"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "weak",
+      "target_port": "a"
+    },
+    {
+      "source": "e50",
+      "source_port": "value",
+      "target": "weak",
+      "target_port": "b"
+    },
+    {
+      "source": "trend",
+      "source_port": "out",
+      "target": "bias",
+      "target_port": "long"
+    },
+    {
+      "source": "weak",
+      "source_port": "out",
+      "target": "bias",
+      "target_port": "short"
+    },
+    {
+      "source": "dir_long",
+      "source_port": "branch",
+      "target": "fl1",
+      "target_port": "branch"
+    },
+    {
+      "source": "rsi_gt",
+      "source_port": "out",
+      "target": "fl1",
+      "target_port": "when"
+    },
+    {
+      "source": "fl1",
+      "source_port": "out",
+      "target": "en_long",
+      "target_port": "branch"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "en_long",
+      "target_port": "size"
+    },
+    {
+      "source": "bias",
+      "source_port": "out",
+      "target": "dir_long",
+      "target_port": "bias"
+    },
+    {
+      "source": "dir_short",
+      "source_port": "branch",
+      "target": "fs1",
+      "target_port": "branch"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "fs1",
+      "target_port": "when"
+    },
+    {
+      "source": "fs1",
+      "source_port": "out",
+      "target": "en_short",
+      "target_port": "branch"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "en_short",
+      "target_port": "size"
+    },
+    {
+      "source": "bias",
+      "source_port": "out",
+      "target": "dir_short",
+      "target_port": "bias"
+    }
+  ]
+}

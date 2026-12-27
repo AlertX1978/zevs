@@ -1,0 +1,197 @@
+<p align="center"><img src="docs/img/banner.png" width="100%" alt="Zevs: Stop trading on a gut feeling. Build a strategy from blocks, test it on past data, then watch it run on paper."></p>
+
+<h1 align="center">Zevs Strategy Lab and Trader</h1>
+
+<p align="center">Zevs is a program for your own computer that builds trading strategies from blocks, tests them on
+Bybit history and trades them on a paper or real account.</p>
+
+<p align="center">
+<img src="docs/img/badge-platforms.svg" alt="runs on: Windows · macOS · Linux">
+<img src="docs/img/badge-exchange.svg" alt="exchange: Bybit">
+<img src="docs/img/badge-licence.svg" alt="licence: AGPL-3.0-only">
+<img src="docs/img/badge-price.svg" alt="price: free">
+</p>
+
+<p align="center">
+<a href="https://zevs.app"><b>Website</b></a> ·
+<a href="https://github.com/alertx1978/zevs/releases"><b>Download</b></a> ·
+<a href="#install"><b>Install</b></a> ·
+<a href="#what-you-can-do">How it works</a> ·
+<a href="#premium-version">Premium</a> ·
+<a href="#help">Help</a>
+</p>
+
+<p align="center"><a href="https://youtube.com/shorts/vFQjDuAoDJ8"><img src="docs/img/video.png" width="100%"
+alt="Video about Zevs with four of its scenes and a play button. Opens YouTube."></a></p>
+
+<p align="center"><a href="https://youtube.com/shorts/vFQjDuAoDJ8">Watch the video on YouTube (1 minute 32 seconds)</a>.
+The video also shows functions of the Premium version.</p>
+
+## Read this first
+
+> [!WARNING]
+> Trading can lose money, all of it. A backtest does not predict results. Nothing in this software is financial
+> advice. Bybit is the only exchange for now. This project is not affiliated with Bybit or with Nautech Systems (the
+> makers of NautilusTrader).
+
+## What you can do
+
+| | Part of Zevs | What it does |
+|---|---|---|
+| <img src="docs/img/builder.svg" width="40" alt=""> | **Builder** | Connects blocks into a strategy, without code. Kronos forecasts are one of the blocks. |
+| <img src="docs/img/data.svg" width="40" alt=""> | **Data** | Downloads and records Bybit candles. |
+| <img src="docs/img/backtest.svg" width="40" alt=""> | **Backtest** | Tests a strategy on past data. |
+| <img src="docs/img/deploy.svg" width="40" alt=""> | **Deploy** | Runs a strategy on paper or on a real Bybit account, with limits, and stops it with one button. |
+| <img src="docs/img/monitor.svg" width="40" alt=""> | **Monitor** | Shows price charts, positions, orders and results. |
+
+Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader) engine.
+
+## What you need
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows, macOS) or Docker Engine with Compose
+  (Linux).
+- A computer with at least 8 GB of memory. Docker must have at least 4 GB of it.
+- At least 10 GB of free disk.
+- Internet access. The first start downloads ready-made images (about 600 MB) and the forecast model (about
+  115 MB). The time depends on your connection (not measured).
+
+> [!NOTE]
+> On an 8 GB computer do not run large backtests while a real-money strategy runs.
+> [More about memory](docs/INSTALL.md#memory).
+
+<details>
+<summary><b>All facts in one table</b></summary>
+
+| Fact | Value |
+|---|---|
+| Licence | AGPL-3.0-only |
+| Exchange | Bybit |
+| Platforms | Windows 10 (22H2) or Windows 11 (23H2) or newer, macOS, Linux |
+| Memory | 8 GB in the computer, 4 GB for Docker |
+| Disk | 10 GB free; 30 GB to build from source |
+| Address of the page | <http://127.0.0.1:3400> (your computer only) |
+| Folder | `C:\Users\<your name>\Zevs` on Windows, `~/Zevs` on Linux and macOS |
+| Services | `platform-web`, `platform-api`, `node`, `node-mainnet`, `dashboard`, `dashboard-mainnet`, `backtester`, `recorder`, `forecaster`, `redis`, `volume-init` |
+| Language of the code | Python and TypeScript |
+
+</details>
+
+## Install
+
+1. Download `zevs-<version>.zip` from the [Releases page](https://github.com/alertx1978/zevs/releases) or from the
+   Zevs website. You can check the file against `SHA256SUMS`.
+2. Windows only, before unpacking: right-click the ZIP file, choose **Properties**, tick **Unblock**, press **OK**.
+3. Unpack the whole ZIP into a folder you will keep: on Windows `C:\Users\<your name>\Zevs`, on Linux and macOS a
+   folder `Zevs` in your home folder. Do not use a
+   [folder that is copied to the cloud](docs/INSTALL.md#folders-that-are-copied-to-the-cloud).
+4. Start the installer. On Windows double-click **Install Zevs.cmd**. On Linux and macOS open a terminal in the
+   folder and run `sh install.sh`. If Windows warns or blocks the file, see
+   [Windows warnings](docs/INSTALL.md#windows-warnings).
+5. Answer the questions of the installer. If Docker is missing, it asks before it installs Docker Desktop.
+   [More about Docker](docs/INSTALL.md#docker).
+6. Wait for the download. Your browser then opens <http://127.0.0.1:3400>.
+7. Sign in. The password is the `PLATFORM_PASSWORD` line in the file `.env` in the folder. On Windows right-click
+   `.env`, choose **Open with**, then **Notepad**. On macOS or Linux run `grep PLATFORM_PASSWORD= .env` in the folder.
+
+> [!IMPORTANT]
+> The first start creates `.env` with your own random secrets. Keep that file: without `PLATFORM_SECRETS_KEY` the
+> stored exchange keys cannot be read again. Never share it. The page is reachable from your own computer only. Do not
+> expose it to the internet.
+
+Later starts: on Windows and macOS Zevs runs again after a restart only when Docker Desktop runs and you have signed
+in. Switch on Docker Desktop, **Settings**, **General**, **Start Docker Desktop when you sign in**, or double-click
+**Start Zevs.cmd** (Windows) or run `sh start.sh`. On Linux with Docker Engine, Zevs starts with the Docker service
+(`sudo systemctl enable docker`). While the computer is off or asleep, no strategy runs.
+
+## Your first strategy
+
+This strategy buys when a fast average of the price crosses above a slow one.
+
+1. Open **Strategies** and press **+ New strategy**. Type a name, choose **Empty canvas** and press
+   **Create and open builder**.
+2. In the list of blocks on the left, click these blocks one after the other: **Bars**, **Price field**, **EMA**,
+   **EMA** again, **Crosses above**, **Position size** and **Market buy**. **Bars** starts with BTCUSDT and
+   1-minute candles.
+3. Press **Auto layout**, then **Fit**, so that no block lies on another.
+4. Connect the blocks. Drag from the dot of one block to the dot of the other:
+
+   | From | To |
+   |---|---|
+   | **Bars**, `Bar` | **Price field**, `Bar` |
+   | **Price field**, `Value` | first **EMA**, `Input` |
+   | **Price field**, `Value` | second **EMA**, `Input` |
+   | first **EMA**, `Value` | **Crosses above**, `A` |
+   | second **EMA**, `Value` | **Crosses above**, `B` |
+   | **Crosses above**, `Signal` | **Market buy**, `When` |
+   | **Position size**, `Size` | **Market buy**, `Size` |
+
+5. Click the first **EMA** and set **Period** to 10 in the panel on the right. Click the second one and set it to 30.
+6. To add an exit, click **Stop loss %** and **Take profit %** in the list. These two blocks need no connection.
+7. Press **Compile**. It saves the strategy first. The badge at the top then shows **valid**. If it shows errors, the
+   tab **Issues** on the right lists each one with its block.
+
+## Your first backtest
+
+1. Open **Data**. Under **Download bars** leave **Product** on LINEAR, **Interval** on 1-MINUTE and the symbol
+   BTCUSDT. The period is the last 7 days unless you change **Start (UTC)** and **End (UTC)**. Press
+   **Start download** and wait until the job under **Download jobs** says completed.
+2. Open **Backtest** and choose your strategy under **Strategy**. The instrument and the period are filled in from
+   the downloaded data. Press **Run backtest**.
+3. Read the result: trades, win rate, profit factor and max drawdown.
+
+## Paper and real money
+
+Paper trading is the default: live Bybit prices, simulated money, no keys needed.
+
+1. Open **Deploy**. Under **Strategy (compiled only)** choose your strategy and press **Next**.
+2. Keep **Demo (paper)**. **Dry-run** is on at first: the strategy only writes down what it would do. Switch it off
+   to get simulated trades. Press **Next**.
+3. Fill in **Max order notional (USDT)**, for example 500, and **Max position quantity**, for example 0.002. Press
+   **Review**.
+4. Press **Deploy…** and confirm. The trading part restarts, which takes some seconds.
+5. Follow the strategy on **Monitor**. To end it, open **Deploy** and press **Stop deployment…**.
+
+Real-money trading is off until you switch it on. You need your own Bybit API keys: save them in **Settings** under
+**Exchange API keys** (they are stored encrypted), then press **Turn on real-money trading**. After that the Deploy
+page offers **Mainnet (real money)**. Every deployment needs limits. Create keys without withdrawal permission. Start
+on paper, and then with an amount you can afford to lose. You alone are responsible for what the software trades.
+While the computer is off or asleep, no strategy runs and nobody manages your positions.
+
+## Update
+
+Stop running strategies first. Unpack the new version over the old folder and run the installer again. The installer
+asks before it replaces running parts: the update stops all strategies for some minutes, and open positions stay open
+on the exchange. Your strategies, data and keys stay. To use another folder, or to go back to an older version, read
+[updates](docs/INSTALL.md#updates-and-other-folders) first.
+
+## Uninstall
+
+On Windows double-click **Uninstall Zevs.cmd**. On Linux and macOS run `sh uninstall.sh`. The script asks before it
+does anything, and deletes strategies, downloaded data and stored keys only if you type `DELETE`. Docker is not
+removed. If you keep the data, keep the file `.env` too.
+
+## Help
+
+- See what is running: `docker compose ps`
+- Read the log of a part, for example the web API: `docker compose logs platform-api`
+- The installer writes what it did to `zevs-install.log`.
+- Report a problem in the issues of this repository. Never paste your `.env`, keys or passwords.
+
+## Premium version
+
+The Premium version adds four things. Its sale opens soon.
+
+| | Function | What it does |
+|---|---|---|
+| <img src="docs/img/autopilot.svg" width="40" alt=""> | **AutoPilot** | Searches for better versions of a strategy by itself. |
+| <img src="docs/img/assistant.svg" width="40" alt=""> | **Assistant** | Builds and explains strategies from your words. |
+| <img src="docs/img/kronos.svg" width="40" alt=""> | **Kronos AI-LAB** | Trains your own forecast models. |
+| <img src="docs/img/mcp.svg" width="40" alt=""> | **MCP** | Lets an AI app work with your strategies and backtests. |
+
+More at <https://zevs.app>.
+
+## Licence
+
+AGPL-3.0-only: see [COPYRIGHT](COPYRIGHT) and [LICENSE](LICENSE). Third-party parts keep their own licences: see
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Security: [SECURITY.md](SECURITY.md). Contributing:
+[CONTRIBUTING.md](CONTRIBUTING.md). Information for AI tools and developers: [AGENTS.md](AGENTS.md).

@@ -1,0 +1,10 @@
+# Applies to docker/dashboard.Dockerfile only (BuildKit): send just the dashboard sources.
+*
+!LICENSE
+!COPYRIGHT
+!THIRD-PARTY-NOTICES.md
+!dashboard
+dashboard/test_*.py
+dashboard/fixtures
+**/__pycache__
+**/*.pyc

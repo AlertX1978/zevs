@@ -1,0 +1,71 @@
+# Installing Zevs: special cases
+
+The normal steps are in the [README](../README.md#install). This page holds what most people do not need.
+
+## Folders that are copied to the cloud
+
+Your keys are in the folder of Zevs, in the file `.env`. Do not unpack Zevs into a folder that OneDrive or another
+service copies to the cloud. On Windows use `C:\Users\<your name>\Zevs`. The installer says so when the folder is
+inside OneDrive.
+
+## Windows warnings
+
+Windows may warn that the publisher is unknown, because the scripts are not signed yet. Choose **Run** (or **More
+info**, then **Run anyway**) only if the ZIP came from the Releases page or from the Zevs website.
+
+If Windows 11 blocks the file without offering to run it (Smart App Control), check that you ticked **Unblock**
+before unpacking. Delete the unpacked folder, unblock the ZIP and unpack the ZIP again. Do not switch Smart App
+Control off for this. If the file is still blocked, Zevs cannot be installed on this computer yet.
+
+## Docker
+
+The installer installs Docker Desktop only after you say yes (Windows, and macOS with Homebrew). On Linux it names
+Docker's own instructions. Docker Desktop is free for personal use and small companies. The installer does not accept
+Docker's terms for you: Docker Desktop shows its Subscription Service Agreement when it first starts. If Windows has
+to restart, run the installer again afterwards.
+
+What you may meet on Windows:
+
+- Windows asks for administrator permission while Docker Desktop is installed: press **Yes**.
+- When Docker Desktop first starts, read its terms and press **Accept**. You can skip the sign-in and the questions
+  about you.
+- If Docker says that WSL is missing or too old: open the Start menu, type PowerShell, right-click it and choose
+  **Run as administrator**. If WSL is missing, type `wsl --install --no-distribution`. If it is too old, type
+  `wsl --update`. Press Enter, restart the computer, then double-click **Install Zevs** again.
+- The installer waits 5 minutes for Docker. If it says "Docker did not start within 5 minutes", finish what Docker
+  Desktop asks, then double-click **Install Zevs** again. Nothing is lost.
+- In Docker Desktop, **Settings**, **General**, switch on **Start Docker Desktop when you sign in**. Otherwise Zevs
+  is off after each restart of the computer, and no strategy runs.
+
+## Memory
+
+A computer needs at least 8 GB of memory, and Docker needs at least 4 GB of it. Docker Desktop normally gets half of
+the computer's memory.
+
+Measured with the forecaster at work: about 2 GB with two forecast workers and about 4 GB with six. The installer
+sets two workers when Docker has less than 5.5 GB. It leaves six when Docker has more.
+
+With less than 5.5 GB the installer also limits backtests to 1.5 GB (`BACKTESTER_MEM`) and the forecaster to 2.5 GB
+(`FORECASTER_MEM`). A value you write into `.env` yourself stays.
+
+On an 8 GB computer do not run large backtests while a real-money strategy runs.
+
+## Building from source
+
+If the images cannot be downloaded, or there are none for your processor (for example ARM), the installer asks
+whether to build them on your computer instead. Building compiles the trading engine from its source. Expect one to
+two hours, a computer with at least 16 GB of memory, 12 GB of it for Docker, and about 30 GB of free disk. By
+default Docker Desktop gets half of the computer's memory, so on a 16 GB computer give Docker more in its settings.
+
+## Updates and other folders
+
+If you unpack the new version into another folder, copy the file `.env` from the old folder into the new folder
+first. Copy the whole file, not single lines. Without that file the installer stops: with new keys Zevs can no longer
+use the stored exchange keys, and you must save them again in **Settings**. The installer makes new keys only after
+you type `NEW KEYS`; the old file with the stored exchange keys is then renamed, not deleted.
+
+The renamed file stays in the Docker volume `zevs_free_platform_secrets`, is named `exchange-keys.v1.<time>.old` and
+opens only with the old `.env`. The simple way is to save your exchange keys again in **Settings**.
+
+Going back to an older version is not possible once a newer one has run. The database is only ever extended, and the
+older version refuses it.

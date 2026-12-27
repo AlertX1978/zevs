@@ -1,0 +1,504 @@
+{
+  "schema_version": 1,
+  "name": "golden supplementary coin: SOL trades, BTC feeds the trend",
+  "nodes": [
+    {
+      "id": "sol",
+      "type": "bars",
+      "params": {
+        "instrument_id": "SOLUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE",
+        "interval_2": "1-HOUR"
+      }
+    },
+    {
+      "id": "btc",
+      "type": "market_bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE",
+        "interval_2": "1-HOUR"
+      }
+    },
+    {
+      "id": "px_s",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "ema_s",
+      "type": "ema",
+      "params": {
+        "period": 20
+      }
+    },
+    {
+      "id": "px_sh",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "ema_sh",
+      "type": "ema",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "sol_up_h",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "rsi_gate_m",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "cross_up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "cross_dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "px_bm",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "ema_bm",
+      "type": "ema",
+      "params": {
+        "period": 20
+      }
+    },
+    {
+      "id": "rsi_bm",
+      "type": "rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "px_bh",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "ema_bh",
+      "type": "ema",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "rsi_bh",
+      "type": "rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "btc_up_h",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "btc_up_m",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "c50",
+      "type": "constant",
+      "params": {
+        "value": 50
+      }
+    },
+    {
+      "id": "rsi_gate",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "kr",
+      "type": "kronos_forecast",
+      "params": {
+        "lookback": 16,
+        "horizon": 10,
+        "samples": 1,
+        "seed": 42,
+        "every_n": 1
+      }
+    },
+    {
+      "id": "kr_up",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "poc",
+      "type": "volume_profile_poc",
+      "params": {
+        "mode": "rolling",
+        "rolling_bars": 5,
+        "bin_ticks": 10,
+        "value_area_pct": 70
+      }
+    },
+    {
+      "id": "poc_above",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "g1",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "g2",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "g3",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "g4",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "go",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "gx",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "go_all",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 1
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "flat",
+      "type": "close_position",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "sol",
+      "source_port": "bar",
+      "target": "px_s",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_s",
+      "source_port": "value",
+      "target": "ema_s",
+      "target_port": "input"
+    },
+    {
+      "source": "px_s",
+      "source_port": "value",
+      "target": "cross_up",
+      "target_port": "a"
+    },
+    {
+      "source": "ema_s",
+      "source_port": "value",
+      "target": "cross_up",
+      "target_port": "b"
+    },
+    {
+      "source": "px_s",
+      "source_port": "value",
+      "target": "cross_dn",
+      "target_port": "a"
+    },
+    {
+      "source": "ema_s",
+      "source_port": "value",
+      "target": "cross_dn",
+      "target_port": "b"
+    },
+    {
+      "source": "sol",
+      "source_port": "bar_2",
+      "target": "px_sh",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_sh",
+      "source_port": "value",
+      "target": "ema_sh",
+      "target_port": "input"
+    },
+    {
+      "source": "px_sh",
+      "source_port": "value",
+      "target": "sol_up_h",
+      "target_port": "a"
+    },
+    {
+      "source": "ema_sh",
+      "source_port": "value",
+      "target": "sol_up_h",
+      "target_port": "b"
+    },
+    {
+      "source": "rsi_bm",
+      "source_port": "value",
+      "target": "rsi_gate_m",
+      "target_port": "a"
+    },
+    {
+      "source": "c50",
+      "source_port": "value",
+      "target": "rsi_gate_m",
+      "target_port": "b"
+    },
+    {
+      "source": "btc",
+      "source_port": "bar",
+      "target": "px_bm",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_bm",
+      "source_port": "value",
+      "target": "ema_bm",
+      "target_port": "input"
+    },
+    {
+      "source": "px_bm",
+      "source_port": "value",
+      "target": "rsi_bm",
+      "target_port": "input"
+    },
+    {
+      "source": "btc",
+      "source_port": "bar_2",
+      "target": "px_bh",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_bh",
+      "source_port": "value",
+      "target": "ema_bh",
+      "target_port": "input"
+    },
+    {
+      "source": "px_bh",
+      "source_port": "value",
+      "target": "rsi_bh",
+      "target_port": "input"
+    },
+    {
+      "source": "px_bh",
+      "source_port": "value",
+      "target": "btc_up_h",
+      "target_port": "a"
+    },
+    {
+      "source": "ema_bh",
+      "source_port": "value",
+      "target": "btc_up_h",
+      "target_port": "b"
+    },
+    {
+      "source": "px_bm",
+      "source_port": "value",
+      "target": "btc_up_m",
+      "target_port": "a"
+    },
+    {
+      "source": "ema_bm",
+      "source_port": "value",
+      "target": "btc_up_m",
+      "target_port": "b"
+    },
+    {
+      "source": "rsi_bh",
+      "source_port": "value",
+      "target": "rsi_gate",
+      "target_port": "a"
+    },
+    {
+      "source": "c50",
+      "source_port": "value",
+      "target": "rsi_gate",
+      "target_port": "b"
+    },
+    {
+      "source": "btc",
+      "source_port": "bar_2",
+      "target": "kr",
+      "target_port": "bar"
+    },
+    {
+      "source": "kr",
+      "source_port": "close",
+      "target": "kr_up",
+      "target_port": "a"
+    },
+    {
+      "source": "px_bh",
+      "source_port": "value",
+      "target": "kr_up",
+      "target_port": "b"
+    },
+    {
+      "source": "btc",
+      "source_port": "bar_2",
+      "target": "poc",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_bh",
+      "source_port": "value",
+      "target": "poc_above",
+      "target_port": "a"
+    },
+    {
+      "source": "poc",
+      "source_port": "poc",
+      "target": "poc_above",
+      "target_port": "b"
+    },
+    {
+      "source": "btc_up_h",
+      "source_port": "out",
+      "target": "g1",
+      "target_port": "a"
+    },
+    {
+      "source": "btc_up_m",
+      "source_port": "out",
+      "target": "g1",
+      "target_port": "b"
+    },
+    {
+      "source": "g1",
+      "source_port": "out",
+      "target": "g2",
+      "target_port": "a"
+    },
+    {
+      "source": "rsi_gate",
+      "source_port": "out",
+      "target": "g2",
+      "target_port": "b"
+    },
+    {
+      "source": "sol_up_h",
+      "source_port": "out",
+      "target": "gx",
+      "target_port": "a"
+    },
+    {
+      "source": "rsi_gate_m",
+      "source_port": "out",
+      "target": "gx",
+      "target_port": "b"
+    },
+    {
+      "source": "g2",
+      "source_port": "out",
+      "target": "g3",
+      "target_port": "a"
+    },
+    {
+      "source": "kr_up",
+      "source_port": "out",
+      "target": "g3",
+      "target_port": "b"
+    },
+    {
+      "source": "g3",
+      "source_port": "out",
+      "target": "g4",
+      "target_port": "a"
+    },
+    {
+      "source": "poc_above",
+      "source_port": "out",
+      "target": "g4",
+      "target_port": "b"
+    },
+    {
+      "source": "cross_up",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "a"
+    },
+    {
+      "source": "g4",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "b"
+    },
+    {
+      "source": "go",
+      "source_port": "out",
+      "target": "go_all",
+      "target_port": "a"
+    },
+    {
+      "source": "gx",
+      "source_port": "out",
+      "target": "go_all",
+      "target_port": "b"
+    },
+    {
+      "source": "go_all",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "cross_dn",
+      "source_port": "out",
+      "target": "flat",
+      "target_port": "when"
+    }
+  ]
+}

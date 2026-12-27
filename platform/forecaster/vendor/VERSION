@@ -1,0 +1,12 @@
+Kronos (https://github.com/shiyu-coder/Kronos), MIT License (see KRONOS_LICENSE)
+commit 67b630e67f6a18c9e9be918d9b4337c960db1e9a (2026-04-13, merge of PR #243)
+Only the model/ package is vendored, byte-for-byte as stored in git (`git cat-file blob`),
+unmodified; .gitattributes marks this tree `-text` so no line-ending conversion ever touches it.
+Includes PR #232 (top-k sampling fix) and PR #234 (touches finetune/ only, not vendored).
+Do not edit; update by re-extracting the blobs from a new pinned commit.
+
+git blob id (git hash-object)                 sha256 of the exact bytes                                          file
+718d07a21b53b7eff4a6564e6dfcae8ee7e8c6b1  f8f856ca3fedadcaac97e196be23d1aeda1c3c9ffe8903d66d43ea3bcac6240c  model/__init__.py
+ce4494ee0b3ec8751b09d5488c93bde995e008e0  0a5f90282e2039c2de0771473419715c845def154896dbd0f5747837e6241032  model/kronos.py
+f2a05158b48a56e9235426f6583e384360d761f9  a07edbadc0e96804c8158c021bbc6063bb7cc43b34d7fc470d5c8ff2005a409f  model/module.py
+88b04125e828241d8aada64bfe7f700bb03bcef8  acb2d194d378204e5f2be4dcd24d39ecac437903620c790c3315a96dab388fdc  LICENSE (-> KRONOS_LICENSE)

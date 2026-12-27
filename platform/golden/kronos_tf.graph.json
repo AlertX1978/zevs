@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "name": "golden kronos on two timeframes",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE",
+        "interval_2": "1-HOUR"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "kr_h",
+      "type": "kronos_forecast",
+      "params": {
+        "lookback": 16,
+        "horizon": 10,
+        "samples": 1,
+        "seed": 42,
+        "every_n": 1
+      }
+    },
+    {
+      "id": "kr_m",
+      "type": "kronos_forecast",
+      "params": {
+        "lookback": 16,
+        "horizon": 10,
+        "samples": 1,
+        "seed": 42,
+        "every_n": 5
+      }
+    },
+    {
+      "id": "poc",
+      "type": "volume_profile_poc",
+      "params": {
+        "mode": "rolling",
+        "rolling_bars": 5,
+        "bin_ticks": 10,
+        "value_area_pct": 70
+      }
+    },
+    {
+      "id": "up_h",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "up_m",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "above",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "dn_h",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "dn_m",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "go",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "stop",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar_2",
+      "target": "kr_h",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "kr_m",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar_2",
+      "target": "poc",
+      "target_port": "bar"
+    },
+    {
+      "source": "kr_h",
+      "source_port": "close",
+      "target": "up_h",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "up_h",
+      "target_port": "b"
+    },
+    {
+      "source": "kr_m",
+      "source_port": "close",
+      "target": "up_m",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "up_m",
+      "target_port": "b"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "above",
+      "target_port": "a"
+    },
+    {
+      "source": "poc",
+      "source_port": "poc",
+      "target": "above",
+      "target_port": "b"
+    },
+    {
+      "source": "kr_h",
+      "source_port": "close",
+      "target": "dn_h",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "dn_h",
+      "target_port": "b"
+    },
+    {
+      "source": "kr_m",
+      "source_port": "close",
+      "target": "dn_m",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "dn_m",
+      "target_port": "b"
+    },
+    {
+      "source": "up_h",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "a"
+    },
+    {
+      "source": "up_m",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "b"
+    },
+    {
+      "source": "dn_h",
+      "source_port": "out",
+      "target": "stop",
+      "target_port": "a"
+    },
+    {
+      "source": "dn_m",
+      "source_port": "out",
+      "target": "stop",
+      "target_port": "b"
+    },
+    {
+      "source": "go",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "stop",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

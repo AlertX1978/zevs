@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Zevs - Bybit dashboard</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">ZEVS <span class="sub">read-only dashboard</span></div>
+    <div class="badges">
+      <span id="env-badge" class="badge badge-muted" title="Bybit environment of the node">ENV ?</span>
+      <span id="mode-badge" class="badge badge-muted" title="DATA-ONLY: market data only. DATA+ACCOUNT: account state received.">MODE ?</span>
+      <span id="conn-badge" class="badge badge-muted" title="Dashboard to browser WebSocket">connecting</span>
+      <span id="node-badge" class="badge badge-muted" title="Time since the node last published anything to Redis">node: ?</span>
+    </div>
+    <div class="clock" id="clock"></div>
+  </header>
+
+  <div id="banner" class="banner" role="status" hidden></div>
+
+  <main>
+    <section id="instruments" class="cards" aria-label="Instruments"></section>
+
+    <section class="panels">
+      <article class="panel" id="panel-balances">
+        <h2>Balances</h2>
+        <div class="body"></div>
+      </article>
+      <article class="panel" id="panel-positions">
+        <h2>Open positions</h2>
+        <div class="body"></div>
+      </article>
+      <article class="panel wide" id="panel-orders">
+        <h2>Orders</h2>
+        <div class="body"></div>
+      </article>
+      <article class="panel wide" id="panel-events">
+        <h2>Recent events &amp; fills</h2>
+        <div class="body"></div>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    Read-only: this page cannot place, modify or cancel orders. Charts by
+    <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">TradingView Lightweight Charts&trade;</a>
+    (Apache-2.0).
+  </footer>
+
+  <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

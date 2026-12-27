@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: long, arm when the close reaches 104, trail 1.0 price units",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "flat",
+      "type": "calculus",
+      "params": {
+        "expr": "position_qty == 0"
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 1.0
+      }
+    },
+    {
+      "id": "go",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "trail",
+      "type": "armed_trailing_exit",
+      "params": {
+        "arm_kind": "price_level",
+        "arm_level": 104.0,
+        "trail_kind": "absolute",
+        "trail_absolute": 1.0
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "flat",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "go",
+      "target_port": "size"
+    }
+  ]
+}

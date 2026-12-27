@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: buy when flat, SL 1 % TP 2 %, cancel open orders on an up bar",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "flat",
+      "type": "calculus",
+      "params": {
+        "expr": "position_qty == 0"
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "go",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 1.0
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 2.0
+      }
+    },
+    {
+      "id": "upb",
+      "type": "calculus",
+      "params": {
+        "expr": "close > open"
+      }
+    },
+    {
+      "id": "cx",
+      "type": "cancel_orders",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "flat",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "go",
+      "target_port": "size"
+    },
+    {
+      "source": "upb",
+      "source_port": "out",
+      "target": "cx",
+      "target_port": "when"
+    }
+  ]
+}

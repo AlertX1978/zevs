@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "name": "Fixture: post-only limit buy AT the close of a down bar (crosses: the exchange rejects it)",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "sig",
+      "type": "calculus",
+      "params": {
+        "expr": "close < open"
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "re",
+      "type": "limit_entry",
+      "params": {
+        "side": "buy",
+        "offset_pct": 0.0,
+        "post_only": true,
+        "expire_bars": 3
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 0.3
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "sig",
+      "source_port": "out",
+      "target": "re",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "re",
+      "target_port": "size"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+ "summary": {
+  "starting_balance": 10000.0,
+  "ending_equity": 10000.0,
+  "net_pnl": 0.0,
+  "return_pct": 0.0,
+  "realized_pnl": 0,
+  "max_drawdown": 0.0,
+  "max_drawdown_pct": 0.0,
+  "sharpe": null,
+  "sortino": null,
+  "win_rate": null,
+  "trades": 0,
+  "winning_trades": 0,
+  "losing_trades": 0,
+  "profit_factor": null,
+  "avg_win": null,
+  "avg_loss": null,
+  "expectancy": null,
+  "fees_total": 0,
+  "orders": 0,
+  "fills": 0,
+  "bars": 2500,
+  "period_start": "2025-10-09T08:53:00.000Z",
+  "period_end": "2025-10-11T02:33:00.000Z"
+ },
+ "trades": [],
+ "orders": 0,
+ "markers": 0
+}

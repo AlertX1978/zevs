@@ -1,0 +1,801 @@
+# Zevs Strategy Lab and Trader, free version. See README.md for the install steps.
+#
+# `dashboard` is a small independent image (python:3.13-slim + FastAPI). `node-base` (profile `build`, never
+# started) builds the NautilusTrader engine image from the upstream source at a pinned commit (docker/nautilus);
+# `node`, `platform-api`, `recorder` and `backtester` are built FROM it. `platform-web` is a Next.js static export
+# behind unprivileged nginx. The first engine build compiles Rust and takes a long time:
+#
+#   docker compose --profile build build node-base
+#   docker compose up -d --build
+#
+# All settings come from ./.env (start.ps1 / start.sh create it with random secrets; see .env.example).
+# Project, image, volume and port names are `zevs-free` / `zevs_free_*` / 3400, so this stack never collides
+# with another Zevs installation on the same computer.
+
+name: zevs-free
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  # ---------------------------------------------------------------------------
+  # One-shot: makes the shared volumes owned by the platform user (10001) no matter which
+  # container touches them first (a fresh Docker volume takes the ownership of the first image that
+  # mounts it, and the node image has no such directories). /jobs is private to the
+  # platform user: the sandbox job user (10002) must not even list it.
+  # ---------------------------------------------------------------------------
+  volume-init:
+    build:
+      context: .
+      dockerfile: docker/platform-api.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ghcr.io/alertx1978/zevs-api:1.0.0
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - >-
+        chown 10001:10001 /deployments /catalog /jobs /secrets
+        && chmod 0750 /jobs && chmod 0755 /deployments /catalog && chmod 0700 /secrets
+    volumes:
+      - platform_deployments:/deployments
+      - catalog:/catalog
+      - platform_jobs:/jobs
+      - platform_secrets:/secrets
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+    <<: *hardening
+    logging: *default-logging
+    restart: "no"
+
+  # ---------------------------------------------------------------------------
+  # Redis: cache database (orders, positions, accounts, actor/strategy state).
+  # Image ref is the one pinned in nautilus_trader/.docker/docker-compose.yml.
+  # ---------------------------------------------------------------------------
+  redis:
+    # yamllint disable-line rule:line-length
+    image: public.ecr.aws/docker/library/redis:8.10.2-alpine3.23@sha256:0bf6577d7774e592b29d093e3ac9390eb91e13d72c21e506afce736de5e0eeb0
+    # The platform trusts Redis (node status, bar streams, cache), so a password is REQUIRED and
+    # Redis is not published to the host. Use `docker compose exec redis redis-cli` for access.
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (a long random value)}"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (a long random value)}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'if [ -n "$$REDIS_PASSWORD" ]; then export REDISCLI_AUTH="$$REDIS_PASSWORD"; fi; redis-cli ping | grep -q PONG'
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - zevs-network
+    <<: *hardening
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # The trading node. Streams Bybit market data; in Demo (paper) mode it runs a simulated account, with
+  # API keys (Settings page or .env) it connects the real execution client for account/position
+  # reconciliation. Places no orders UNLESS the platform deploys a strategy (see supervisor.py / the
+  # platform_deployments volume). The active mode comes from the platform settings
+  # (platform_deployments/settings.json), not from BYBIT_ENVIRONMENT, once platform-api has started.
+  # ---------------------------------------------------------------------------
+  node-base:
+    # Only builds the engine image; never started. Rebuild it with
+    #   docker compose --profile build build node-base
+    profiles: ["build"]
+    build:
+      context: ./docker/nautilus
+      dockerfile: Dockerfile
+      args:
+        CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-4}
+    image: zevs-free-nautilus:dev
+    command: ["true"]
+    restart: "no"
+
+  node:
+    # in the hash of the service: a changed network then makes the node again, and the installer asks first
+    labels:
+      zevs.network: "${PLATFORM_NETWORK_SUBNET:-172.31.251.0/24} ${PLATFORM_NETWORK_IP_RANGE:-172.31.251.128/25}"
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ghcr.io/alertx1978/zevs-node:1.0.0
+    working_dir: /app
+    # supervisor.py runs run_node.py as a child and restarts it (SIGTERM, 40 s, then SIGKILL) when
+    # the platform publishes a new deployment manifest; it also publishes the read-only node status.
+    command: ["python", "-u", "/app/supervisor.py"]
+    # NO env_file: the node gets an explicit list of what it reads. PLATFORM_PASSWORD,
+    # PLATFORM_SECRET_KEY never enter this container. Patch D62a: this is the paper
+    # node, so it gets NO key-store master key, NO key store and NO exchange key of any kind (the mainnet
+    # node, service node-mainnet, has them). The supervisor builds the node process's environment from an
+    # allowlist and hands it the remaining secret (the Redis password) through an inherited pipe.
+    user: "10001:10001"
+    environment:
+      HOME: /tmp
+      # Inside the compose network the backing services are reached by service name.
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (a long random value)}
+      LOG_DIR: /app_logs
+      PLATFORM_DEPLOY_DIR: /deployments
+      BYBIT_ENVIRONMENT: ${BYBIT_ENVIRONMENT:-demo}
+      BYBIT_MAINNET_CONFIRM: ${BYBIT_MAINNET_CONFIRM:-}
+      BYBIT_PRODUCT_TYPES: ${BYBIT_PRODUCT_TYPES:-}
+      BYBIT_INSTRUMENTS: ${BYBIT_INSTRUMENTS:-}
+      BYBIT_ACCOUNT_ID: ${BYBIT_ACCOUNT_ID:-}
+      CACHE_BACKEND: ${CACHE_BACKEND:-}
+      TRADER_ID: ${TRADER_ID:-TRADER-001}
+      # Patch D62a: this node service is the paper (Demo) node, whatever the old global mode says. Without
+      # the line (a container created before the patch) the node behaves as it always did until recreated.
+      NODE_ENVIRONMENT: demo
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      LOG_MARKET_DATA: ${LOG_MARKET_DATA:-}
+      LOG_TO_FILE: ${LOG_TO_FILE:-}
+      LOG_COLORED: ${LOG_COLORED:-}
+      STRATEGY_PATH: ${STRATEGY_PATH:-}
+      STRATEGY_KIND: ${STRATEGY_KIND:-}
+      STRATEGY_CONFIG_PATH: ${STRATEGY_CONFIG_PATH:-}
+      STRATEGY_CONFIG: ${STRATEGY_CONFIG:-}
+      MSGBUS_STREAMS: ${MSGBUS_STREAMS:-}
+      # Patch 4.2 + 4.3: strategy telemetry for the Monitor (compiler v25+ strategies). Empty = on in Demo (paper), off on
+      # testnet / mainnet; true / false overrides for every environment.
+      STRATEGY_TELEMETRY: ${STRATEGY_TELEMETRY:-}
+      # Patch 5.3: Kronos forecast blocks of live / paper strategies ask the forecaster over this network (it
+      # starts with the lab since Patch D73). No depends_on: the node starts the same while the forecaster is
+      # down, a Kronos block then has no value. The token is the forecaster's own shared token (empty = none).
+      KRONOS_FORECASTER_URL: ${FORECASTER_URL:-http://forecaster:8090}
+      KRONOS_FORECASTER_TOKEN: ${FORECASTER_TOKEN:-}
+      KRONOS_REQUEST_TIMEOUT_S: ${KRONOS_REQUEST_TIMEOUT_S:-}
+      RECORD_BARS: ${RECORD_BARS:-}
+      RECORD_BAR_SPEC: ${RECORD_BAR_SPEC:-}
+      # live 1-second readings + stored 5/10/15/30-second candles (needs RECORD_BARS); default true
+      RECORD_SECOND_BARS: ${RECORD_SECOND_BARS:-}
+      PLATFORM_MODE_FROM_ENV: ${PLATFORM_MODE_FROM_ENV:-}
+      # Patch 3.0: single (default, one deployment, the node restarts on every change) or multi (several
+      # deployments added/removed at runtime). Patch D25: only the DEFAULT (the engine saved in Settings wins); node and API always agree because both read the same setting.
+      DEPLOYMENT_ENGINE: ${DEPLOYMENT_ENGINE:-single}
+      # Patch D25: DEPLOYMENT_ENGINE above is only the DEFAULT; the engine saved in Settings wins. true = the .env value wins (switch read-only)
+      DEPLOYMENT_ENGINE_FROM_ENV: ${DEPLOYMENT_ENGINE_FROM_ENV:-}
+      NODE_STOP_TIMEOUT: ${NODE_STOP_TIMEOUT:-40}
+      # Patch 3.3 (multi engine): new orders per second for the whole node, shared equally by the order-placing deployments
+      NODE_ORDER_RATE: ${NODE_ORDER_RATE:-20}
+      # Patch 3.3: handler-time alerts of a deployment (p99 over the last minute, one single call), and whether a deployment
+      # that raises one gets its NEW orders stopped (default off; positions are never closed by it)
+      NODE_WATCHDOG_P99_MS: ${NODE_WATCHDOG_P99_MS:-200}
+      NODE_WATCHDOG_CALL_MS: ${NODE_WATCHDOG_CALL_MS:-2000}
+      NODE_WATCHDOG_AUTO_PAUSE: ${NODE_WATCHDOG_AUTO_PAUSE:-false}
+    # No `read_only: true` here (kept from before: the node user 10001 cannot write the root-owned image
+    # filesystem anyway; /tmp is a tmpfs). Patch D62a: no `secrets:` and no
+    # key-store volume: the paper node holds no key material.
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    volumes:
+      - ./logs:/app_logs
+      # written by platform-api only; the node can never modify a manifest or the platform settings
+      - platform_deployments:/deployments:ro
+      # Patch 2.8: the downloaded / recorded klines, READ-ONLY (the node never writes the catalog). The volume
+      # blocks of a strategy are pre-warmed from them at start-up (node/volume_prewarm.py).
+      - catalog:/catalog:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
+    networks:
+      - zevs-network
+    # tini as PID 1 forwards SIGTERM to python even before the node has installed its own
+    # handler; once running, LiveNode.run() handles SIGINT/SIGTERM itself and shuts down
+    # gracefully. The node's default shutdown timeouts (10 s disconnect + 10 s post-stop delay + shutdown
+    # delay + cache flush on dispose) can approach 30 s, hence the 45 s grace period.
+    init: true
+    stop_grace_period: 45s
+    <<: *hardening
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Patch D62a: the MAINNET node (real money), a second node service next to `node`. Patch D70: it has no
+  # profile any more, so it starts with the lab. It trades only when mainnet keys are saved AND the
+  # "Real-money trading" switch in Settings is on (or the old `.env` line is set); until then it runs
+  # data-only.
+  # Same image as `node`, with the same code in it. What is its own: the environment
+  # (NODE_ENVIRONMENT, never paper), the trader id (its Redis keys), the deployment folder (a separate
+  # volume: it can never load the demo node's manifests, kill requests or settings), the logs folder.
+  # What it does NOT get: BYBIT_DEMO_API_*; the mainnet pair is the only one it reads (the testnet pair
+  # only when MAINNET_NODE_ENVIRONMENT=testnet). Hardening and read-only mounts as `node`. No published
+  # port. No resource limits (the demo node has none either).
+  # ---------------------------------------------------------------------------
+  node-mainnet:
+    # in the hash of the service: a changed network then makes the node again, and the installer asks first
+    labels:
+      zevs.network: "${PLATFORM_NETWORK_SUBNET:-172.31.251.0/24} ${PLATFORM_NETWORK_IP_RANGE:-172.31.251.128/25}"
+    build:
+      context: .
+      dockerfile: docker/node.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ghcr.io/alertx1978/zevs-node:1.0.0
+    working_dir: /app
+    command: ["python", "-u", "/app/supervisor.py"]
+    user: "10001:10001"
+    environment:
+      HOME: /tmp
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (a long random value)}
+      LOG_DIR: /app_logs
+      PLATFORM_DEPLOY_DIR: /deployments
+      PLATFORM_SECRETS_DIR: /secrets
+      PLATFORM_SECRETS_KEY_OLD: ${PLATFORM_SECRETS_KEY_OLD:-}
+      NODE_ENVIRONMENT: ${MAINNET_NODE_ENVIRONMENT:-mainnet}
+      BYBIT_ENVIRONMENT: ${MAINNET_NODE_ENVIRONMENT:-mainnet}
+      # the legacy gate line (Patch D70: still honoured; the Settings switch is the normal way). With neither
+      # open this node runs data-only
+      BYBIT_MAINNET_CONFIRM: ${BYBIT_MAINNET_CONFIRM:-}
+      BYBIT_API_KEY: ${BYBIT_API_KEY:-}
+      BYBIT_API_SECRET: ${BYBIT_API_SECRET:-}
+      BYBIT_TESTNET_API_KEY: ${BYBIT_TESTNET_API_KEY:-}
+      BYBIT_TESTNET_API_SECRET: ${BYBIT_TESTNET_API_SECRET:-}
+      BYBIT_PRODUCT_TYPES: ${BYBIT_PRODUCT_TYPES:-}
+      BYBIT_INSTRUMENTS: ${BYBIT_INSTRUMENTS:-}
+      BYBIT_ACCOUNT_ID: ${BYBIT_ACCOUNT_ID:-}
+      CACHE_BACKEND: ${CACHE_BACKEND:-}
+      TRADER_ID: ${MAINNET_TRADER_ID:-MAINNET-001}
+      # the demo node's trader id: this node refuses to start when both are the same
+      PEER_TRADER_ID: ${TRADER_ID:-TRADER-001}
+      LOG_LEVEL: ${LOG_LEVEL:-}
+      LOG_MARKET_DATA: ${LOG_MARKET_DATA:-}
+      LOG_TO_FILE: ${LOG_TO_FILE:-}
+      LOG_COLORED: ${LOG_COLORED:-}
+      MSGBUS_STREAMS: ${MSGBUS_STREAMS:-}
+      STRATEGY_TELEMETRY: ${STRATEGY_TELEMETRY:-}
+      KRONOS_FORECASTER_URL: ${FORECASTER_URL:-http://forecaster:8090}
+      KRONOS_FORECASTER_TOKEN: ${FORECASTER_TOKEN:-}
+      KRONOS_REQUEST_TIMEOUT_S: ${KRONOS_REQUEST_TIMEOUT_S:-}
+      # bars are built here for second-candle strategies; the recorder reads the DEMO node's streams only
+      RECORD_BARS: ${RECORD_BARS:-}
+      RECORD_BAR_SPEC: ${RECORD_BAR_SPEC:-}
+      RECORD_SECOND_BARS: ${RECORD_SECOND_BARS:-}
+      # always the multi engine, locked: the API runs the mainnet node with it and Settings cannot change it
+      DEPLOYMENT_ENGINE: multi
+      DEPLOYMENT_ENGINE_FROM_ENV: "true"
+      NODE_STOP_TIMEOUT: ${NODE_STOP_TIMEOUT:-40}
+      NODE_ORDER_RATE: ${NODE_ORDER_RATE:-20}
+      NODE_WATCHDOG_P99_MS: ${NODE_WATCHDOG_P99_MS:-200}
+      NODE_WATCHDOG_CALL_MS: ${NODE_WATCHDOG_CALL_MS:-2000}
+      NODE_WATCHDOG_AUTO_PAUSE: ${NODE_WATCHDOG_AUTO_PAUSE:-false}
+    secrets:
+      - platform_secrets_key
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    volumes:
+      - ./logs-mainnet:/app_logs
+      # its OWN folder: written by platform-api only
+      - platform_deployments_mainnet:/deployments:ro
+      - platform_secrets:/secrets:ro
+      - catalog:/catalog:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - zevs-network
+    init: true
+    stop_grace_period: 45s
+    <<: *hardening
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Read-only web dashboard. Not published to the host: reach it through the platform's Monitor page
+  # (http://127.0.0.1:${PLATFORM_WEB_PORT:-3400}/live, login required), which proxies /monitor/* to it.
+  # Consumes the node's message bus streams from Redis (MSGBUS_STREAMS=true on the node) and
+  # the Redis cache keys; it never talks to Bybit and has no endpoint that can trade or
+  # change the node. It gets an explicit environment list on purpose: NO env_file, so no
+  # BYBIT_*API_* key ever reaches this container.
+  # Its only writes are its own Redis keys, over the connection it already has: the paper session journal (Patch D18,
+  # trader-<ID>:dashboard:paper_journal:*) and the exit reasons of closed positions (Patch D69, trader-<ID>:dashboard:exit_reasons
+  # and trader-<ID>:dashboard:exit_reasons:index); no volume (the container stays read_only).
+  # ---------------------------------------------------------------------------
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/dashboard.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ghcr.io/alertx1978/zevs-dashboard:1.0.0
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (a long random value)}
+      TRADER_ID: ${TRADER_ID:-TRADER-001}
+      # Must match MSGBUS_STREAMS_PREFIX in node/settings.py: streams are named
+      # trader-<TRADER_ID>:<prefix>:<topic>.
+      MSGBUS_STREAMS_PREFIX: stream
+      MSGBUS_STREAMS: ${MSGBUS_STREAMS:-true}
+      BYBIT_ENVIRONMENT: ${BYBIT_ENVIRONMENT:-demo}
+      # Extra Host names besides localhost / 127.0.0.1 / [::1]. platform-web forwards the browser's
+      # Host and Origin unchanged, so reaching the Monitor through a named proxy needs the same name
+      # here as in PLATFORM_ALLOWED_HOSTS (one setting for both unless DASHBOARD_ALLOWED_HOSTS overrides).
+      DASHBOARD_ALLOWED_HOSTS: ${DASHBOARD_ALLOWED_HOSTS:-${PLATFORM_ALLOWED_HOSTS:-}}
+      DASHBOARD_HISTORY_SECONDS: ${DASHBOARD_HISTORY_SECONDS:-3600}
+      DASHBOARD_MAX_CLIENTS: ${DASHBOARD_MAX_CLIENTS:-20}
+    # Not published to the host: only platform-web (nginx, /monitor/*) reaches it on the compose network.
+    expose:
+      - "8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    init: true
+    networks:
+      - zevs-network
+    <<: *hardening
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Patch D62a: the Monitor backend of the MAINNET node (no profile since Patch D70): a second instance of the
+  # same image with the mainnet trader id. Not published; platform-web reaches it as dashboard-mainnet:8080
+  # (D62b adds the nginx locations). No paper journal, no ledger and no stored exit reasons (DASHBOARD_EXIT_REASONS follows
+  # DASHBOARD_PAPER_JOURNAL): nothing is stored under its trader id.
+  # ---------------------------------------------------------------------------
+  dashboard-mainnet:
+    build:
+      context: .
+      dockerfile: docker/dashboard.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ghcr.io/alertx1978/zevs-dashboard:1.0.0
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (a long random value)}
+      TRADER_ID: ${MAINNET_TRADER_ID:-MAINNET-001}
+      MSGBUS_STREAMS_PREFIX: stream
+      MSGBUS_STREAMS: ${MSGBUS_STREAMS:-true}
+      BYBIT_ENVIRONMENT: ${MAINNET_NODE_ENVIRONMENT:-mainnet}
+      DASHBOARD_PAPER_JOURNAL: "false"
+      DASHBOARD_ALLOWED_HOSTS: ${DASHBOARD_ALLOWED_HOSTS:-${PLATFORM_ALLOWED_HOSTS:-}}
+      DASHBOARD_HISTORY_SECONDS: ${DASHBOARD_HISTORY_SECONDS:-3600}
+      DASHBOARD_MAX_CLIENTS: ${DASHBOARD_MAX_CLIENTS:-20}
+    expose:
+      - "8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    init: true
+    networks:
+      - zevs-network
+    <<: *hardening
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Platform API (FastAPI): auth, strategy graphs + deterministic compiler,
+  # data downloader, backtest job submission, deployments. NOT published to the host: only the
+  # compose network can reach it (platform-web's nginx proxies /api/* to it).
+  # Explicit environment list, NO env_file: it never receives BYBIT_*API_* keys through the environment.
+  # Exchange keys are entered in the web UI and stored ENCRYPTED in the platform_secrets volume (it holds
+  # the master key and writes the store; the node reads it). It writes deployment manifests and the
+  # platform settings into platform_deployments (the node reads them) and has no Docker socket.
+  # ---------------------------------------------------------------------------
+  platform-api:
+    build:
+      context: .
+      dockerfile: docker/platform-api.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ghcr.io/alertx1978/zevs-api:1.0.0
+    environment:
+      PLATFORM_PASSWORD: ${PLATFORM_PASSWORD:?set PLATFORM_PASSWORD in .env}
+      PLATFORM_SECRET_KEY: ${PLATFORM_SECRET_KEY:?set PLATFORM_SECRET_KEY in .env}
+      PLATFORM_ALLOWED_HOSTS: ${PLATFORM_ALLOWED_HOSTS:-}
+      PLATFORM_COOKIE_SECURE: ${PLATFORM_COOKIE_SECURE:-false}
+      # uvicorn trusts X-Forwarded-For only from this address: platform-web's fixed IP on the compose
+      # network (see `networks:` below), so the login rate limit sees the real client address.
+      FORWARDED_ALLOW_IPS: ${PLATFORM_FORWARDED_ALLOW_IPS:-${PLATFORM_WEB_IP:-172.31.251.10}}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (a long random value)}
+      TRADER_ID: ${TRADER_ID:-TRADER-001}
+      # instruments offered in Settings -> Market data (the node's recorded instruments)
+      BYBIT_INSTRUMENTS: ${BYBIT_INSTRUMENTS:-}
+      # Patch 1.2: keep the instrument registry in sync with Bybit's public API (start + every 6 h)
+      INSTRUMENT_SYNC: ${INSTRUMENT_SYNC:-true}
+      DATA_DIR: /data
+      JOBS_DIR: /jobs
+      # Patch 5.3: backtest forecasts, the Settings status and the deploy warning ask the forecaster (it starts
+      # with the lab since Patch D73) over this network; its forecast cache lives in /data
+      FORECASTER_URL: ${FORECASTER_URL:-http://forecaster:8090}
+      FORECASTER_TOKEN: ${FORECASTER_TOKEN:-}
+      CATALOG_DIR: /catalog
+      DEPLOY_DIR: /deployments
+      # Patch D62a: the second node (`node-mainnet`): its own folder, trader id and environment
+      MAINNET_DEPLOY_DIR: /deployments_mainnet
+      MAINNET_TRADER_ID: ${MAINNET_TRADER_ID:-MAINNET-001}
+      MAINNET_NODE_ENVIRONMENT: ${MAINNET_NODE_ENVIRONMENT:-mainnet}
+      # Patch 3.0: deployment engine, single (default) or multi. Patch D25: only the default, the Settings page choice wins
+      DEPLOYMENT_ENGINE: ${DEPLOYMENT_ENGINE:-single}
+      # Patch D25: the engine saved in Settings wins over the line above; true = the .env value wins (switch read-only)
+      DEPLOYMENT_ENGINE_FROM_ENV: ${DEPLOYMENT_ENGINE_FROM_ENV:-}
+      # encrypted key stores: exchange keys (/secrets, volume platform_secrets)
+      SECRETS_DIR: /secrets
+      # The API owns the key store (it encrypts and decrypts), so it takes the master key from its
+      # environment. (Compose cannot inject environment-sourced secret FILES into a read-only service;
+      # config.py also accepts PLATFORM_SECRETS_KEY_FILE / _OLD_FILE.)
+      PLATFORM_SECRETS_KEY: ${PLATFORM_SECRETS_KEY:?set PLATFORM_SECRETS_KEY in .env (see .env.example)}
+      PLATFORM_SECRETS_KEY_OLD: ${PLATFORM_SECRETS_KEY_OLD:-}
+    expose:
+      - "8000"
+    volumes:
+      - platform_data:/data
+      - platform_jobs:/jobs
+      - catalog:/catalog
+      - platform_deployments:/deployments
+      # Patch D62a: the mainnet node's folder (written here, read-only in node-mainnet)
+      - platform_deployments_mainnet:/deployments_mainnet
+      - platform_secrets:/secrets
+    depends_on:
+      redis:
+        condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"
+      interval: 15s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    init: true
+    networks:
+      - zevs-network
+    <<: *hardening
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Platform web UI: static Next.js export served by unprivileged nginx. The only host port of the whole stack,
+  # bound to loopback: http://127.0.0.1:${PLATFORM_WEB_PORT:-3400}. nginx proxies /api/ to
+  # platform-api and /monitor/{api/state,ws} to the dashboard (Host/Origin passed through unchanged).
+  # No env_file, no secrets: it only serves files and forwards requests. Fixed IP on the compose
+  # network so platform-api can trust its X-Forwarded-For (PLATFORM_FORWARDED_ALLOW_IPS).
+  # ---------------------------------------------------------------------------
+  platform-web:
+    build:
+      context: .
+      dockerfile: docker/platform-web.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ghcr.io/alertx1978/zevs-web:1.0.0
+    ports:
+      - "127.0.0.1:${PLATFORM_WEB_PORT:-3400}:8080"
+    depends_on:
+      platform-api:
+        condition: service_healthy
+      dashboard:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+      start_period: 5s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    init: true
+    networks:
+      zevs-network:
+        ipv4_address: ${PLATFORM_WEB_IP:-172.31.251.10}
+    <<: *hardening
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Backtest sandbox. Runs user strategy code, therefore: NO network at all, NO env_file,
+  # NO secrets, read-only root, no capabilities, resource limits, catalog mounted READ-ONLY.
+  # It only exchanges job files with platform-api through the platform_jobs volume.
+  # ---------------------------------------------------------------------------
+  backtester:
+    build:
+      context: .
+      dockerfile: docker/backtester.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ghcr.io/alertx1978/zevs-backtester:1.0.0
+    network_mode: none
+    # Starts as root ONLY to be able to switch users: the worker runs with effective uid 10001 (owner
+    # of /jobs) and starts every job as uid/gid 10002, which cannot write or list /jobs (see
+    # platform/worker/worker.py). Capabilities are limited to what that needs; no network.
+    user: "0:0"
+    environment:
+      JOBS_DIR: /jobs
+      CATALOG_DIR: /catalog
+      WORKER_UID: "10001"
+      JOB_UID: "10002"
+      JOB_GID: "10002"
+    volumes:
+      - platform_jobs:/jobs
+      - catalog:/catalog:ro
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import json, time; d = json.load(open('/jobs/status/_worker.json')); raise SystemExit(0 if time.time() - d['ts'] < 30 else 1)"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp:size=1g
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+      - DAC_OVERRIDE
+      - KILL
+    cpus: ${BACKTESTER_CPUS:-2}
+    mem_limit: ${BACKTESTER_MEM:-4g}
+    memswap_limit: ${BACKTESTER_MEM:-4g}
+    pids_limit: 256
+    init: true
+    <<: *hardening
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Live bar recorder: appends the node's completed bars (RECORD_BARS=true on the node) from the
+  # msgbus Redis streams data.bars.* to the data catalog, plus the enabled 5/10/15/30-second candles
+  # (never the live 1-second bars) and the daily retention of those. Same image as platform-api, own entrypoint;
+  # no secrets besides the Redis password. Needs outbound HTTPS once per instrument (instrument
+  # definition from Bybit's public API).
+  # ---------------------------------------------------------------------------
+  recorder:
+    build:
+      context: .
+      dockerfile: docker/platform-api.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ghcr.io/alertx1978/zevs-api:1.0.0
+    command: ["python", "-u", "-m", "platform_api.recorder"]
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (a long random value)}
+      TRADER_ID: ${TRADER_ID:-TRADER-001}
+      CATALOG_DIR: /catalog
+      # settings.json (market_data: enabled second-candle intervals, retention), read-only
+      DEPLOY_DIR: /deployments
+    volumes:
+      - catalog:/catalog
+      - platform_deployments:/deployments:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+      volume-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "platform_api.recorder", "--health"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 40s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    init: true
+    networks:
+      - zevs-network
+    <<: *hardening
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Kronos forecaster (Patch 5.2a). Since Patch D73 it has NO profile: it starts with the lab. CPU-only
+  # internal HTTP service (POST /forecast), no host port, no secrets, no Redis and no dependency of any
+  # other service. Weights are NOT in the image: fetch them once at install time with
+  #   docker compose --profile forecast run --rm forecaster-download
+  # (until then it runs and answers "the model files are not installed", it does not restart in a loop).
+  # The runtime needs no internet (HF_HUB_OFFLINE=1, weights read-only from the volume).
+  # ---------------------------------------------------------------------------
+  forecaster:
+    build:
+      context: .
+      dockerfile: docker/forecaster.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.0.0}
+    environment:
+      FORECASTER_MODEL_DIR: /models
+      # Patch D61: `fast` (its own numbers, one fixed thread per forecast, worker processes) or `exact` (the 5.2a
+      # loop on FORECASTER_THREADS threads, today's numbers). Going back = set exact and recreate the forecaster.
+      FORECASTER_ENGINE: ${FORECASTER_ENGINE:-fast}
+      FORECASTER_BATCH_WORKERS: ${FORECASTER_BATCH_WORKERS:-6}
+      # exact engine only: the fast engine ignores them (it sets its one thread itself)
+      FORECASTER_THREADS: ${FORECASTER_THREADS:-4}
+      OMP_NUM_THREADS: ${FORECASTER_THREADS:-4}
+      MKL_NUM_THREADS: ${FORECASTER_THREADS:-4}
+      FORECASTER_MAX_CONCURRENCY: ${FORECASTER_MAX_CONCURRENCY:-1}
+      FORECASTER_REQUEST_TIMEOUT_S: ${FORECASTER_REQUEST_TIMEOUT_S:-120}
+      FORECASTER_TOKEN: ${FORECASTER_TOKEN:-}
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - forecaster_models:/models:ro
+    expose:
+      - "8090"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:8090/healthz', timeout=4)"
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 60s
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop:
+      - ALL
+    cpus: ${FORECASTER_CPUS:-4}
+    mem_limit: ${FORECASTER_MEM:-6g}
+    memswap_limit: ${FORECASTER_MEM:-6g}
+    pids_limit: ${FORECASTER_PIDS:-160}
+    init: true
+    networks:
+      - zevs-network
+    <<: *hardening
+    logging: *default-logging
+    restart: unless-stopped
+
+  # One-shot weight download (the only step that needs internet): two pinned, checksum-verified
+  # Hugging Face revisions (NeoQuasar/Kronos-small, NeoQuasar/Kronos-Tokenizer-base, MIT) into the
+  # volume forecaster_models (~115 MB). Idempotent; re-run to repair.
+  forecaster-download:
+    profiles: ["forecast"]
+    build:
+      context: .
+      dockerfile: docker/forecaster.Dockerfile
+      args:
+        ZEVS_VERSION: "1.0.0"
+    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.0.0}
+    command: ["python", "-m", "forecaster.download_models"]
+    environment:
+      FORECASTER_MODEL_DIR: /models
+      HF_HOME: /tmp/hf
+    volumes:
+      - forecaster_models:/models
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    cap_drop:
+      - ALL
+    init: true
+    cpus: ${BACKTESTER_CPUS:-2}
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 128
+    networks:
+      - zevs-network
+    <<: *hardening
+    logging: *default-logging
+    restart: "no"
+
+networks:
+  zevs-network:
+    # explicit subnet so platform-web can have a fixed address (PLATFORM_WEB_IP, inside this subnet)
+    # ip_range: containers WITHOUT a fixed address get theirs from the upper half only, so the low
+    # addresses (platform-web's .10, which platform-api trusts for X-Forwarded-For) can never be
+    # handed to another container or collide on recreate.
+    ipam:
+      config:
+        - subnet: ${PLATFORM_NETWORK_SUBNET:-172.31.251.0/24}
+          ip_range: ${PLATFORM_NETWORK_IP_RANGE:-172.31.251.128/25}
+secrets:
+  # sourced from .env by compose (no file to create by hand). Retired keys during a rotation
+  # (PLATFORM_SECRETS_KEY_OLD) are a plain, temporary environment variable of the node/api instead.
+  platform_secrets_key:
+    environment: PLATFORM_SECRETS_KEY
+
+volumes:
+  redis-data:
+    name: zevs_free_redis_data
+  # platform state: strategies, versions, compiled code, jobs metadata, audit log (SQLite)
+  platform_data:
+    name: zevs_free_platform_data
+  # job inbox/outbox between platform-api (rw) and the backtester sandbox (rw)
+  platform_jobs:
+    name: zevs_free_platform_jobs
+  # deployment manifests + platform settings (mode, paper account): platform-api writes, node reads (read-only)
+  platform_deployments:
+    name: zevs_free_platform_deployments
+  # Patch D62a: the mainnet node's own deployment folder (manifests, kill requests, its settings.json)
+  platform_deployments_mainnet:
+    name: zevs_free_platform_deployments_mainnet
+  # encrypted exchange API keys (Fernet): platform-api writes, node reads (read-only). Wipe = delete this volume.
+  platform_secrets:
+    name: zevs_free_platform_secrets
+  # Parquet data catalog: platform-api + recorder write, backtester and node (Patch 2.8) read-only
+  catalog:
+    name: zevs_free_catalog
+  # Kronos weights: written by forecaster-download (profile `forecast`, install time), read-only for forecaster
+  forecaster_models:
+    name: zevs_free_forecaster_models

@@ -1,0 +1,931 @@
+# Installs, repairs, updates or starts Zevs on Windows. Safe to run again: it never deletes strategies, data or keys.
+# Double-click "Install Zevs.cmd", or run:  powershell -ExecutionPolicy Bypass -File .\install.ps1
+param(
+    # Only define the functions (used by start.ps1, uninstall.ps1 and the tests).
+    [switch]$LoadOnly
+)
+
+$Root = $PSScriptRoot
+$LogFile = Join-Path $Root "zevs-install.log"
+$StateFile = Join-Path $Root "zevs-install.state"
+$TermsUrl = "https://www.docker.com/legal/docker-subscription-service-agreement/"
+$DockerPage = "https://docs.docker.com/desktop/setup/install/windows-install/"
+# Docker Desktop's own minimum: Windows 10 22H2 or Windows 11 23H2.
+$MinBuild10 = 19045
+$MinBuild11 = 22631
+# The computer's memory for each way. "download": ready-made images, the normal way. "build": compile them here.
+$MinMemoryGB = @{ download = 8; build = 16 }
+# What Docker itself must have (Docker Desktop normally gets half of the computer's memory).
+$MinDockerMemoryGB = @{ download = 4; build = 12 }
+$FullForecastGB = 5.5
+$MinDiskGB = @{ download = 10; build = 30 }
+$DownloadSize = "about 600 MB"
+$BuildTime = "1 to 2 hours"
+# Fixed image digests of a release (tools/publish_images.py writes the first file; the second is the copy in use).
+$LockName = "images.lock.yml"
+$PinsName = "docker-compose.images.yml"
+$OwnLabel = "label=com.docker.compose.project=zevs-free"
+$FolderFormat = '{{.Label `com.docker.compose.project.working_dir`}}'
+$NewKeysWord = "NEW KEYS"
+$EngineWaitSeconds = 300
+$WebWaitSeconds = 300
+$NodeWaitSeconds = 180
+$NodeNames = @{ "node" = "paper"; "node-mainnet" = "real-money" }
+$Services = @("node", "node-mainnet")
+$OverrideNames = @("compose.override.yml", "compose.override.yaml", "docker-compose.override.yml", "docker-compose.override.yaml")
+# A COMPOSE_FILE line the installer wrote itself.
+$OwnComposeLine = "^docker-compose\.yml(;(docker-)?compose\.override\.ya?ml)*;docker-compose\.images\.yml$"
+# Values the installer works out from what Docker has; it marks the ones it set, so that it can change them again.
+$SizedNames = @("FORECASTER_BATCH_WORKERS", "FORECASTER_CPUS", "BACKTESTER_CPUS", "BACKTESTER_MEM", "FORECASTER_MEM")
+$Marker = "# installer-set "
+$OneFolder = "C:\Users\<your name>\Zevs"
+
+function Stop-Install([string]$What, [string]$Fix) {
+    $script:StopReason = @{ What = $What; Fix = $Fix }
+    throw "zevs-stop"
+}
+
+function Write-Step([string]$Text) {
+    Write-Host $Text
+    # a full disk must not keep the person from reading why it stopped
+    Add-Content -LiteralPath $script:LogFile -Value ("{0}  {1}" -f (Get-Date -Format "s"), $Text) -Encoding UTF8 -ErrorAction SilentlyContinue
+}
+
+function Get-Version { (Get-Content -LiteralPath (Join-Path $script:Root "VERSION") -TotalCount 1).Trim() }
+
+# ------------------------------------------------------------------ what the computer has
+function Get-WindowsBuild { [Environment]::OSVersion.Version.Build }
+function Test-Windows64 { [Environment]::Is64BitOperatingSystem }
+function Test-Virtualisation {
+    try {
+        if ((Get-CimInstance Win32_ComputerSystem).HypervisorPresent) { return $true }
+        return [bool](Get-CimInstance Win32_Processor | Select-Object -First 1).VirtualizationFirmwareEnabled
+    } catch { return $true }  # unknown: Docker says so itself if it is off
+}
+function Test-ArmProcessor {
+    try { return (Get-CimInstance Win32_Processor | Select-Object -First 1).Architecture -eq 12 } catch { return $env:PROCESSOR_ARCHITECTURE -eq "ARM64" }
+}
+function Get-MemoryGB { [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB) }
+function Get-FreeDiskGB {
+    # Docker Desktop keeps its images on the system drive.
+    $drive = New-Object System.IO.DriveInfo($env:SystemDrive)
+    [math]::Floor($drive.AvailableFreeSpace / 1GB)
+}
+function Test-PortFree([int]$Port) {
+    try {
+        $listener = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, $Port)
+        $listener.ExclusiveAddressUse = $true
+        $listener.Start()
+        $listener.Stop()
+        return $true
+    } catch { return $false }
+}
+function Test-Writable {
+    $probe = Join-Path $script:Root "zevs-write-test"
+    try {
+        Set-Content -LiteralPath $probe -Value "x" -ErrorAction Stop
+        Remove-Item -LiteralPath $probe -ErrorAction Stop
+        return $true
+    } catch { return $false }
+}
+
+# ------------------------------------------------------------------ programs (the tests replace these)
+# Docker Desktop installs for all users or, its own default now, for one user.
+function Get-DockerFolders {
+    @((Join-Path "$env:ProgramFiles" "Docker\Docker"), (Join-Path "$env:LOCALAPPDATA" "Programs\DockerDesktop"))
+}
+function Find-Docker {
+    $command = Get-Command docker -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($command) { return $command.Source }
+    foreach ($folder in Get-DockerFolders) {
+        $path = Join-Path $folder "resources\bin\docker.exe"
+        if (Test-Path -LiteralPath $path) {
+            # Installed a moment ago: this window does not know the new search path yet.
+            $env:Path = (Split-Path $path) + ";" + $env:Path
+            return $path
+        }
+    }
+    return $null
+}
+# Asks Docker something. The answer as lines; $null when Docker answered with an error.
+function Read-Docker([string[]]$Arguments) {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $lines = & docker @Arguments 2>$null
+    $ok = $LASTEXITCODE -eq 0
+    $ErrorActionPreference = $old
+    if (-not $ok) { return $null }
+    return , @($lines | Where-Object { $_ } | ForEach-Object { "$_" })
+}
+# Runs docker, copies its output to the screen and the log, returns the exit code.
+function Invoke-Docker([string[]]$Arguments) {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $script:DockerOutput = New-Object System.Collections.ArrayList
+    & docker @Arguments 2>&1 | ForEach-Object {
+        $line = "$_"
+        Write-Host $line
+        [void]$script:DockerOutput.Add($line)
+        Add-Content -LiteralPath $script:LogFile -Value $line -Encoding UTF8
+    }
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $old
+    return $code
+}
+# Downloads the images. Not redirected, so that Docker shows its progress bars in this window.
+function Invoke-Pull {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & docker compose --profile forecast pull | Out-Host
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = $old
+    return $code
+}
+function Test-DockerRunning {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & docker info *> $null
+    $ok = $LASTEXITCODE -eq 0
+    $ErrorActionPreference = $old
+    return $ok
+}
+function Test-Winget { [bool](Get-Command winget -ErrorAction SilentlyContinue) }
+function Install-DockerWithWinget {
+    # Started directly, not through a PowerShell pipe: a question without a line end would stay invisible there.
+    # "--override" replaces winget's own installer switches, which would accept Docker's terms for the person.
+    $arguments = 'install --exact --id Docker.DockerDesktop --source winget --override "install --quiet --backend=wsl-2"'
+    $process = Start-Process -FilePath "winget" -ArgumentList $arguments -NoNewWindow -Wait -PassThru
+    return $process.ExitCode
+}
+function Start-DockerDesktop {
+    foreach ($folder in Get-DockerFolders) {
+        $path = Join-Path $folder "Docker Desktop.exe"
+        if (Test-Path -LiteralPath $path) {
+            Start-Process -FilePath $path
+            return $true
+        }
+    }
+    return $false
+}
+function Open-Page([string]$Url) { Start-Process $Url }
+function Read-Answer([string]$Question) { Read-Host $Question }
+function Wait-Seconds([int]$Seconds) { Start-Sleep -Seconds $Seconds }
+function Test-WebUp([int]$Port) {
+    try {
+        $reply = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri "http://127.0.0.1:$Port/api/health"
+        return $reply.StatusCode -eq 200
+    } catch { return $false }
+}
+function Initialize-Env { & (Join-Path $script:Root "start.ps1") env -Checked | Out-Host }
+
+function Test-Yes([string]$Answer) { "$Answer".Trim().ToLower() -in @("y", "yes") }
+
+# ------------------------------------------------------------------ the file .env
+function Get-EnvValue([string]$Name, [string]$Folder = $script:Root) {
+    $file = Join-Path $Folder ".env"
+    if (-not (Test-Path -LiteralPath $file)) { return "" }
+    foreach ($line in [System.IO.File]::ReadAllLines($file)) {
+        if ($line.StartsWith("$Name=")) { return $line.Substring($Name.Length + 1).Trim() }
+    }
+    return ""
+}
+# A file is never emptied and then filled: the new content is written next to it, read back and only then put in
+# its place. A full disk or a break leaves the old file as it was.
+function Write-NewFile([string]$Path, [string]$Text) {
+    [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding $false))
+}
+function Set-FileText([string]$File, [string]$Text) {
+    $new = "$File.new"
+    try {
+        Write-NewFile $new $Text
+        if ([System.IO.File]::ReadAllText($new) -cne $Text) { throw "the new copy of $File is incomplete" }
+        if (Test-Path -LiteralPath $File) { [System.IO.File]::Replace($new, $File, [NullString]::Value) }
+        else { [System.IO.File]::Move($new, $File) }
+    } catch {
+        if (Test-Path -LiteralPath $new -PathType Leaf) { Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+}
+
+# Writes the line NAME=value into .env; an empty value removes the line. -Mark notes that the installer set it.
+function Set-EnvValue([string]$Name, [string]$Value, [switch]$Mark) {
+    $file = Join-Path $script:Root ".env"
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    $old = @([System.IO.File]::ReadAllLines($file))
+    $note = "$($script:Marker)$Name=$Value"
+    $lines = @($old | Where-Object { -not ($_.StartsWith("$Name=") -or $_.StartsWith("$($script:Marker)$Name=")) })
+    if ($Value) {
+        $set = @($old | Where-Object { $_.StartsWith("$Name=") })
+        if ($set.Count -eq 1 -and $set[0] -ceq "$Name=$Value" -and (($old -ccontains $note) -eq [bool]$Mark)) { return }
+        if ($Mark) { $lines += $note }
+        $lines += "$Name=$Value"
+    } elseif ($lines.Count -eq $old.Count) { return }
+    $keys = "$($old | Where-Object { $_.StartsWith('PLATFORM_SECRETS_KEY=') })"
+    try {
+        if ("$($lines | Where-Object { $_.StartsWith('PLATFORM_SECRETS_KEY=') })" -cne $keys) { throw "the key line would change" }
+        Set-FileText $file (($lines -join "`n") + "`n")
+    } catch {
+        Stop-Install "Could not write the file .env; it is unchanged." "Free some disk space and close programs that have the file open, then double-click again."
+    }
+}
+
+# .env holds the keys: only this user (and Windows itself) may read it.
+function Get-IcaclsPath { Join-Path $env:SystemRoot "System32\icacls.exe" }
+function Protect-File([string]$Path) {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $ok = $false
+    try {
+        $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        & (Get-IcaclsPath) $Path /inheritance:r /grant:r "*${sid}:(F)" "*S-1-5-18:(F)" *> $null
+        $ok = $LASTEXITCODE -eq 0
+    } catch { }
+    $ErrorActionPreference = $old
+    return $ok
+}
+# At every run: a copied .env keeps the rights of the folder it was copied into.
+function Protect-Env {
+    $file = Join-Path $script:Root ".env"
+    if ((Test-Path -LiteralPath $file) -and -not (Protect-File $file)) {
+        Write-Step "Other users of this computer may be able to read .env"
+    }
+}
+function Test-OneDrive {
+    foreach ($cloud in @($env:OneDrive, $env:OneDriveCommercial, $env:OneDriveConsumer)) {
+        if ($cloud -and $script:Root.StartsWith($cloud, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Step "Note: this folder is in OneDrive, so .env with your keys is copied to the cloud. Better move the folder to $($script:OneFolder)."
+            return
+        }
+    }
+}
+
+# ------------------------------------------------------------------ steps
+function Get-WebPort {
+    $port = Get-EnvValue "PLATFORM_WEB_PORT"
+    if ($port -match "^\d+$") { return [int]$port }
+    return 3400
+}
+
+function Test-Computer {
+    Write-Step "1 of 5: looking at this computer (nothing is changed yet)."
+    if (-not (Test-Windows64)) { Stop-Install "Zevs needs 64-bit Windows." "Use a computer with 64-bit Windows 10 or 11." }
+    $build = Get-WindowsBuild
+    $minimum = if ($build -ge 22000) { $script:MinBuild11 } else { $script:MinBuild10 }
+    if ($build -lt $minimum) {
+        Stop-Install "This Windows (build $build) is older than Docker Desktop supports." "Run Windows Update until the build is $minimum or higher, then double-click again."
+    }
+    if (-not (Test-Virtualisation)) {
+        Stop-Install "Virtualisation is switched off in this computer." "Switch on virtualisation (Intel VT-x or AMD-V) in the BIOS/UEFI settings, then double-click again."
+    }
+    if (-not (Test-ArmProcessor)) { Test-Needs "download" }
+}
+
+# Has this version been installed here before?
+function Test-Installed {
+    if (-not (Test-Path -LiteralPath $script:StateFile)) { return $false }
+    return "$(Get-Content -LiteralPath $script:StateFile -TotalCount 1)".Trim() -eq "installed $(Get-Version)"
+}
+
+# The computer's memory and free disk for the way that is about to be taken.
+function Test-Needs([string]$Way) {
+    $memory = Get-MemoryGB
+    $least = $script:MinMemoryGB[$Way]
+    $what = if ($Way -eq "build") { "building Zevs here" } else { "Zevs" }
+    if ($memory -lt $least) {
+        Stop-Install "This computer has $memory GB of memory; $what needs a computer with at least $least GB." "Use a computer with more memory."
+    }
+    $disk = Get-FreeDiskGB
+    $need = $script:MinDiskGB[$Way]
+    if ($disk -lt $need -and -not (Test-Installed)) {
+        Stop-Install "Drive $env:SystemDrive has $disk GB free; $what needs about $need GB." "Free some space, then double-click again."
+    }
+}
+
+# Docker's own memory and processors: @(GB, count), or $null when it does not say.
+function Get-DockerFigures {
+    $out = Read-Docker @("info", "--format", "{{.MemTotal}} {{.NCPU}}")
+    if ($null -eq $out -or "$($out[0])" -notmatch "^(\d+) (\d+)") { return $null }
+    return , @([math]::Round([double]$Matches[1] / 1GB, 1), [int]$Matches[2])
+}
+
+function Test-DockerMemory([string]$Way) {
+    $figures = Get-DockerFigures
+    if ($null -eq $figures) { return }
+    $least = $script:MinDockerMemoryGB[$Way]
+    # Docker reports a little less than it was given
+    if ($figures[0] -lt $least - 0.7) {
+        $what = if ($Way -eq "build") { "building Zevs here" } else { "Zevs" }
+        Stop-Install "Docker has $($figures[0]) GB of memory; $what needs at least $least GB." "Give Docker more memory (Docker Desktop, Settings, Resources; with WSL the file .wslconfig), or use a computer with more memory."
+    }
+}
+
+# What the installer wants to have in .env for the Docker there is: NAME -> value, "" = no line. Values the person
+# wrote are not in it. Docker refuses a container that asks for more processors than there are; with little memory
+# the forecaster gets two batch workers instead of six and both large parts get lower memory limits.
+function Get-PlannedValues {
+    $plan = [ordered]@{}
+    $figures = Get-DockerFigures
+    if ($null -eq $figures) { return $plan }
+    $small = $figures[0] -lt $script:FullForecastGB
+    $count = $figures[1]
+    $want = @{
+        FORECASTER_BATCH_WORKERS = $(if ($small) { "2" } else { "" })
+        FORECASTER_CPUS          = $(if ($count -ge 1 -and $count -lt 4) { "$count" } else { "" })
+        BACKTESTER_CPUS          = $(if ($count -eq 1) { "1" } else { "" })
+        BACKTESTER_MEM           = $(if ($small) { "1536m" } else { "" })
+        FORECASTER_MEM           = $(if ($small) { "2560m" } else { "" })
+    }
+    $file = Join-Path $script:Root ".env"
+    $lines = @()
+    if (Test-Path -LiteralPath $file) { $lines = @([System.IO.File]::ReadAllLines($file)) }
+    foreach ($name in $script:SizedNames) {
+        $value = Get-EnvValue $name
+        if ($value -and -not ($lines -ccontains "$($script:Marker)$name=$value")) { continue }
+        $plan[$name] = $want[$name]
+    }
+    return $plan
+}
+
+function Set-ProcessorLimits {
+    $plan = Get-PlannedValues
+    foreach ($name in @($plan.Keys)) { Set-EnvValue $name $plan[$name] -Mark }
+}
+
+function Test-OwnStack {
+    if (-not (Find-Docker)) { return $false }
+    $ids = Read-Docker @("compose", "ps", "-q", "platform-web")
+    return [bool]$ids
+}
+
+function Test-Port {
+    $port = Get-WebPort
+    if (-not (Test-PortFree $port) -and -not (Test-OwnStack)) {
+        Stop-Install "Port $port is already used by another program." "Close that program, or write another number after PLATFORM_WEB_PORT= in the file .env, then double-click again."
+    }
+}
+
+function Install-Docker {
+    if (Find-Docker) {
+        Write-Step "2 of 5: Docker is installed."
+        return
+    }
+    Write-Step "2 of 5: Docker is not installed."
+    Write-Host ""
+    Write-Host "Zevs needs Docker Desktop, a free program for personal use and small companies."
+    Write-Host "Larger companies need a paid Docker subscription. Docker's terms: $($script:TermsUrl)"
+    Write-Host "This installer does not accept them for you: Docker Desktop asks you when it starts."
+    if (-not (Test-Yes (Read-Answer "Install Docker Desktop now? (yes/no)"))) {
+        Stop-Install "Docker Desktop was not installed, as you chose." "Zevs cannot run without it. Double-click again when you want to install it."
+    }
+    if (-not (Test-Winget)) {
+        Write-Step "   This Windows has no 'winget'. Opening Docker's download page."
+        Open-Page $script:DockerPage
+        Read-Answer "Download and install Docker Desktop from that page, then press Enter here" | Out-Null
+        if (-not (Find-Docker)) {
+            Stop-Install "Docker Desktop is still not installed." "Install it from $($script:DockerPage), restart if asked, then double-click again."
+        }
+        return
+    }
+    Write-Step "   Installing Docker Desktop with winget (answer its questions; Windows may ask for permission)."
+    $code = Install-DockerWithWinget
+    # 3010 and winget's codes 0x8A150109 to 0x8A15010B: a restart is needed. 0x8A15010C: cancelled.
+    if ($code -in @(3010, -1978334967, -1978334966, -1978334965)) {
+        Set-Content -LiteralPath $script:StateFile -Value "docker-installed-restart-needed"
+        Stop-Install "Windows has to restart for Docker Desktop." "Restart the computer, then double-click 'Install Zevs' again. It goes on from here."
+    }
+    if ($code -eq -1978334964) {
+        Stop-Install "The installation of Docker Desktop was cancelled." "Double-click again when you want to install it."
+    }
+    if ($code -ne 0) {
+        Stop-Install "winget could not install Docker Desktop (code $code)." "Install it from $($script:DockerPage), then double-click again."
+    }
+    Set-Content -LiteralPath $script:StateFile -Value "docker-installed"
+    if (-not (Find-Docker)) {
+        Stop-Install "Docker Desktop is installed but not ready yet." "Restart the computer, then double-click 'Install Zevs' again."
+    }
+}
+
+# 'Start Zevs' uses it too, with words of its own.
+function Start-Engine([string]$Running = "3 of 5: Docker is running.", [string]$Starting = "3 of 5: starting Docker Desktop. The first time it shows its terms in its own window: read and answer there.") {
+    if (Test-DockerRunning) {
+        Write-Step $Running
+        return
+    }
+    Write-Step $Starting
+    if (-not (Start-DockerDesktop)) {
+        Stop-Install "Docker is not running and Docker Desktop was not found." "Start Docker yourself, then double-click again."
+    }
+    for ($waited = 0; $waited -lt $script:EngineWaitSeconds; $waited += 5) {
+        Wait-Seconds 5
+        if (Test-DockerRunning) { return }
+    }
+    Stop-Install "Docker did not start within $([int]($script:EngineWaitSeconds / 60)) minutes." "Open Docker Desktop, finish what it asks (terms, WSL update, restart), then double-click again."
+}
+
+function Test-SameFolder([string]$One, [string]$Other) {
+    return $One.TrimEnd("\", "/") -eq $Other.TrimEnd("\", "/")
+}
+
+function Confirm-NewKeys([string]$What, [string]$Fix) {
+    Write-Step "   $What $Fix"
+    Write-Host ""
+    Write-Host "To go on with new keys instead, type $($script:NewKeysWord)."
+    Write-Host "Zevs can then no longer use the stored exchange keys; you must save them again."
+    $answer = Read-Answer "Type $($script:NewKeysWord) to go on with new keys, or press Enter to stop"
+    if ("$answer" -cne $script:NewKeysWord) { Stop-Install $What $Fix }
+    $script:NewKeysConfirmed = $true
+}
+
+# A second folder must not take over an installation: its keys would not open what is stored.
+function Test-Installation {
+    $volumes = Read-Docker @("volume", "ls", "-q", "--filter", $script:OwnLabel)
+    $folders = Read-Docker @("ps", "-a", "--filter", $script:OwnLabel, "--format", $script:FolderFormat)
+    if ($null -eq $volumes -or $null -eq $folders) {
+        Stop-Install "Docker did not say whether Zevs is installed already." "Check that Docker is running, then try again."
+    }
+    $script:Existing = $volumes.Count -gt 0
+    $other = @($folders | Where-Object { -not (Test-SameFolder $_ $script:Root) }) | Select-Object -First 1
+    if (-not (Test-Path -LiteralPath (Join-Path $script:Root ".env"))) {
+        if ($volumes.Count -eq 0) { return }
+        $where = if ($other) { "in $other" } else { "on this computer" }
+        Confirm-NewKeys "Zevs is already installed $where." "Copy the file .env from the old folder into this folder, then double-click again."
+        return
+    }
+    if (-not $other) { return }
+    $old = Get-EnvValue "PLATFORM_SECRETS_KEY" $other
+    if ($old -and $old -ne (Get-EnvValue "PLATFORM_SECRETS_KEY")) {
+        Confirm-NewKeys "Zevs was installed from $other, and the file .env here has other keys." "Copy the file .env from there into this folder, then double-click again."
+        return
+    }
+    Write-Step "   Zevs on this computer was installed from another folder: $other"
+    if (-not (Test-Yes (Read-Answer "Go on from this folder? (yes/no)"))) {
+        Stop-Install "Nothing was changed." "Use the folder $other, or double-click here again and answer yes."
+    }
+}
+
+# images.lock.yml of another version (left over when a release was unpacked over an older one).
+function Test-LockVersion {
+    $lock = Join-Path $script:Root $script:LockName
+    if (-not (Test-Path -LiteralPath $lock)) { return }
+    $version = Get-Version
+    $wrong = @(Get-Content -LiteralPath $lock | Where-Object { $_ -match "^\s+image: " -and $_ -notlike "*:$version@sha256:*" })
+    if ($wrong.Count) {
+        Stop-Install "$($script:LockName) in this folder belongs to another version than $version." "Unpack the release ZIP into an empty folder, copy your .env into it and run the installer there."
+    }
+}
+
+function Get-TargetNodeImage {
+    $lock = Join-Path $script:Root $script:LockName
+    if ((Test-Path -LiteralPath $lock) -and -not (Test-ArmProcessor)) {
+        foreach ($line in Get-Content -LiteralPath $lock) {
+            if ($line -match "^\s+image: (\S+/zevs-node:\S+)") { return $Matches[1] }
+        }
+    }
+    return "ghcr.io/alertx1978/zevs-node:$(Get-Version)"
+}
+
+# The files the next `up` of the installer reads, in order: the fixed images come last and win.
+function Get-OwnFiles { @($script:OverrideNames | Where-Object { Test-Path -LiteralPath (Join-Path $script:Root $_) }) }
+function Get-NextFiles {
+    $files = @("docker-compose.yml") + @(Get-OwnFiles)
+    $lock = Join-Path $script:Root $script:LockName
+    if ((Test-Path -LiteralPath $lock) -and -not (Test-ArmProcessor) -and -not (Test-BuiltHere)) { $files += $script:LockName }
+    return $files
+}
+
+# @(id, settings hash, folder) of a running node, @() when there is none, $null when Docker did not say.
+function Get-NodeContainer([string]$Service) {
+    $format = '{{.ID}}|{{.Label `com.docker.compose.config-hash`}}|' + $script:FolderFormat
+    $rows = Read-Docker @("ps", "--filter", $script:OwnLabel, "--filter", "label=com.docker.compose.service=$Service", "--format", $format)
+    if ($null -eq $rows) { return $null }
+    if ($rows.Count -eq 0) { return , @() }
+    return , @("$($rows[0])".Split("|", 3))
+}
+
+# The settings hash each node would have after `up`: service -> hash. -Files @() means "as .env says" (start).
+function Get-NextHashes([string[]]$Files) {
+    $arguments = @("compose")
+    foreach ($file in $Files) { $arguments += @("-f", $file) }
+    $out = Read-Docker ($arguments + @("config", "--hash", ($script:Services -join ",")))
+    $hashes = @{}
+    foreach ($line in @($out)) { if ("$line" -match "^(\S+) (\S+)$") { $hashes[$Matches[1]] = $Matches[2] } }
+    return $hashes
+}
+
+# The strategies of a node: Loaded and Missing (id -> name), Wanted (their number); $null when it cannot say.
+# A strategy is loaded only when all its coins are (deployment_report.py).
+function Get-Deployments([string]$Id) {
+    $encoding = $null
+    try { $encoding = [Console]::OutputEncoding; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+    $out = Read-Docker @("exec", $Id, "python", "/app/deployment_report.py")
+    if ($encoding) { try { [Console]::OutputEncoding = $encoding } catch { } }
+    if ($null -eq $out) { return $null }
+    $loaded = [ordered]@{}
+    $missing = [ordered]@{}
+    $wanted = $null
+    foreach ($line in $out) {
+        if ($line -match "^loaded (\S+) (.*)$") { $loaded[$Matches[1]] = $Matches[2] }
+        elseif ($line -match "^missing (\S+) (.*)$") { $missing[$Matches[1]] = $Matches[2] }
+        elseif ($line -match "^report wanted=(\d+) loaded=\d+") { $wanted = [int]$Matches[1] }
+    }
+    if ($null -eq $wanted) { return $null }
+    return @{ Loaded = $loaded; Missing = $missing; Wanted = $wanted }
+}
+
+# Compose makes a node again when its settings hash differs: strategies stop. Ask before anything is changed or
+# downloaded. Also notes what runs now, for Test-Returned. Used by the installer and by start.
+function Test-RunningStrategies([string[]]$Files, [switch]$ForStart) {
+    $script:Before = [ordered]@{}
+    $hashes = $null
+    $change = $false
+    $unknown = $false
+    $real = @()
+    foreach ($service in $script:Services) {
+        $unread = @{ Kind = "unread"; Loaded = @{}; Missing = @{} }
+        $container = Get-NodeContainer $service
+        if ($null -eq $container) { $unknown = $true; $script:Before[$service] = $unread; continue }
+        if ($container.Count -eq 0) {
+            if ($script:Existing) { $script:Before[$service] = @{ Kind = "absent"; Loaded = @{}; Missing = @{} } }
+            continue
+        }
+        if ($null -eq $hashes) { $hashes = Get-NextHashes $Files }
+        $again = $true
+        if ($hashes[$service]) { $again = $hashes[$service] -cne $container[1] -or -not (Test-SameFolder $container[2] $script:Root) }
+        else { $unknown = $true }
+        $found = Get-Deployments $container[0]
+        if ($null -eq $found) { $script:Before[$service] = $unread }
+        else { $script:Before[$service] = @{ Kind = "read"; Loaded = $found.Loaded; Missing = $found.Missing } }
+        if (-not $again) { continue }
+        $change = $true
+        if ($null -eq $found) { $unknown = $true }
+        elseif ($service -eq "node-mainnet" -and $found.Wanted -gt 0) { $real = @($found.Loaded.Values) + @($found.Missing.Values) }
+    }
+    if (-not ($change -or $unknown)) { return }
+    Write-Host ""
+    if ($unknown) { Write-Step "The installer could not find out which strategies are running, also with real money." }
+    if ($real.Count) { Write-Step "A REAL-MONEY strategy (mainnet) is active: $($real -join ', ')" }
+    $does = "The update"
+    $not = "The update was not started, as you chose. Nothing was changed."
+    $later = "Run the installer again when the strategies may stop."
+    if ($ForStart) {
+        $does = "Starting it again"
+        $not = "Zevs was not started again, as you chose. Nothing was changed."
+        $later = "Double-click 'Start Zevs' again when the strategies may stop."
+    }
+    $question = "Zevs is running. $does stops all strategies for some minutes. Open positions stay open on the exchange. Go on? (yes/no)"
+    $script:Asked = $true
+    if (-not (Test-Yes (Read-Answer $question))) { Stop-Install $not $later }
+}
+
+# After `up`: do the nodes run what they ran before? Says it also when that cannot be found out.
+function Test-Returned {
+    $good = $true
+    if ($script:Before.Count) {
+        Write-Step "Looking whether your strategies run again (up to 3 minutes for each part). Leave this window open."
+    }
+    foreach ($service in @($script:Before.Keys)) {
+        $before = $script:Before[$service]
+        $name = $script:NodeNames[$service]
+        $found = $null
+        $gone = $false
+        for ($waited = 0; $waited -lt $script:NodeWaitSeconds; $waited += 5) {
+            $container = Get-NodeContainer $service
+            $gone = $null -ne $container -and $container.Count -eq 0
+            $found = $null
+            if ($null -ne $container -and $container.Count) { $found = Get-Deployments $container[0] }
+            if ($found) {
+                $lost = @($before.Loaded.Keys | Where-Object { -not $found.Loaded.Contains($_) })
+                if (-not $lost.Count -and ($before.Kind -eq "read" -or -not $found.Missing.Count)) { break }
+            }
+            Wait-Seconds 5
+        }
+        if (-not $found) {
+            if ($gone) { Write-Step "ATTENTION: the $name node did not come back. Its strategies are NOT running." }
+            else { Write-Step "Could not find out whether the $name node runs its strategies again: open Monitor and look." }
+            $good = $false
+            continue
+        }
+        $lost = @($before.Loaded.Keys | Where-Object { -not $found.Loaded.Contains($_) } | ForEach-Object { $before.Loaded[$_] })
+        if ($lost.Count) {
+            Write-Step "ATTENTION: the $name node no longer runs: $($lost -join ', ')"
+            $good = $false
+        }
+        # without a question nothing was made again: right after a restart a node may only be coming up
+        if ($before.Kind -eq "unread" -and $script:Asked) { Write-Step "What the $name node ran before could not be read: open Monitor and look." }
+        if ($before.Kind -ne "read" -and $found.Missing.Count) {
+            Write-Step "ATTENTION: not running on the $name node: $(@($found.Missing.Values) -join ', ')"
+            $good = $false
+        }
+        $never = @($before.Missing.Keys | Where-Object { -not $found.Loaded.Contains($_) } | ForEach-Object { $before.Missing[$_] })
+        if ($never.Count) { Write-Step "Note: already before the update the $name node did not run: $($never -join ', ')" }
+    }
+    if (-not $good) {
+        Write-Step "Open Monitor now and check the open positions on the exchange."
+    }
+    return $good
+}
+
+function Test-Tools {
+    if ($null -eq (Read-Docker @("compose", "version"))) {
+        Stop-Install "Docker's Compose plugin is missing." "Install Docker Desktop, or the Compose plugin of your Docker, then double-click again."
+    }
+}
+
+# The files compose reads, written into .env so that every later start uses the same ones. The person's own
+# override file stays in use; the fixed images come last and win.
+function Set-ComposeFiles([bool]$Pinned) {
+    $files = ""
+    if ($Pinned) { $files = (@("docker-compose.yml") + @(Get-OwnFiles) + @($script:PinsName)) -join ";" }
+    $old = Get-EnvValue "COMPOSE_FILE"
+    if ($Pinned) { Set-EnvValue "COMPOSE_PATH_SEPARATOR" ";" }
+    Set-EnvValue "COMPOSE_FILE" $files
+    if (-not $Pinned) { Set-EnvValue "COMPOSE_PATH_SEPARATOR" "" }
+    if ($old -and $old -cne $files -and $old -notmatch $script:OwnComposeLine) {
+        Write-Step "   COMPOSE_FILE in .env was replaced; it was: $old"
+    }
+}
+
+function Remove-ImagePins {
+    Set-ComposeFiles $false
+    $path = Join-Path $script:Root $script:PinsName
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+}
+
+function Set-ImagePins {
+    $lock = Join-Path $script:Root $script:LockName
+    if (-not (Test-Path -LiteralPath $lock)) {
+        Write-Step "   This is a test release without fixed image digests; using the version tags."
+        Remove-ImagePins
+        return
+    }
+    try { Set-FileText (Join-Path $script:Root $script:PinsName) ([System.IO.File]::ReadAllText($lock)) }
+    catch { Stop-Install "Could not write $($script:PinsName); nothing was replaced." "Free some disk space, then double-click again." }
+    Set-ComposeFiles $true
+}
+
+# The digests and the settings in use before this run, to put back if the run fails.
+function Save-ImagePins {
+    $path = Join-Path $script:Root $script:PinsName
+    $script:OldPins = if (Test-Path -LiteralPath $path) { [System.IO.File]::ReadAllText($path) } else { $null }
+    $script:OldFiles = Get-EnvValue "COMPOSE_FILE"
+    $script:OldSeparator = Get-EnvValue "COMPOSE_PATH_SEPARATOR"
+    $script:PinsSaved = $true
+}
+function Restore-ImagePins {
+    if (-not $script:PinsSaved) { return }
+    $script:PinsSaved = $false
+    $path = Join-Path $script:Root $script:PinsName
+    $reason = $script:StopReason
+    try {
+        if ($null -ne $script:OldPins) { Set-FileText $path $script:OldPins }
+        Set-EnvValue "COMPOSE_PATH_SEPARATOR" $script:OldSeparator
+        Set-EnvValue "COMPOSE_FILE" $script:OldFiles
+        if ($null -eq $script:OldPins -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Force }
+    } catch {
+        Write-Step "Note: the earlier settings could not be put back. Free some disk space and run the installer again."
+    }
+    $script:StopReason = $reason
+}
+
+# Line 2 of the state file: the images of this installed version were built here.
+function Test-BuiltHere {
+    if (-not (Test-Installed)) { return $false }
+    return "$(@(Get-Content -LiteralPath $script:StateFile)[1])".Trim() -eq "built"
+}
+
+function Get-ImageNames {
+    $names = Read-Docker @("compose", "--profile", "forecast", "config", "--images")
+    if ($null -eq $names) { return , @() }
+    return , $names
+}
+function Test-ImagesPresent {
+    $names = Get-ImageNames
+    foreach ($name in $names) {
+        if ($null -eq (Read-Docker @("image", "inspect", "--format", "{{.Id}}", $name))) { return $false }
+    }
+    return $names.Count -gt 0
+}
+
+function Test-Config {
+    if ($null -eq (Read-Docker @("compose", "config", "-q"))) {
+        Stop-Install "Docker cannot read the settings: the file .env (or an override file of yours) is broken." "Put your copy of .env back (do not delete it, it holds your keys), then double-click again."
+    }
+}
+
+function Stop-AfterDockerError([int]$Code) {
+    $text = "$($script:DockerOutput -join "`n")"
+    if ($text -match "Pool overlaps|networks have overlapping") {
+        Stop-Install "The network address Zevs uses is taken by another Docker network." "Write other addresses into .env: PLATFORM_NETWORK_SUBNET=172.31.77.0/24, PLATFORM_NETWORK_IP_RANGE=172.31.77.128/25 and PLATFORM_WEB_IP=172.31.77.10, then double-click again."
+    }
+    if ($text -match "port is already allocated|address already in use|ports are not available") {
+        Stop-Install "Another program uses the port of Zevs." "Write another number after PLATFORM_WEB_PORT= in the file .env, then double-click again."
+    }
+    if ($text -match "unhealthy|dependency failed to start") {
+        Stop-Install "A part of Zevs started but did not become healthy." "Read the lines above. 'docker compose logs' in this folder says more. Then double-click again."
+    }
+    Stop-Install "Docker stopped with an error (code $Code)." "Read Docker's lines above (they are also in the log), then double-click again; finished parts are kept."
+}
+
+function Invoke-Step([string[]]$Arguments) {
+    $code = Invoke-Docker $Arguments
+    if ($code -ne 0) { Stop-AfterDockerError $code }
+}
+
+function Confirm-Build([string]$Reason, [string]$Fix) {
+    Write-Step "   $Reason"
+    Write-Host ""
+    Write-Host "Zevs can build the images on this computer instead. That takes $($script:BuildTime) and needs a computer"
+    Write-Host "with at least $($script:MinMemoryGB['build']) GB of memory, $($script:MinDockerMemoryGB['build']) GB of it for Docker, and $($script:MinDiskGB['build']) GB of free disk."
+    if (-not (Test-Yes (Read-Answer "Build here now? (yes/no)"))) {
+        $state = ""
+        if (Test-Path -LiteralPath $script:StateFile) { $state = "$(Get-Content -LiteralPath $script:StateFile -TotalCount 1)" }
+        if ($state -match "^installed (\S+)") { Stop-Install "The update was not made. Version $($Matches[1]) keeps running." $Fix }
+        Stop-Install "Zevs was not installed: there are no images, and you chose not to build them." $Fix
+    }
+}
+
+# Gets the images: they are on the disk already, or are downloaded, or are built here if the person says so.
+function Get-Images {
+    Save-ImagePins
+    $arm = Test-ArmProcessor
+    $script:Built = $false
+    if (-not $arm -and (Test-BuiltHere)) {
+        # built here earlier: the digests of the release are not the images on this computer
+        Remove-ImagePins
+        if (Test-ImagesPresent) {
+            $script:Built = $true
+            Write-Step "4 of 5: the images of version $(Get-Version) were built here; nothing to download."
+            return
+        }
+    }
+    if ($arm) { Remove-ImagePins } else { Set-ImagePins }
+    Test-Config
+    if (Test-ImagesPresent) {
+        Write-Step "4 of 5: the images of version $(Get-Version) are on this computer; nothing to download."
+        return
+    }
+    if ($arm) {
+        Confirm-Build "There are ready-made images for Intel and AMD processors only, and this computer has an ARM processor." "Run the installer again and answer yes to build here."
+    } else {
+        Write-Step "4 of 5: downloading Zevs ($($script:DownloadSize); less for an update)."
+        $code = Invoke-Pull
+        if ($code -eq 0) { return }
+        if (Test-Installed) {
+            Stop-Install "Images of this installed version are missing and the download did not work (code $code)." "Check the internet connection, then double-click again."
+        }
+        Remove-ImagePins
+        Confirm-Build "The download did not work (code $code); Docker's messages are above." "Check the internet connection, then double-click again; finished parts of the download are kept."
+    }
+    Test-Needs "build"
+    Test-DockerMemory "build"
+    Write-Step "4 of 5: building Zevs here ($($script:BuildTime)); do not close this window."
+    Invoke-Step @("compose", "--profile", "build", "build", "node-base")
+    Invoke-Step @("compose", "build")
+    $script:Built = $true
+}
+
+# What is stored: the version that wrote the data (the database is only ever extended, an older Zevs must not open
+# what a newer one wrote) and whether the key in .env opens the stored exchange keys. The program in the image
+# compares; the key goes to it in the environment, never on the command line.
+function Test-StoredData {
+    $unsaid = "The installer could not read the stored data."
+    $again = "Check that Docker is running, then double-click again."
+    $volumes = Read-Docker @("volume", "ls", "-q", "--filter", $script:OwnLabel)
+    if ($null -eq $volumes) { Stop-Install $unsaid $again }
+    if ("$volumes" -notmatch "zevs_free_platform_data") { return }
+    # in parentheses: the list comes as one object, and its names must be looked at one by one
+    $api = (Get-ImageNames) | Where-Object { $_ -like "*/zevs-api:*" } | Select-Object -First 1
+    if (-not $api) { Stop-Install $unsaid $again }
+    $names = @("PLATFORM_SECRETS_KEY", "PLATFORM_SECRETS_KEY_OLD")
+    $saved = @{}
+    foreach ($name in $names) {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name)
+        [Environment]::SetEnvironmentVariable($name, (Get-EnvValue $name))
+    }
+    $found = Read-Docker @("run", "--rm", "--network", "none", "-v", "zevs_free_platform_data:/d:ro", "-e", $names[0], "-e", $names[1], "--entrypoint", "python", $api, "-m", "platform_api.key_fingerprint", "/d")
+    foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
+    $stored = ""
+    $keys = ""
+    foreach ($line in @($found)) {
+        if ($line -match "^version=(\S+)") { $stored = $Matches[1] }
+        if ($line -match "^keys=(ok|other|none)") { $keys = $Matches[1] }
+    }
+    if (-not $stored -or -not $keys) { Stop-Install $unsaid $again }
+    if ($stored -match "^\d+\.\d+\.\d+$" -and [version]$stored -gt [version](Get-Version)) {
+        Stop-Install "The data on this computer was written by Zevs $stored, which is newer than this $(Get-Version)." "Install version $stored or a newer one."
+    }
+    if ($keys -eq "other" -and -not $script:NewKeysConfirmed) {
+        Confirm-NewKeys "The file .env here does not open the stored exchange keys: they were saved with another PLATFORM_SECRETS_KEY." "Copy the file .env of the installation that saved them into this folder, then double-click again."
+    }
+    # without this no new keys could ever be saved; the old file is renamed, not deleted
+    if ($keys -eq "other") {
+        $aside = @("run", "--rm", "--network", "none", "-v", "zevs_free_platform_data:/d", "-v", "zevs_free_platform_secrets:/s", "--entrypoint", "python", $api, "-m", "platform_api.key_fingerprint", "/d", "--put-aside", "/s")
+        if ((Invoke-Docker $aside) -ne 0) {
+            Stop-Install "The old exchange keys could not be put aside." $again
+        }
+        Write-Step "   The old exchange keys were put aside. Save your keys again in Settings."
+    }
+}
+
+function Build-And-Start {
+    Test-Tools
+    Initialize-Env
+    Protect-Env
+    Set-ProcessorLimits
+    Test-Port
+    Get-Images
+    Test-StoredData
+    Write-Step "   Getting the forecast model (about 115 MB, once) and starting Zevs."
+    if ((Invoke-Docker @("compose", "--profile", "forecast", "run", "--rm", "forecaster-download")) -ne 0) {
+        Write-Step "   Note: the forecast model could not be downloaded. Zevs runs without it; run the installer again later to get it."
+    }
+    # from here on the new images are in use
+    $script:PinsSaved = $false
+    $script:UpBegun = $true
+    Invoke-Step @("compose", "up", "-d", "--no-build")
+}
+
+function Wait-Web {
+    $port = Get-WebPort
+    Write-Step "5 of 5: waiting for Zevs to answer."
+    for ($waited = 0; $waited -lt $script:WebWaitSeconds; $waited += 5) {
+        if (Test-WebUp $port) {
+            $state = "installed $(Get-Version)`r`n"
+            if ($script:Built) { $state += "built`r`n" }
+            try { Set-FileText $script:StateFile $state }
+            catch { Write-Step "Note: zevs-install.state could not be written; 'Start Zevs' needs it. Free some disk space and double-click 'Install Zevs' again." }
+            Write-Step "Zevs is running: http://127.0.0.1:$port"
+            Write-Host "Your login password is the PLATFORM_PASSWORD line in the file .env in this folder."
+            Write-Host "Keep that file: without it the stored exchange keys cannot be read."
+            Open-Page "http://127.0.0.1:$port"
+            return
+        }
+        Wait-Seconds 5
+    }
+    Stop-Install "Zevs was started but does not answer." "Wait a minute and open http://127.0.0.1:$port ; if it stays away, double-click again."
+}
+
+# Runs one of the scripts' actions; says why it stopped. Returns the exit code.
+function Invoke-Guarded([scriptblock]$Action) {
+    if ("$($ExecutionContext.SessionState.LanguageMode)" -ne "FullLanguage") {
+        Write-Host "Zevs cannot be installed or started here: PowerShell is restricted on this computer (by Smart App Control or a rule of your organisation)."
+        return 1
+    }
+    # an error of a PowerShell command must stop the script, not be passed over
+    $ErrorActionPreference = "Stop"
+    Set-Location -LiteralPath $script:Root
+    if (-not (Test-Writable)) {
+        Write-Host "Zevs cannot write in this folder. Move the whole folder to $($script:OneFolder) and try again."
+        return 1
+    }
+    $script:StopReason = $null
+    $script:PinsSaved = $false
+    $script:UpBegun = $false
+    $script:Before = [ordered]@{}
+    $script:Existing = $false
+    $script:Asked = $false
+    $script:NewKeysConfirmed = $false
+    $script:Built = $false
+    $code = 2
+    try {
+        return (& $Action)
+    } catch {
+        Restore-ImagePins
+        Write-Host ""
+        if ($script:StopReason) {
+            Write-Step "Stopped: $($script:StopReason.What)"
+            Write-Step "What to do: $($script:StopReason.Fix)"
+            Write-Host "Log: $($script:LogFile)"
+            $code = 1
+        } else {
+            Write-Step "Stopped by an unexpected error: $($_.Exception.Message)"
+            Write-Step "What to do: double-click again. If it happens again, report it with the log."
+            Write-Host "Log: $($script:LogFile)"
+        }
+        # the nodes may be replaced already: whether their strategies run is said last
+        if ($script:UpBegun) {
+            Write-Host ""
+            try { $null = Test-Returned }
+            catch { Write-Step "Could not find out whether the strategies run again: open Monitor and look." }
+        }
+        return $code
+    }
+}
+
+function Invoke-Install {
+    Invoke-Guarded {
+        Test-Computer
+        Test-OneDrive
+        Install-Docker
+        Start-Engine
+        Test-LockVersion
+        Test-DockerMemory "download"
+        Test-Installation
+        Test-RunningStrategies (Get-NextFiles)
+        Build-And-Start
+        Wait-Web
+        if (Test-Returned) { 0 } else { 1 }
+    }
+}
+
+if (-not $LoadOnly) { exit (Invoke-Install) }

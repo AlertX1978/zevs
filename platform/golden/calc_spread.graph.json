@@ -1,0 +1,167 @@
+{
+  "schema_version": 1,
+  "name": "Calculus spread breakout",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ema",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ema",
+      "params": {
+        "period": 30
+      }
+    },
+    {
+      "id": "base",
+      "type": "variable",
+      "params": {
+        "name": "base",
+        "kind": "constant",
+        "value": 0.04
+      }
+    },
+    {
+      "id": "thr",
+      "type": "variable",
+      "params": {
+        "name": "thr",
+        "kind": "calculated",
+        "expr": "max($base, (high - low) / close * 100 * 0.5)"
+      }
+    },
+    {
+      "id": "spread",
+      "type": "calculus",
+      "params": {
+        "expr": "(a - b) / close * 100"
+      }
+    },
+    {
+      "id": "up",
+      "type": "calculus",
+      "params": {
+        "expr": "a > $thr"
+      }
+    },
+    {
+      "id": "dn",
+      "type": "calculus",
+      "params": {
+        "expr": "a < -$thr"
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {}
+    },
+    {
+      "id": "maxpos",
+      "type": "max_position",
+      "params": {
+        "qty": 0.02
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "fast",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "slow",
+      "target_port": "input"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "spread",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "spread",
+      "target_port": "b"
+    },
+    {
+      "source": "spread",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "spread",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

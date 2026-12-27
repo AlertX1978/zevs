@@ -1,0 +1,1181 @@
+{
+  "schema_version": 1,
+  "name": "Indicator pack: every new block",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "stoch",
+      "type": "stochastic",
+      "params": {
+        "period_k": 14,
+        "period_d": 3,
+        "slowing": 3
+      }
+    },
+    {
+      "id": "cci",
+      "type": "cci",
+      "params": {
+        "period": 20,
+        "scalar": 0.015
+      }
+    },
+    {
+      "id": "aroon",
+      "type": "aroon",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "dm",
+      "type": "directional_movement",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "kc",
+      "type": "keltner",
+      "params": {
+        "period": 20,
+        "k": 2.0
+      }
+    },
+    {
+      "id": "dc",
+      "type": "donchian",
+      "params": {
+        "period": 20
+      }
+    },
+    {
+      "id": "hi",
+      "type": "highest",
+      "params": {
+        "period": 10,
+        "window": "previous"
+      }
+    },
+    {
+      "id": "lo",
+      "type": "lowest",
+      "params": {
+        "period": 10,
+        "window": "including_current"
+      }
+    },
+    {
+      "id": "vwap",
+      "type": "vwap",
+      "params": {}
+    },
+    {
+      "id": "obv",
+      "type": "obv",
+      "params": {}
+    },
+    {
+      "id": "sw",
+      "type": "swings",
+      "params": {
+        "period": 5
+      }
+    },
+    {
+      "id": "roc",
+      "type": "roc",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "wma",
+      "type": "wma",
+      "params": {
+        "period": 20
+      }
+    },
+    {
+      "id": "hma",
+      "type": "hma",
+      "params": {
+        "period": 21
+      }
+    },
+    {
+      "id": "dema",
+      "type": "dema",
+      "params": {
+        "period": 15
+      }
+    },
+    {
+      "id": "ama",
+      "type": "ama",
+      "params": {
+        "er_period": 10,
+        "fast_period": 2,
+        "slow_period": 30
+      }
+    },
+    {
+      "id": "z",
+      "type": "zscore",
+      "params": {
+        "period": 20
+      }
+    },
+    {
+      "id": "er",
+      "type": "efficiency_ratio",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "c0",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "c1",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or1",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c2",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or2",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c3",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or3",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c4",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or4",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c5",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or5",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c6",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or6",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c7",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or7",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c8",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or8",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c9",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or9",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c10",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or10",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c11",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or11",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c12",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or12",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c13",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or13",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c14",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or14",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c15",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or15",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c16",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or16",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c17",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or17",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c18",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or18",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c19",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or19",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c20",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or20",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c21",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or21",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c22",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or22",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c23",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or23",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c24",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or24",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c25",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or25",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "c26",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "or26",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "log",
+      "type": "log_only",
+      "params": {
+        "message": "indicator pack"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "stoch",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "cci",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "aroon",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "dm",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "kc",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "dc",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "hi",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "lo",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "vwap",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "obv",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "sw",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "roc",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "wma",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "hma",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "dema",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "ama",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "z",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "er",
+      "target_port": "input"
+    },
+    {
+      "source": "stoch",
+      "source_port": "k",
+      "target": "c0",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c0",
+      "target_port": "b"
+    },
+    {
+      "source": "stoch",
+      "source_port": "d",
+      "target": "c1",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c1",
+      "target_port": "b"
+    },
+    {
+      "source": "c0",
+      "source_port": "out",
+      "target": "or1",
+      "target_port": "a"
+    },
+    {
+      "source": "c1",
+      "source_port": "out",
+      "target": "or1",
+      "target_port": "b"
+    },
+    {
+      "source": "cci",
+      "source_port": "value",
+      "target": "c2",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c2",
+      "target_port": "b"
+    },
+    {
+      "source": "or1",
+      "source_port": "out",
+      "target": "or2",
+      "target_port": "a"
+    },
+    {
+      "source": "c2",
+      "source_port": "out",
+      "target": "or2",
+      "target_port": "b"
+    },
+    {
+      "source": "aroon",
+      "source_port": "up",
+      "target": "c3",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c3",
+      "target_port": "b"
+    },
+    {
+      "source": "or2",
+      "source_port": "out",
+      "target": "or3",
+      "target_port": "a"
+    },
+    {
+      "source": "c3",
+      "source_port": "out",
+      "target": "or3",
+      "target_port": "b"
+    },
+    {
+      "source": "aroon",
+      "source_port": "down",
+      "target": "c4",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c4",
+      "target_port": "b"
+    },
+    {
+      "source": "or3",
+      "source_port": "out",
+      "target": "or4",
+      "target_port": "a"
+    },
+    {
+      "source": "c4",
+      "source_port": "out",
+      "target": "or4",
+      "target_port": "b"
+    },
+    {
+      "source": "aroon",
+      "source_port": "osc",
+      "target": "c5",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c5",
+      "target_port": "b"
+    },
+    {
+      "source": "or4",
+      "source_port": "out",
+      "target": "or5",
+      "target_port": "a"
+    },
+    {
+      "source": "c5",
+      "source_port": "out",
+      "target": "or5",
+      "target_port": "b"
+    },
+    {
+      "source": "dm",
+      "source_port": "pos",
+      "target": "c6",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c6",
+      "target_port": "b"
+    },
+    {
+      "source": "or5",
+      "source_port": "out",
+      "target": "or6",
+      "target_port": "a"
+    },
+    {
+      "source": "c6",
+      "source_port": "out",
+      "target": "or6",
+      "target_port": "b"
+    },
+    {
+      "source": "dm",
+      "source_port": "neg",
+      "target": "c7",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c7",
+      "target_port": "b"
+    },
+    {
+      "source": "or6",
+      "source_port": "out",
+      "target": "or7",
+      "target_port": "a"
+    },
+    {
+      "source": "c7",
+      "source_port": "out",
+      "target": "or7",
+      "target_port": "b"
+    },
+    {
+      "source": "kc",
+      "source_port": "upper",
+      "target": "c8",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c8",
+      "target_port": "b"
+    },
+    {
+      "source": "or7",
+      "source_port": "out",
+      "target": "or8",
+      "target_port": "a"
+    },
+    {
+      "source": "c8",
+      "source_port": "out",
+      "target": "or8",
+      "target_port": "b"
+    },
+    {
+      "source": "kc",
+      "source_port": "middle",
+      "target": "c9",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c9",
+      "target_port": "b"
+    },
+    {
+      "source": "or8",
+      "source_port": "out",
+      "target": "or9",
+      "target_port": "a"
+    },
+    {
+      "source": "c9",
+      "source_port": "out",
+      "target": "or9",
+      "target_port": "b"
+    },
+    {
+      "source": "kc",
+      "source_port": "lower",
+      "target": "c10",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c10",
+      "target_port": "b"
+    },
+    {
+      "source": "or9",
+      "source_port": "out",
+      "target": "or10",
+      "target_port": "a"
+    },
+    {
+      "source": "c10",
+      "source_port": "out",
+      "target": "or10",
+      "target_port": "b"
+    },
+    {
+      "source": "dc",
+      "source_port": "upper",
+      "target": "c11",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c11",
+      "target_port": "b"
+    },
+    {
+      "source": "or10",
+      "source_port": "out",
+      "target": "or11",
+      "target_port": "a"
+    },
+    {
+      "source": "c11",
+      "source_port": "out",
+      "target": "or11",
+      "target_port": "b"
+    },
+    {
+      "source": "dc",
+      "source_port": "middle",
+      "target": "c12",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c12",
+      "target_port": "b"
+    },
+    {
+      "source": "or11",
+      "source_port": "out",
+      "target": "or12",
+      "target_port": "a"
+    },
+    {
+      "source": "c12",
+      "source_port": "out",
+      "target": "or12",
+      "target_port": "b"
+    },
+    {
+      "source": "dc",
+      "source_port": "lower",
+      "target": "c13",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c13",
+      "target_port": "b"
+    },
+    {
+      "source": "or12",
+      "source_port": "out",
+      "target": "or13",
+      "target_port": "a"
+    },
+    {
+      "source": "c13",
+      "source_port": "out",
+      "target": "or13",
+      "target_port": "b"
+    },
+    {
+      "source": "hi",
+      "source_port": "value",
+      "target": "c14",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c14",
+      "target_port": "b"
+    },
+    {
+      "source": "or13",
+      "source_port": "out",
+      "target": "or14",
+      "target_port": "a"
+    },
+    {
+      "source": "c14",
+      "source_port": "out",
+      "target": "or14",
+      "target_port": "b"
+    },
+    {
+      "source": "lo",
+      "source_port": "value",
+      "target": "c15",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c15",
+      "target_port": "b"
+    },
+    {
+      "source": "or14",
+      "source_port": "out",
+      "target": "or15",
+      "target_port": "a"
+    },
+    {
+      "source": "c15",
+      "source_port": "out",
+      "target": "or15",
+      "target_port": "b"
+    },
+    {
+      "source": "vwap",
+      "source_port": "value",
+      "target": "c16",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c16",
+      "target_port": "b"
+    },
+    {
+      "source": "or15",
+      "source_port": "out",
+      "target": "or16",
+      "target_port": "a"
+    },
+    {
+      "source": "c16",
+      "source_port": "out",
+      "target": "or16",
+      "target_port": "b"
+    },
+    {
+      "source": "obv",
+      "source_port": "value",
+      "target": "c17",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c17",
+      "target_port": "b"
+    },
+    {
+      "source": "or16",
+      "source_port": "out",
+      "target": "or17",
+      "target_port": "a"
+    },
+    {
+      "source": "c17",
+      "source_port": "out",
+      "target": "or17",
+      "target_port": "b"
+    },
+    {
+      "source": "sw",
+      "source_port": "high",
+      "target": "c18",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c18",
+      "target_port": "b"
+    },
+    {
+      "source": "or17",
+      "source_port": "out",
+      "target": "or18",
+      "target_port": "a"
+    },
+    {
+      "source": "c18",
+      "source_port": "out",
+      "target": "or18",
+      "target_port": "b"
+    },
+    {
+      "source": "sw",
+      "source_port": "low",
+      "target": "c19",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c19",
+      "target_port": "b"
+    },
+    {
+      "source": "or18",
+      "source_port": "out",
+      "target": "or19",
+      "target_port": "a"
+    },
+    {
+      "source": "c19",
+      "source_port": "out",
+      "target": "or19",
+      "target_port": "b"
+    },
+    {
+      "source": "roc",
+      "source_port": "value",
+      "target": "c20",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c20",
+      "target_port": "b"
+    },
+    {
+      "source": "or19",
+      "source_port": "out",
+      "target": "or20",
+      "target_port": "a"
+    },
+    {
+      "source": "c20",
+      "source_port": "out",
+      "target": "or20",
+      "target_port": "b"
+    },
+    {
+      "source": "wma",
+      "source_port": "value",
+      "target": "c21",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c21",
+      "target_port": "b"
+    },
+    {
+      "source": "or20",
+      "source_port": "out",
+      "target": "or21",
+      "target_port": "a"
+    },
+    {
+      "source": "c21",
+      "source_port": "out",
+      "target": "or21",
+      "target_port": "b"
+    },
+    {
+      "source": "hma",
+      "source_port": "value",
+      "target": "c22",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c22",
+      "target_port": "b"
+    },
+    {
+      "source": "or21",
+      "source_port": "out",
+      "target": "or22",
+      "target_port": "a"
+    },
+    {
+      "source": "c22",
+      "source_port": "out",
+      "target": "or22",
+      "target_port": "b"
+    },
+    {
+      "source": "dema",
+      "source_port": "value",
+      "target": "c23",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c23",
+      "target_port": "b"
+    },
+    {
+      "source": "or22",
+      "source_port": "out",
+      "target": "or23",
+      "target_port": "a"
+    },
+    {
+      "source": "c23",
+      "source_port": "out",
+      "target": "or23",
+      "target_port": "b"
+    },
+    {
+      "source": "ama",
+      "source_port": "value",
+      "target": "c24",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c24",
+      "target_port": "b"
+    },
+    {
+      "source": "or23",
+      "source_port": "out",
+      "target": "or24",
+      "target_port": "a"
+    },
+    {
+      "source": "c24",
+      "source_port": "out",
+      "target": "or24",
+      "target_port": "b"
+    },
+    {
+      "source": "z",
+      "source_port": "value",
+      "target": "c25",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c25",
+      "target_port": "b"
+    },
+    {
+      "source": "or24",
+      "source_port": "out",
+      "target": "or25",
+      "target_port": "a"
+    },
+    {
+      "source": "c25",
+      "source_port": "out",
+      "target": "or25",
+      "target_port": "b"
+    },
+    {
+      "source": "er",
+      "source_port": "value",
+      "target": "c26",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "c26",
+      "target_port": "b"
+    },
+    {
+      "source": "or25",
+      "source_port": "out",
+      "target": "or26",
+      "target_port": "a"
+    },
+    {
+      "source": "c26",
+      "source_port": "out",
+      "target": "or26",
+      "target_port": "b"
+    },
+    {
+      "source": "or26",
+      "source_port": "out",
+      "target": "log",
+      "target_port": "when"
+    }
+  ]
+}

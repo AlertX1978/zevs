@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "name": "Momentum with built-ins",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "thr",
+      "type": "variable",
+      "params": {
+        "name": "thr",
+        "kind": "calculated",
+        "expr": "round(exp(log(sqrt(pow(0.15, 2)))), 2)"
+      }
+    },
+    {
+      "id": "band",
+      "type": "variable",
+      "params": {
+        "name": "band",
+        "kind": "constant",
+        "value": 0.1
+      }
+    },
+    {
+      "id": "mom",
+      "type": "calculus",
+      "params": {
+        "expr": "(close - close[5]) / close[5] * 100 > $thr"
+      }
+    },
+    {
+      "id": "flat",
+      "type": "calculus",
+      "params": {
+        "expr": "position_qty == 0"
+      }
+    },
+    {
+      "id": "both",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "pnl_up",
+      "type": "calculus",
+      "params": {
+        "expr": "(close - entry_price) / entry_price * 100 >= $band"
+      }
+    },
+    {
+      "id": "pnl_dn",
+      "type": "calculus",
+      "params": {
+        "expr": "(close - entry_price) / entry_price * 100 <= -$band"
+      }
+    },
+    {
+      "id": "leave",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "exit",
+      "type": "close_position",
+      "params": {}
+    },
+    {
+      "id": "maxpos",
+      "type": "max_position",
+      "params": {
+        "qty": 0.02
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "mom",
+      "source_port": "out",
+      "target": "both",
+      "target_port": "a"
+    },
+    {
+      "source": "flat",
+      "source_port": "out",
+      "target": "both",
+      "target_port": "b"
+    },
+    {
+      "source": "both",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "pnl_up",
+      "source_port": "out",
+      "target": "leave",
+      "target_port": "a"
+    },
+    {
+      "source": "pnl_dn",
+      "source_port": "out",
+      "target": "leave",
+      "target_port": "b"
+    },
+    {
+      "source": "leave",
+      "source_port": "out",
+      "target": "exit",
+      "target_port": "when"
+    }
+  ]
+}

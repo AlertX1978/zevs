@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "name": "golden of three other coins in one backtest (test support)",
+  "nodes": [
+    {
+      "id": "sol",
+      "type": "bars",
+      "params": {
+        "instrument_id": "SOLUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "f0",
+      "type": "market_bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "f1",
+      "type": "market_bars",
+      "params": {
+        "instrument_id": "ETHUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "f2",
+      "type": "market_bars",
+      "params": {
+        "instrument_id": "XRPUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px0",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "ma0",
+      "type": "ema",
+      "params": {
+        "period": 3
+      }
+    },
+    {
+      "id": "c0",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "px1",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "ma1",
+      "type": "ema",
+      "params": {
+        "period": 3
+      }
+    },
+    {
+      "id": "c1",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "and1",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "px2",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "ma2",
+      "type": "ema",
+      "params": {
+        "period": 3
+      }
+    },
+    {
+      "id": "c2",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "and2",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 0.3
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 0.3
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "f0",
+      "source_port": "bar",
+      "target": "px0",
+      "target_port": "bar"
+    },
+    {
+      "source": "px0",
+      "source_port": "value",
+      "target": "ma0",
+      "target_port": "input"
+    },
+    {
+      "source": "px0",
+      "source_port": "value",
+      "target": "c0",
+      "target_port": "a"
+    },
+    {
+      "source": "ma0",
+      "source_port": "value",
+      "target": "c0",
+      "target_port": "b"
+    },
+    {
+      "source": "f1",
+      "source_port": "bar",
+      "target": "px1",
+      "target_port": "bar"
+    },
+    {
+      "source": "px1",
+      "source_port": "value",
+      "target": "ma1",
+      "target_port": "input"
+    },
+    {
+      "source": "px1",
+      "source_port": "value",
+      "target": "c1",
+      "target_port": "a"
+    },
+    {
+      "source": "ma1",
+      "source_port": "value",
+      "target": "c1",
+      "target_port": "b"
+    },
+    {
+      "source": "c0",
+      "source_port": "out",
+      "target": "and1",
+      "target_port": "a"
+    },
+    {
+      "source": "c1",
+      "source_port": "out",
+      "target": "and1",
+      "target_port": "b"
+    },
+    {
+      "source": "f2",
+      "source_port": "bar",
+      "target": "px2",
+      "target_port": "bar"
+    },
+    {
+      "source": "px2",
+      "source_port": "value",
+      "target": "ma2",
+      "target_port": "input"
+    },
+    {
+      "source": "px2",
+      "source_port": "value",
+      "target": "c2",
+      "target_port": "a"
+    },
+    {
+      "source": "ma2",
+      "source_port": "value",
+      "target": "c2",
+      "target_port": "b"
+    },
+    {
+      "source": "and1",
+      "source_port": "out",
+      "target": "and2",
+      "target_port": "a"
+    },
+    {
+      "source": "c2",
+      "source_port": "out",
+      "target": "and2",
+      "target_port": "b"
+    },
+    {
+      "source": "and2",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    }
+  ]
+}

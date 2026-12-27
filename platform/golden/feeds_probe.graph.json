@@ -1,0 +1,278 @@
+{
+  "schema_version": 1,
+  "name": "golden probe of the supplementary coins runtime (test support)",
+  "nodes": [
+    {
+      "id": "sol",
+      "type": "bars",
+      "params": {
+        "instrument_id": "SOLUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "btc",
+      "type": "market_bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE",
+        "interval_2": "5-MINUTE"
+      }
+    },
+    {
+      "id": "eth",
+      "type": "market_bars",
+      "params": {
+        "instrument_id": "ETHUSDT-LINEAR.BYBIT",
+        "interval": "5-MINUTE"
+      }
+    },
+    {
+      "id": "px_s",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "sma_s",
+      "type": "sma",
+      "params": {
+        "period": 3
+      }
+    },
+    {
+      "id": "px_b1",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "sma_b1",
+      "type": "sma",
+      "params": {
+        "period": 3
+      }
+    },
+    {
+      "id": "px_b5",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "sma_b5",
+      "type": "sma",
+      "params": {
+        "period": 3
+      }
+    },
+    {
+      "id": "ema_b5",
+      "type": "ema",
+      "params": {
+        "period": 4
+      }
+    },
+    {
+      "id": "px_e",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "sma_e",
+      "type": "sma",
+      "params": {
+        "period": 3
+      }
+    },
+    {
+      "id": "mix1",
+      "type": "calculus",
+      "params": {
+        "expr": "a + b + c"
+      }
+    },
+    {
+      "id": "mix2",
+      "type": "calculus",
+      "params": {
+        "expr": "a"
+      }
+    },
+    {
+      "id": "up1",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "up2",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "go",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 1.0
+      }
+    },
+    {
+      "id": "cool",
+      "type": "cooldown",
+      "params": {
+        "bars": 5
+      }
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.1
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "sol",
+      "source_port": "bar",
+      "target": "px_s",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_s",
+      "source_port": "value",
+      "target": "sma_s",
+      "target_port": "input"
+    },
+    {
+      "source": "btc",
+      "source_port": "bar",
+      "target": "px_b1",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_b1",
+      "source_port": "value",
+      "target": "sma_b1",
+      "target_port": "input"
+    },
+    {
+      "source": "btc",
+      "source_port": "bar_2",
+      "target": "px_b5",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_b5",
+      "source_port": "value",
+      "target": "sma_b5",
+      "target_port": "input"
+    },
+    {
+      "source": "px_b5",
+      "source_port": "value",
+      "target": "ema_b5",
+      "target_port": "input"
+    },
+    {
+      "source": "eth",
+      "source_port": "bar",
+      "target": "px_e",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_e",
+      "source_port": "value",
+      "target": "sma_e",
+      "target_port": "input"
+    },
+    {
+      "source": "sma_b1",
+      "source_port": "value",
+      "target": "mix1",
+      "target_port": "a"
+    },
+    {
+      "source": "sma_b5",
+      "source_port": "value",
+      "target": "mix1",
+      "target_port": "b"
+    },
+    {
+      "source": "sma_e",
+      "source_port": "value",
+      "target": "mix1",
+      "target_port": "c"
+    },
+    {
+      "source": "ema_b5",
+      "source_port": "value",
+      "target": "mix2",
+      "target_port": "a"
+    },
+    {
+      "source": "mix1",
+      "source_port": "value",
+      "target": "up1",
+      "target_port": "a"
+    },
+    {
+      "source": "mix2",
+      "source_port": "value",
+      "target": "up1",
+      "target_port": "b"
+    },
+    {
+      "source": "px_s",
+      "source_port": "value",
+      "target": "up2",
+      "target_port": "a"
+    },
+    {
+      "source": "sma_s",
+      "source_port": "value",
+      "target": "up2",
+      "target_port": "b"
+    },
+    {
+      "source": "up1",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "a"
+    },
+    {
+      "source": "up2",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "b"
+    },
+    {
+      "source": "go",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    }
+  ]
+}

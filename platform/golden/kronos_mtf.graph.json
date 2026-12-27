@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "name": "Kronos forecast on the base timeframe of a multi-timeframe graph",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE",
+        "interval_2": "5-MINUTE",
+        "trigger_interval": "5-MINUTE"
+      }
+    },
+    {
+      "id": "px5",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "e5",
+      "type": "ema",
+      "params": {
+        "period": 5
+      }
+    },
+    {
+      "id": "kr",
+      "type": "kronos_forecast",
+      "params": {
+        "lookback": 48,
+        "horizon": 6,
+        "samples": 1,
+        "seed": 11,
+        "every_n": 3
+      }
+    },
+    {
+      "id": "zero",
+      "type": "constant",
+      "params": {
+        "value": 0.0
+      }
+    },
+    {
+      "id": "above",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "rising",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "falling",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "gate",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "flat",
+      "type": "close_position",
+      "params": {}
+    },
+    {
+      "id": "maxpos",
+      "type": "max_position",
+      "params": {
+        "qty": 0.02
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar_2",
+      "target": "px5",
+      "target_port": "bar"
+    },
+    {
+      "source": "px5",
+      "source_port": "value",
+      "target": "e5",
+      "target_port": "input"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "kr",
+      "target_port": "bar"
+    },
+    {
+      "source": "px5",
+      "source_port": "value",
+      "target": "above",
+      "target_port": "a"
+    },
+    {
+      "source": "e5",
+      "source_port": "value",
+      "target": "above",
+      "target_port": "b"
+    },
+    {
+      "source": "kr",
+      "source_port": "pct",
+      "target": "rising",
+      "target_port": "a"
+    },
+    {
+      "source": "zero",
+      "source_port": "value",
+      "target": "rising",
+      "target_port": "b"
+    },
+    {
+      "source": "kr",
+      "source_port": "pct",
+      "target": "falling",
+      "target_port": "a"
+    },
+    {
+      "source": "zero",
+      "source_port": "value",
+      "target": "falling",
+      "target_port": "b"
+    },
+    {
+      "source": "above",
+      "source_port": "out",
+      "target": "gate",
+      "target_port": "a"
+    },
+    {
+      "source": "rising",
+      "source_port": "out",
+      "target": "gate",
+      "target_port": "b"
+    },
+    {
+      "source": "gate",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "falling",
+      "source_port": "out",
+      "target": "flat",
+      "target_port": "when"
+    }
+  ]
+}

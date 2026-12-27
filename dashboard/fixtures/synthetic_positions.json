@@ -1,0 +1,32 @@
+[
+ {
+  "stream": "trader-TRADER-001:stream:events.position.S-001",
+  "id": "1793721600030-0",
+  "fields": {
+   "topic": "events.position.S-001",
+   "type": "PositionEvent",
+   "payload": "{\"PositionOpened\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"position_id\":\"BTCUSDT-LINEAR.BYBIT-S-001\",\"account_id\":\"BYBIT-001\",\"opening_order_id\":\"O-20261103-0001\",\"entry\":\"BUY\",\"currency\":\"USDT\",\"side\":\"LONG\",\"signed_qty\":\"0.004\",\"quantity\":\"0.004\",\"last_qty\":\"0.004\",\"last_px\":\"77000.00\",\"avg_px_open\":\"77000\",\"realized_pnl\":\"-0.06160000 USDT\",\"event_id\":\"00000000-0000-4000-8000-000000000030\",\"ts_event\":1793721604000000000,\"ts_init\":1793721604000000000}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:events.position.S-001",
+  "id": "1793721600031-0",
+  "fields": {
+   "topic": "events.position.S-001",
+   "type": "PositionEvent",
+   "payload": "{\"PositionChanged\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"position_id\":\"BTCUSDT-LINEAR.BYBIT-S-001\",\"account_id\":\"BYBIT-001\",\"opening_order_id\":\"O-20261103-0001\",\"entry\":\"BUY\",\"currency\":\"USDT\",\"side\":\"LONG\",\"signed_qty\":\"0.010\",\"quantity\":\"0.010\",\"peak_quantity\":\"0.010\",\"last_qty\":\"0.006\",\"last_px\":\"76999.00\",\"avg_px_open\":\"76999.4\",\"avg_px_close\":null,\"realized_return\":0.0,\"realized_pnl\":\"-0.15399400 USDT\",\"unrealized_pnl\":\"1.50000000 USDT\",\"event_id\":\"00000000-0000-4000-8000-000000000031\",\"ts_opened\":1793721604000000000,\"ts_event\":1793721605000000000,\"ts_init\":1793721605000000000}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:events.position.S-001",
+  "id": "1793721600032-0",
+  "fields": {
+   "topic": "events.position.S-001",
+   "type": "PositionEvent",
+   "payload": "{\"PositionClosed\":{\"trader_id\":\"TRADER-001\",\"strategy_id\":\"S-001\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"position_id\":\"BTCUSDT-LINEAR.BYBIT-S-001\",\"account_id\":\"BYBIT-001\",\"opening_order_id\":\"O-20261103-0001\",\"entry\":\"BUY\",\"currency\":\"USDT\",\"closing_order_id\":\"O-20261103-0003\",\"side\":\"FLAT\",\"signed_qty\":\"0\",\"quantity\":\"0\",\"peak_quantity\":\"0.010\",\"last_qty\":\"0.010\",\"last_px\":\"77100.00\",\"avg_px_open\":\"76999.4\",\"avg_px_close\":\"77100\",\"realized_return\":0.0013,\"realized_pnl\":\"0.84994000 USDT\",\"unrealized_pnl\":\"0.00000000 USDT\",\"duration\":60000000000,\"event_id\":\"00000000-0000-4000-8000-000000000032\",\"ts_opened\":1793721604000000000,\"ts_closed\":1793721665000000000,\"ts_event\":1793721665000000000,\"ts_init\":1793721665000000000}}",
+   "encoding": "Json"
+  }
+ }
+]

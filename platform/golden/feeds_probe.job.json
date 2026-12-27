@@ -1,0 +1,63 @@
+{
+  "bar_type": "SOLUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+  "code_origin": "compiled",
+  "end": "2025-10-09T16:00:00Z",
+  "feeds": [
+    {
+      "bar_type": "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL",
+      "base_interval": "1-MINUTE",
+      "history_bars": 25,
+      "index": 1,
+      "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+      "node_id": "btc"
+    },
+    {
+      "bar_type": "ETHUSDT-LINEAR.BYBIT-5-MINUTE-LAST-EXTERNAL",
+      "base_interval": "5-MINUTE",
+      "history_bars": 5,
+      "index": 2,
+      "instrument_id": "ETHUSDT-LINEAR.BYBIT",
+      "node_id": "eth"
+    }
+  ],
+  "fill_model": {
+    "prob_fill_on_limit": 1.0,
+    "prob_slippage": 0.0,
+    "random_seed": 42
+  },
+  "instrument_id": "SOLUSDT-LINEAR.BYBIT",
+  "kind": "backtest",
+  "leverage": 1.0,
+  "maker_fee": 0.0002,
+  "options": {},
+  "start": "2025-10-09T08:00:00Z",
+  "starting_balance": 10000.0,
+  "taker_fee": 0.00055,
+  "timeout_secs": 900,
+  "trace": {
+    "cap_rows": 200000,
+    "full": false,
+    "node_order": [
+      "btc",
+      "eth",
+      "px_b1",
+      "px_b5",
+      "ema_b5",
+      "mix2",
+      "px_e",
+      "size",
+      "sma_b1",
+      "sma_b5",
+      "sma_e",
+      "mix1",
+      "sol",
+      "px_s",
+      "sma_s",
+      "up1",
+      "up2",
+      "go",
+      "buy"
+    ],
+    "snapshot_bars": 5
+  }
+}

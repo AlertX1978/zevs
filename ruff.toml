@@ -1,0 +1,33 @@
+line-length = 100
+unsafe-fixes = false
+# platform/golden holds generated strategy modules (compiler snapshots): data, not hand-written code;
+extend-exclude = ["platform/golden"]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I"]
+fixable = ["ALL"]
+
+[lint.isort]
+known-first-party = [
+  "settings",
+  "strategies",
+  "manifest",
+  "deployment",
+  "node_identity",
+  "node_status",
+  "redis_min",
+  "runtime_settings",
+  "secretstore",
+  "paper_state",
+  "reporter",
+  "second_bars",
+  "supervisor",
+  "volume_prewarm",
+  "native_warmup",
+  "platform_api",
+  "platform_worker",
+]
+
+[format]
+quote-style = "double"
+indent-style = "space"

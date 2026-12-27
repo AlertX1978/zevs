@@ -1,0 +1,11 @@
+# Applies to docker/forecaster.Dockerfile only (BuildKit): send just the forecaster sources.
+*
+!LICENSE
+!COPYRIGHT
+!THIRD-PARTY-NOTICES.md
+!LICENSES/Intel-Simplified-Software-License.txt
+!platform/forecaster
+platform/forecaster/tests
+**/__pycache__
+**/*.pyc
+**/.ruff_cache

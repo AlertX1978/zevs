@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "name": "MACD histogram + Bollinger filter",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "macd",
+      "type": "macd",
+      "params": {
+        "fast_period": 12,
+        "slow_period": 26,
+        "signal_period": 9
+      }
+    },
+    {
+      "id": "bb",
+      "type": "bollinger",
+      "params": {
+        "period": 20,
+        "k": 2.0
+      }
+    },
+    {
+      "id": "atr",
+      "type": "atr",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "zero",
+      "type": "constant",
+      "params": {
+        "value": 0.0
+      }
+    },
+    {
+      "id": "histpos",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "histneg",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "belowmid",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "long_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "not_belowmid",
+      "type": "not",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.005
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "allow_add": false
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {
+        "close_opposite": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "macd",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "bb",
+      "target_port": "input"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "atr",
+      "target_port": "bar"
+    },
+    {
+      "source": "macd",
+      "source_port": "hist",
+      "target": "histpos",
+      "target_port": "a"
+    },
+    {
+      "source": "zero",
+      "source_port": "value",
+      "target": "histpos",
+      "target_port": "b"
+    },
+    {
+      "source": "macd",
+      "source_port": "hist",
+      "target": "histneg",
+      "target_port": "a"
+    },
+    {
+      "source": "zero",
+      "source_port": "value",
+      "target": "histneg",
+      "target_port": "b"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "belowmid",
+      "target_port": "a"
+    },
+    {
+      "source": "bb",
+      "source_port": "mid",
+      "target": "belowmid",
+      "target_port": "b"
+    },
+    {
+      "source": "histpos",
+      "source_port": "out",
+      "target": "long_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "belowmid",
+      "source_port": "out",
+      "target": "long_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "long_ok",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "histneg",
+      "source_port": "out",
+      "target": "not_belowmid",
+      "target_port": "a"
+    },
+    {
+      "source": "not_belowmid",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

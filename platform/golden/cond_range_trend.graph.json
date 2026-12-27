@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "name": "Rising EMA + RSI band, falling EMA + RSI outside / % drop",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ema",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "rise",
+      "type": "rising",
+      "params": {
+        "bars": 3
+      }
+    },
+    {
+      "id": "fall",
+      "type": "falling",
+      "params": {
+        "bars": 3
+      }
+    },
+    {
+      "id": "band",
+      "type": "between",
+      "params": {
+        "low": 42,
+        "high": 75
+      }
+    },
+    {
+      "id": "away",
+      "type": "outside",
+      "params": {
+        "low": 35,
+        "high": 58
+      }
+    },
+    {
+      "id": "drop",
+      "type": "changed_pct",
+      "params": {
+        "percent": 0.25,
+        "bars": 6,
+        "direction": "down"
+      }
+    },
+    {
+      "id": "l_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "s_trend",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "s_ok",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.005
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "ema",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "rsi",
+      "target_port": "input"
+    },
+    {
+      "source": "ema",
+      "source_port": "value",
+      "target": "rise",
+      "target_port": "input"
+    },
+    {
+      "source": "ema",
+      "source_port": "value",
+      "target": "fall",
+      "target_port": "input"
+    },
+    {
+      "source": "rsi",
+      "source_port": "value",
+      "target": "band",
+      "target_port": "input"
+    },
+    {
+      "source": "rsi",
+      "source_port": "value",
+      "target": "away",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "drop",
+      "target_port": "input"
+    },
+    {
+      "source": "rise",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "band",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "fall",
+      "source_port": "out",
+      "target": "s_trend",
+      "target_port": "a"
+    },
+    {
+      "source": "away",
+      "source_port": "out",
+      "target": "s_trend",
+      "target_port": "b"
+    },
+    {
+      "source": "s_trend",
+      "source_port": "out",
+      "target": "s_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "drop",
+      "source_port": "out",
+      "target": "s_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "l_ok",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "s_ok",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

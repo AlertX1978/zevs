@@ -1,0 +1,13 @@
+*
+!LICENSE
+!COPYRIGHT
+!THIRD-PARTY-NOTICES.md
+!LICENSES/dydx-proto-permissive.txt
+!platform/worker
+# no tests, test data or test tools in the image
+platform/worker/tests
+platform/worker/fixtures.py
+platform/worker/parity_check.py
+platform/worker/memory_probe.py
+**/__pycache__
+**/*.pyc

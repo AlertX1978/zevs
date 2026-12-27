@@ -1,0 +1,70 @@
+# Testing the installer on a clean computer
+
+The automatic tests (`tests/test_install.py`) replace Docker, winget, Homebrew and the computer's figures with
+stand-ins. These steps show what only a real, clean computer can show. Use a virtual machine or a spare computer
+that has never had Docker, never a computer on which something important runs in Docker.
+
+A virtual machine needs nested virtualisation for Docker Desktop to start in it.
+
+## Windows 10 (22H2) and Windows 11, one run each
+
+1. Note the memory, the free space on the system drive and the Windows build (`winver`). Use a user name or folder
+   with a space and a non-English letter.
+2. Download the release ZIP in the browser. Check `certutil -hashfile zevs-<version>.zip SHA256` against
+   `SHA256SUMS`. Unpack with Explorer.
+3. Do this once without and once with the `Unblock` tick on the ZIP (Properties) before unpacking. Double-click
+   `Install Zevs.cmd`. Note every warning Windows shows (SmartScreen, "unknown publisher").
+   On Windows 11 with Smart App Control on: does it block the file without the tick, and does it run with it?
+   If it is blocked even with the tick, note that: the README then promises too much.
+4. At the Docker question answer `no`. Expected: it stops with a reason, nothing was installed.
+5. Double-click again, answer `yes`. Expected: winget shows its questions, Windows asks for permission, Docker is
+   installed. Note whether winget asks to accept source terms and whether that question is visible before it is
+   answered. Note that Docker Desktop shows its Subscription Service Agreement itself at the first start (the
+   installer must not have accepted it).
+6. If it asks for a restart, restart and double-click again. Expected: it goes on. Note what Docker or WSL ask by
+   themselves (WSL update, licence window, sign-in offer, survey).
+7. Note the time of each of the five steps, the highest memory use and the size of the download. Expected: the images
+   are downloaded (not built), the browser opens,
+   the password from `.env` signs in.
+8. Open every page. Download one day of candles, run one backtest, deploy one strategy on paper.
+9. Double-click the installer again. Expected: much faster, same password, the strategy still there.
+10. Restart the computer. Note whether Zevs is running again without any action.
+11. With a paper strategy running, unpack the next version into a second folder and double-click the installer
+    there without `.env`: it must stop and name the old folder. Copy `.env` over and run again: it must ask before it
+    stops the strategy (answer `no` once: nothing may change), then report that both nodes came back.
+12. Run `Uninstall Zevs.cmd`: first press Enter at the delete question (data kept), install again and check the strategy;
+    then type `DELETE` (data gone).
+
+Repeat steps 3 to 7 once on a computer without winget (older Windows image) and once with port 3400 taken.
+
+## macOS (with and without Homebrew) and Ubuntu
+
+1. `sh install.sh` without Docker. macOS with Homebrew: answer `yes`, check the cask installs. Without Homebrew: the
+   download page opens and the installer waits. Ubuntu: it names Docker's instructions and installs nothing.
+2. On an Apple computer with an M processor: there are no ready-made images for ARM. Check that the installer says so
+   and asks, that `no` ends clearly, and that `yes` builds the engine on arm64 (not tested so far).
+3. With Docker installed: full run, second run, uninstall, as above.
+
+## The download way
+
+Only a real registry and a clean computer show these (the automatic tests use stand-ins):
+
+1. The images of the release can be pulled without signing in, by digest.
+2. Disconnect the network during the download: the installer asks whether to build; `no` ends clearly, and the next
+   run finishes the download. Run an installed Zevs' installer without a network: it starts without downloading.
+3. Install the next version over this one: new images are fetched, strategies and settings stay.
+
+Measured so far, on a computer that already had Docker: the layers of the six images are about 530 MB compressed, and
+the running containers used about 0.9 GB of memory in a short paper run without a forecast. Download time: not
+measured.
+
+One backtest (59 days of 1-minute BTCUSDT candles, 11 seconds) while the forecaster was working on batches of 8
+forecasts, with the limits and the two workers that a small computer gets (`BACKTESTER_MEM=1536m`,
+`FORECASTER_MEM=2560m`): highest memory 1.6 GB for the forecaster, 0.2 GB for the backtester and about 2.5 GB for all
+containers together. No container was stopped for lack of memory. This was measured on a large computer with the
+limits set by hand, not on an 8 GB computer.
+
+## What to report
+
+Windows version, memory, processor, time of the first and second start, disk used (`docker system df`), every
+question or warning that appeared, and `zevs-install.log`.

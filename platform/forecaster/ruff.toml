@@ -1,0 +1,5 @@
+# Inherit the repo config; the service package is first-party here (imports as `forecaster`).
+extend = "../../ruff.toml"
+
+[lint.isort]
+known-first-party = ["forecaster", "model"]

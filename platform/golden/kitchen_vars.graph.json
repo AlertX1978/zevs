@@ -1,0 +1,538 @@
+{
+  "schema_version": 1,
+  "name": "Kitchen sink with variables",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "hi",
+      "type": "price",
+      "params": {
+        "field": "high"
+      }
+    },
+    {
+      "id": "vol",
+      "type": "price",
+      "params": {
+        "field": "volume"
+      }
+    },
+    {
+      "id": "k",
+      "type": "constant",
+      "params": {
+        "value": "$kv"
+      }
+    },
+    {
+      "id": "ema",
+      "type": "ema",
+      "params": {
+        "period": "$ema_p"
+      }
+    },
+    {
+      "id": "sma",
+      "type": "sma",
+      "params": {
+        "period": "$sma_p"
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "rsi",
+      "params": {
+        "period": "$rsi_p"
+      }
+    },
+    {
+      "id": "macd",
+      "type": "macd",
+      "params": {
+        "fast_period": "$m_fast",
+        "slow_period": "$m_slow",
+        "signal_period": "$m_sig"
+      }
+    },
+    {
+      "id": "bb",
+      "type": "bollinger",
+      "params": {
+        "period": "$bb_p",
+        "k": "$bb_k"
+      }
+    },
+    {
+      "id": "atr",
+      "type": "atr",
+      "params": {
+        "period": "$atr_p"
+      }
+    },
+    {
+      "id": "ca",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "cb",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "gt",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "lt",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "land",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "lor",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "lnot",
+      "type": "not",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "percent_equity",
+        "percent": "$pct"
+      }
+    },
+    {
+      "id": "size2",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": "$qty"
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "allow_add": true
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {}
+    },
+    {
+      "id": "close",
+      "type": "close_position",
+      "params": {}
+    },
+    {
+      "id": "log",
+      "type": "log_only",
+      "params": {
+        "message": "kitchen sink"
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": "$slp"
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": "$tpp"
+      }
+    },
+    {
+      "id": "mp",
+      "type": "max_position",
+      "params": {
+        "qty": "$mpq"
+      }
+    },
+    {
+      "id": "cd",
+      "type": "cooldown",
+      "params": {
+        "bars": "$cdb"
+      }
+    },
+    {
+      "id": "unused",
+      "type": "ema",
+      "params": {
+        "period": 500
+      }
+    },
+    {
+      "id": "v_ema",
+      "type": "variable",
+      "params": {
+        "name": "ema_p",
+        "kind": "input",
+        "value": 5,
+        "min": 2,
+        "max": 50,
+        "integer": true
+      }
+    },
+    {
+      "id": "v_sma",
+      "type": "variable",
+      "params": {
+        "name": "sma_p",
+        "kind": "constant",
+        "value": 8
+      }
+    },
+    {
+      "id": "v_rsi",
+      "type": "variable",
+      "params": {
+        "name": "rsi_p",
+        "kind": "input",
+        "value": 5,
+        "min": 2,
+        "max": 50,
+        "integer": true
+      }
+    },
+    {
+      "id": "v_mf",
+      "type": "variable",
+      "params": {
+        "name": "m_fast",
+        "kind": "constant",
+        "value": 3
+      }
+    },
+    {
+      "id": "v_ms",
+      "type": "variable",
+      "params": {
+        "name": "m_slow",
+        "kind": "input",
+        "value": 6,
+        "min": 3,
+        "max": 100,
+        "integer": true
+      }
+    },
+    {
+      "id": "v_mg",
+      "type": "variable",
+      "params": {
+        "name": "m_sig",
+        "kind": "constant",
+        "value": 4
+      }
+    },
+    {
+      "id": "v_bp",
+      "type": "variable",
+      "params": {
+        "name": "bb_p",
+        "kind": "input",
+        "value": 5,
+        "min": 2,
+        "max": 50,
+        "integer": true
+      }
+    },
+    {
+      "id": "v_bk",
+      "type": "variable",
+      "params": {
+        "name": "bb_k",
+        "kind": "constant",
+        "value": 2.0
+      }
+    },
+    {
+      "id": "v_ap",
+      "type": "variable",
+      "params": {
+        "name": "atr_p",
+        "kind": "constant",
+        "value": 5
+      }
+    },
+    {
+      "id": "v_pct",
+      "type": "variable",
+      "params": {
+        "name": "pct",
+        "kind": "input",
+        "value": 5,
+        "min": 0.5,
+        "max": 50,
+        "integer": false
+      }
+    },
+    {
+      "id": "v_qty",
+      "type": "variable",
+      "params": {
+        "name": "qty",
+        "kind": "constant",
+        "value": 0.003
+      }
+    },
+    {
+      "id": "v_sl",
+      "type": "variable",
+      "params": {
+        "name": "slp",
+        "kind": "input",
+        "value": 2.5,
+        "min": 0.5,
+        "max": 20,
+        "integer": false
+      }
+    },
+    {
+      "id": "v_tp",
+      "type": "variable",
+      "params": {
+        "name": "tpp",
+        "kind": "constant",
+        "value": 3.0
+      }
+    },
+    {
+      "id": "v_mp",
+      "type": "variable",
+      "params": {
+        "name": "mpq",
+        "kind": "input",
+        "value": 0.05,
+        "min": 0.01,
+        "max": 1,
+        "integer": false
+      }
+    },
+    {
+      "id": "v_cd",
+      "type": "variable",
+      "params": {
+        "name": "cdb",
+        "kind": "constant",
+        "value": 2
+      }
+    },
+    {
+      "id": "v_k",
+      "type": "variable",
+      "params": {
+        "name": "kv",
+        "kind": "calculated",
+        "expr": "25 * 2"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "hi",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "vol",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "atr",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "ema",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "sma",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "rsi",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "macd",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "bb",
+      "target_port": "input"
+    },
+    {
+      "source": "ema",
+      "source_port": "value",
+      "target": "ca",
+      "target_port": "a"
+    },
+    {
+      "source": "sma",
+      "source_port": "value",
+      "target": "ca",
+      "target_port": "b"
+    },
+    {
+      "source": "ema",
+      "source_port": "value",
+      "target": "cb",
+      "target_port": "a"
+    },
+    {
+      "source": "sma",
+      "source_port": "value",
+      "target": "cb",
+      "target_port": "b"
+    },
+    {
+      "source": "rsi",
+      "source_port": "value",
+      "target": "gt",
+      "target_port": "a"
+    },
+    {
+      "source": "k",
+      "source_port": "value",
+      "target": "gt",
+      "target_port": "b"
+    },
+    {
+      "source": "macd",
+      "source_port": "hist",
+      "target": "lt",
+      "target_port": "a"
+    },
+    {
+      "source": "bb",
+      "source_port": "mid",
+      "target": "lt",
+      "target_port": "b"
+    },
+    {
+      "source": "ca",
+      "source_port": "out",
+      "target": "land",
+      "target_port": "a"
+    },
+    {
+      "source": "gt",
+      "source_port": "out",
+      "target": "land",
+      "target_port": "b"
+    },
+    {
+      "source": "cb",
+      "source_port": "out",
+      "target": "lor",
+      "target_port": "a"
+    },
+    {
+      "source": "lt",
+      "source_port": "out",
+      "target": "lor",
+      "target_port": "b"
+    },
+    {
+      "source": "lor",
+      "source_port": "out",
+      "target": "lnot",
+      "target_port": "a"
+    },
+    {
+      "source": "land",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "lnot",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size2",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    },
+    {
+      "source": "gt",
+      "source_port": "out",
+      "target": "close",
+      "target_port": "when"
+    },
+    {
+      "source": "lt",
+      "source_port": "out",
+      "target": "log",
+      "target_port": "when"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "unused",
+      "target_port": "input"
+    }
+  ]
+}

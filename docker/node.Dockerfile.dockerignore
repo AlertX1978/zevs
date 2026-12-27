@@ -1,0 +1,11 @@
+# Applies to docker/node.Dockerfile only (BuildKit): send just what the image needs.
+*
+!LICENSE
+!COPYRIGHT
+!THIRD-PARTY-NOTICES.md
+!LICENSES/dydx-proto-permissive.txt
+!platform/api/node-requirements.txt
+!node
+node/test_*.py
+node/**/__pycache__
+node/**/*.pyc

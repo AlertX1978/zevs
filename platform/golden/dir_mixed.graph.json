@@ -1,0 +1,237 @@
+{
+  "schema_version": 1,
+  "name": "Branch and classic together",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ema",
+      "params": {
+        "period": 8
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ema",
+      "params": {
+        "period": 21
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "rsi",
+      "type": "rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "c40",
+      "type": "constant",
+      "params": {
+        "value": 40
+      }
+    },
+    {
+      "id": "c60",
+      "type": "constant",
+      "params": {
+        "value": 60
+      }
+    },
+    {
+      "id": "rsi_gt",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "rsi_lt",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "maxpos",
+      "type": "max_position",
+      "params": {
+        "qty": 0.02
+      }
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 0.4
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 0.6
+      }
+    },
+    {
+      "id": "dir_long",
+      "type": "direction",
+      "params": {
+        "side": "long"
+      }
+    },
+    {
+      "id": "fl1",
+      "type": "filter",
+      "params": {}
+    },
+    {
+      "id": "a_enter",
+      "type": "enter",
+      "params": {}
+    },
+    {
+      "id": "z_sell",
+      "type": "market_sell",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "fast",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "slow",
+      "target_port": "input"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "rsi",
+      "target_port": "input"
+    },
+    {
+      "source": "rsi",
+      "source_port": "value",
+      "target": "rsi_gt",
+      "target_port": "a"
+    },
+    {
+      "source": "c40",
+      "source_port": "value",
+      "target": "rsi_gt",
+      "target_port": "b"
+    },
+    {
+      "source": "rsi",
+      "source_port": "value",
+      "target": "rsi_lt",
+      "target_port": "a"
+    },
+    {
+      "source": "c60",
+      "source_port": "value",
+      "target": "rsi_lt",
+      "target_port": "b"
+    },
+    {
+      "source": "dir_long",
+      "source_port": "branch",
+      "target": "fl1",
+      "target_port": "branch"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "fl1",
+      "target_port": "when"
+    },
+    {
+      "source": "fl1",
+      "source_port": "out",
+      "target": "a_enter",
+      "target_port": "branch"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "a_enter",
+      "target_port": "size"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "z_sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "z_sell",
+      "target_port": "size"
+    }
+  ]
+}

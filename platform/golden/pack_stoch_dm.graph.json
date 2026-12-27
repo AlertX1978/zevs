@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "name": "Stochastic cross + directional movement filter",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "st",
+      "type": "stochastic",
+      "params": {
+        "period_k": 14,
+        "period_d": 3,
+        "slowing": 1
+      }
+    },
+    {
+      "id": "dm",
+      "type": "directional_movement",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "dm_up",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "dm_dn",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "l_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "s_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.005
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "st",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "dm",
+      "target_port": "bar"
+    },
+    {
+      "source": "st",
+      "source_port": "k",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "st",
+      "source_port": "d",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "st",
+      "source_port": "k",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "st",
+      "source_port": "d",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "dm",
+      "source_port": "pos",
+      "target": "dm_up",
+      "target_port": "a"
+    },
+    {
+      "source": "dm",
+      "source_port": "neg",
+      "target": "dm_up",
+      "target_port": "b"
+    },
+    {
+      "source": "dm",
+      "source_port": "neg",
+      "target": "dm_dn",
+      "target_port": "a"
+    },
+    {
+      "source": "dm",
+      "source_port": "pos",
+      "target": "dm_dn",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "dm_up",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "s_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "dm_dn",
+      "source_port": "out",
+      "target": "s_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "l_ok",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "s_ok",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

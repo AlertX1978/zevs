@@ -1,0 +1,316 @@
+{
+  "schema_version": 1,
+  "name": "golden two supplementary coins: BTC and ETH feed SOL",
+  "nodes": [
+    {
+      "id": "sol",
+      "type": "bars",
+      "params": {
+        "instrument_id": "SOLUSDT-LINEAR.BYBIT",
+        "interval": "5-MINUTE"
+      }
+    },
+    {
+      "id": "btc",
+      "type": "market_bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "5-MINUTE"
+      }
+    },
+    {
+      "id": "eth",
+      "type": "market_bars",
+      "params": {
+        "instrument_id": "ETHUSDT-LINEAR.BYBIT",
+        "interval": "15-MINUTE",
+        "interval_2": "1-HOUR"
+      }
+    },
+    {
+      "id": "px_s",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "sma_s",
+      "type": "sma",
+      "params": {
+        "period": 10
+      }
+    },
+    {
+      "id": "px_b",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "ema_b",
+      "type": "ema",
+      "params": {
+        "period": 12
+      }
+    },
+    {
+      "id": "px_e",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "rsi_e",
+      "type": "rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "px_e2",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "ema_e2",
+      "type": "ema",
+      "params": {
+        "period": 5
+      }
+    },
+    {
+      "id": "eth_up",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "go3",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "btc_up",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "c55",
+      "type": "constant",
+      "params": {
+        "value": 55
+      }
+    },
+    {
+      "id": "eth_strong",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "sol_up",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "go",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "go2",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "sol_dn",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 1
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "flat",
+      "type": "close_position",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "sol",
+      "source_port": "bar",
+      "target": "px_s",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_s",
+      "source_port": "value",
+      "target": "sma_s",
+      "target_port": "input"
+    },
+    {
+      "source": "btc",
+      "source_port": "bar",
+      "target": "px_b",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_b",
+      "source_port": "value",
+      "target": "ema_b",
+      "target_port": "input"
+    },
+    {
+      "source": "px_b",
+      "source_port": "value",
+      "target": "btc_up",
+      "target_port": "a"
+    },
+    {
+      "source": "ema_b",
+      "source_port": "value",
+      "target": "btc_up",
+      "target_port": "b"
+    },
+    {
+      "source": "eth",
+      "source_port": "bar",
+      "target": "px_e",
+      "target_port": "bar"
+    },
+    {
+      "source": "eth",
+      "source_port": "bar_2",
+      "target": "px_e2",
+      "target_port": "bar"
+    },
+    {
+      "source": "px_e2",
+      "source_port": "value",
+      "target": "ema_e2",
+      "target_port": "input"
+    },
+    {
+      "source": "px_e2",
+      "source_port": "value",
+      "target": "eth_up",
+      "target_port": "a"
+    },
+    {
+      "source": "ema_e2",
+      "source_port": "value",
+      "target": "eth_up",
+      "target_port": "b"
+    },
+    {
+      "source": "go2",
+      "source_port": "out",
+      "target": "go3",
+      "target_port": "a"
+    },
+    {
+      "source": "eth_up",
+      "source_port": "out",
+      "target": "go3",
+      "target_port": "b"
+    },
+    {
+      "source": "px_e",
+      "source_port": "value",
+      "target": "rsi_e",
+      "target_port": "input"
+    },
+    {
+      "source": "rsi_e",
+      "source_port": "value",
+      "target": "eth_strong",
+      "target_port": "a"
+    },
+    {
+      "source": "c55",
+      "source_port": "value",
+      "target": "eth_strong",
+      "target_port": "b"
+    },
+    {
+      "source": "px_s",
+      "source_port": "value",
+      "target": "sol_up",
+      "target_port": "a"
+    },
+    {
+      "source": "sma_s",
+      "source_port": "value",
+      "target": "sol_up",
+      "target_port": "b"
+    },
+    {
+      "source": "sol_up",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "a"
+    },
+    {
+      "source": "btc_up",
+      "source_port": "out",
+      "target": "go",
+      "target_port": "b"
+    },
+    {
+      "source": "go",
+      "source_port": "out",
+      "target": "go2",
+      "target_port": "a"
+    },
+    {
+      "source": "eth_strong",
+      "source_port": "out",
+      "target": "go2",
+      "target_port": "b"
+    },
+    {
+      "source": "go3",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "px_s",
+      "source_port": "value",
+      "target": "sol_dn",
+      "target_port": "a"
+    },
+    {
+      "source": "sma_s",
+      "source_port": "value",
+      "target": "sol_dn",
+      "target_port": "b"
+    },
+    {
+      "source": "sol_dn",
+      "source_port": "out",
+      "target": "flat",
+      "target_port": "when"
+    }
+  ]
+}

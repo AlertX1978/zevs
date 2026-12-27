@@ -1,0 +1,19 @@
+TradingView Lightweight Charts(TM), vendored (no CDN is used at runtime).
+
+  package   : lightweight-charts (npm)
+  version   : 5.2.1
+  source    : https://registry.npmjs.org/lightweight-charts/-/lightweight-charts-5.2.1.tgz
+  tarball   : sha1   5a27ead719573607d4d3483ad2728c055ccea8fd (matches the registry "shasum")
+              sha256 64310292298df4dd527494865e5d91d447f8bb397b68de3912c2a6465025ee5e
+  file      : lightweight-charts.standalone.production.js  (dist/ of the tarball, unmodified,
+              its license header is kept)
+              sha256 e21cc5caa0226ef30bd8549c50b9ef926615f2a4ee6b4e486353477a55f598cf
+  license   : Apache-2.0, see LICENSE-lightweight-charts.txt
+              Copyright (c) TradingView, Inc.
+
+Attribution: the license asks for a link to https://www.tradingview.com/ on the page. The
+charts show the library's attribution logo (attributionLogo option) and index.html has a
+footer link.
+
+To update: download the new tarball from the npm registry, verify its shasum, replace the
+.js and LICENSE files, and update this file.

@@ -1,0 +1,40 @@
+{
+ "summary": {
+  "starting_balance": 10000.0,
+  "ending_equity": 10002.612112,
+  "net_pnl": 2.612112,
+  "return_pct": 0.026121,
+  "realized_pnl": 2.612112,
+  "max_drawdown": 0.606,
+  "max_drawdown_pct": 0.00606,
+  "sharpe": 26.115357,
+  "sortino": 54.187955,
+  "win_rate": 1.0,
+  "trades": 1,
+  "winning_trades": 1,
+  "losing_trades": 0,
+  "profit_factor": null,
+  "avg_win": 2.612112,
+  "avg_loss": null,
+  "expectancy": 2.612112,
+  "fees_total": 0.462888,
+  "orders": 10,
+  "fills": 2,
+  "bars": 2500,
+  "period_start": "2025-10-09T08:53:00.000Z",
+  "period_end": "2025-10-11T02:33:00.000Z"
+ },
+ "trades": [
+  [
+   "LONG",
+   0.01,
+   "2025-10-10T23:35:00.000Z",
+   61492.9,
+   "2025-10-11T00:00:00.000Z",
+   61800.4,
+   2.612112
+  ]
+ ],
+ "orders": 10,
+ "markers": 2
+}

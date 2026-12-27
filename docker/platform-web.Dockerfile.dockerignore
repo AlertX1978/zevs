@@ -1,0 +1,12 @@
+# Applies to docker/platform-web.Dockerfile only (BuildKit): send just the web page and the licences.
+*
+!LICENSE
+!COPYRIGHT
+!THIRD-PARTY-NOTICES.md
+!platform/web
+platform/web/node_modules
+platform/web/.next
+platform/web/out
+platform/web/e2e
+platform/web/**/*.tsbuildinfo
+platform/web/**/.env*

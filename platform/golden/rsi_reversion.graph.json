@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "name": "RSI mean reversion with SL/TP",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "5-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "rsi",
+      "type": "rsi",
+      "params": {
+        "period": 14
+      }
+    },
+    {
+      "id": "lo",
+      "type": "constant",
+      "params": {
+        "value": 35.0
+      }
+    },
+    {
+      "id": "hi",
+      "type": "constant",
+      "params": {
+        "value": 65.0
+      }
+    },
+    {
+      "id": "oversold",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "overbought",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "percent_equity",
+        "percent": 10.0
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "exit",
+      "type": "close_position",
+      "params": {}
+    },
+    {
+      "id": "sl",
+      "type": "stop_loss",
+      "params": {
+        "percent": 1.5
+      }
+    },
+    {
+      "id": "tp",
+      "type": "take_profit",
+      "params": {
+        "percent": 3.0
+      }
+    },
+    {
+      "id": "cd",
+      "type": "cooldown",
+      "params": {
+        "bars": 3
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "rsi",
+      "target_port": "input"
+    },
+    {
+      "source": "rsi",
+      "source_port": "value",
+      "target": "oversold",
+      "target_port": "a"
+    },
+    {
+      "source": "lo",
+      "source_port": "value",
+      "target": "oversold",
+      "target_port": "b"
+    },
+    {
+      "source": "rsi",
+      "source_port": "value",
+      "target": "overbought",
+      "target_port": "a"
+    },
+    {
+      "source": "hi",
+      "source_port": "value",
+      "target": "overbought",
+      "target_port": "b"
+    },
+    {
+      "source": "oversold",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "overbought",
+      "source_port": "out",
+      "target": "exit",
+      "target_port": "when"
+    }
+  ]
+}

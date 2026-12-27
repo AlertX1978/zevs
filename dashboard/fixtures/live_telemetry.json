@@ -1,0 +1,412 @@
+[
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053378547-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"meta\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"cv\\\":25,\\\"bs\\\":60,\\\"b\\\":[{\\\"k\\\":\\\"2.value\\\",\\\"c\\\":\\\"src\\\",\\\"l\\\":\\\"Price field\\\",\\\"n\\\":\\\"price\\\",\\\"p\\\":\\\"price\\\",\\\"o\\\":[]},{\\\"k\\\":\\\"3.value\\\",\\\"c\\\":\\\"ind\\\",\\\"l\\\":\\\"EMA (8)\\\",\\\"n\\\":\\\"ema\\\",\\\"p\\\":\\\"price\\\",\\\"o\\\":[[\\\"input\\\",\\\"2.value\\\"]]},{\\\"k\\\":\\\"4.value\\\",\\\"c\\\":\\\"ind\\\",\\\"l\\\":\\\"EMA (21)\\\",\\\"n\\\":\\\"ema\\\",\\\"p\\\":\\\"price\\\",\\\"o\\\":[[\\\"input\\\",\\\"2.value\\\"]]},{\\\"k\\\":\\\"5.out\\\",\\\"c\\\":\\\"cond\\\",\\\"l\\\":\\\"Crosses below\\\",\\\"n\\\":\\\"crosses_below\\\",\\\"p\\\":\\\"osc\\\",\\\"o\\\":[[\\\"a\\\",\\\"3.value\\\"],[\\\"b\\\",\\\"4.value\\\"]]},{\\\"k\\\":\\\"7.out\\\",\\\"c\\\":\\\"cond\\\",\\\"l\\\":\\\"Crosses above\\\",\\\"n\\\":\\\"crosses_above\\\",\\\"p\\\":\\\"osc\\\",\\\"o\\\":[[\\\"a\\\",\\\"3.value\\\"],[\\\"b\\\",\\\"4.value\\\"]]}],\\\"a\\\":[{\\\"x\\\":0,\\\"n\\\":\\\"market_buy\\\",\\\"l\\\":\\\"Market buy\\\",\\\"o\\\":[[\\\"when\\\",\\\"7.out\\\"]]},{\\\"x\\\":1,\\\"n\\\":\\\"market_sell\\\",\\\"l\\\":\\\"Market sell\\\",\\\"o\\\":[[\\\"when\\\",\\\"5.out\\\"]]}]}\",\"ts_event\":1794053378540485322,\"ts_init\":1794053378540485322}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053378649-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007120,\\\"n\\\":119,\\\"c\\\":61031.3,\\\"x\\\":{\\\"2.value\\\":61031.3,\\\"3.value\\\":61052.122676,\\\"4.value\\\":61028.1083033,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":null,\\\"l\\\":null,\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053378592169041,\"ts_init\":1794053378592169041}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053378649-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007180,\\\"n\\\":120,\\\"c\\\":61026.8,\\\"x\\\":{\\\"2.value\\\":61026.8,\\\"3.value\\\":61046.4954147,\\\"4.value\\\":61027.9893667,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":null,\\\"l\\\":null,\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053378643791483,\"ts_init\":1794053378643791483}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053378750-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"meta\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"cv\\\":25,\\\"bs\\\":60,\\\"b\\\":[{\\\"k\\\":\\\"2.value\\\",\\\"c\\\":\\\"src\\\",\\\"l\\\":\\\"Price field\\\",\\\"n\\\":\\\"price\\\",\\\"p\\\":\\\"price\\\",\\\"o\\\":[]},{\\\"k\\\":\\\"3.value\\\",\\\"c\\\":\\\"ind\\\",\\\"l\\\":\\\"EMA (8)\\\",\\\"n\\\":\\\"ema\\\",\\\"p\\\":\\\"price\\\",\\\"o\\\":[[\\\"input\\\",\\\"2.value\\\"]]},{\\\"k\\\":\\\"4.value\\\",\\\"c\\\":\\\"ind\\\",\\\"l\\\":\\\"EMA (21)\\\",\\\"n\\\":\\\"ema\\\",\\\"p\\\":\\\"price\\\",\\\"o\\\":[[\\\"input\\\",\\\"2.value\\\"]]},{\\\"k\\\":\\\"5.out\\\",\\\"c\\\":\\\"cond\\\",\\\"l\\\":\\\"Crosses below\\\",\\\"n\\\":\\\"crosses_below\\\",\\\"p\\\":\\\"osc\\\",\\\"o\\\":[[\\\"a\\\",\\\"3.value\\\"],[\\\"b\\\",\\\"4.value\\\"]]},{\\\"k\\\":\\\"7.out\\\",\\\"c\\\":\\\"cond\\\",\\\"l\\\":\\\"Crosses above\\\",\\\"n\\\":\\\"crosses_above\\\",\\\"p\\\":\\\"osc\\\",\\\"o\\\":[[\\\"a\\\",\\\"3.value\\\"],[\\\"b\\\",\\\"4.value\\\"]]}],\\\"a\\\":[{\\\"x\\\":0,\\\"n\\\":\\\"market_buy\\\",\\\"l\\\":\\\"Market buy\\\",\\\"o\\\":[[\\\"when\\\",\\\"7.out\\\"]]},{\\\"x\\\":1,\\\"n\\\":\\\"market_sell\\\",\\\"l\\\":\\\"Market sell\\\",\\\"o\\\":[[\\\"when\\\",\\\"5.out\\\"]]}]}\",\"ts_event\":1794053378695630868,\"ts_init\":1794053378695630868}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053378750-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007240,\\\"n\\\":121,\\\"c\\\":61007.4,\\\"x\\\":{\\\"2.value\\\":61007.4,\\\"3.value\\\":61037.8075448,\\\"4.value\\\":61026.1176061,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":null,\\\"l\\\":null,\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053378747283516,\"ts_init\":1794053378747283516}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053378852-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007300,\\\"n\\\":122,\\\"c\\\":60973.5,\\\"x\\\":{\\\"2.value\\\":60973.5,\\\"3.value\\\":61023.5169793,\\\"4.value\\\":61021.3341873,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":null,\\\"l\\\":null,\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053378798092373,\"ts_init\":1794053378798092373}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053378852-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007360,\\\"n\\\":123,\\\"c\\\":60967.9,\\\"x\\\":{\\\"2.value\\\":60967.9,\\\"3.value\\\":61011.1576505,\\\"4.value\\\":61016.4765339,\\\"5.out\\\":true,\\\"7.out\\\":false},\\\"g\\\":[1],\\\"p\\\":null,\\\"l\\\":null,\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053378849713117,\"ts_init\":1794053378849713117}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053378953-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"ev\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"t\\\":1760007360,\\\"bt\\\":1760007360,\\\"e\\\":\\\"entry\\\",\\\"r\\\":\\\"SELL order submitted\\\",\\\"d\\\":\\\"\\\",\\\"p\\\":60967.9}\",\"ts_event\":1794053378901861278,\"ts_init\":1794053378901861278}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379055-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007420,\\\"n\\\":124,\\\"c\\\":61010.2,\\\"x\\\":{\\\"2.value\\\":61010.2,\\\"3.value\\\":61010.9448393,\\\"4.value\\\":61015.9059399,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053378953597571,\"ts_init\":1794053378953597571}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379055-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007480,\\\"n\\\":125,\\\"c\\\":60977.9,\\\"x\\\":{\\\"2.value\\\":60977.9,\\\"3.value\\\":61003.6015417,\\\"4.value\\\":61012.4508545,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379004295276,\"ts_init\":1794053379004295276}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379157-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007540,\\\"n\\\":126,\\\"c\\\":60986.4,\\\"x\\\":{\\\"2.value\\\":60986.4,\\\"3.value\\\":60999.7789769,\\\"4.value\\\":61010.082595,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379055145234,\"ts_init\":1794053379055145234}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379157-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007600,\\\"n\\\":127,\\\"c\\\":60968.4,\\\"x\\\":{\\\"2.value\\\":60968.4,\\\"3.value\\\":60992.8058709,\\\"4.value\\\":61006.2932682,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379106821921,\"ts_init\":1794053379106821921}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379259-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007660,\\\"n\\\":128,\\\"c\\\":60950.4,\\\"x\\\":{\\\"2.value\\\":60950.4,\\\"3.value\\\":60983.382344,\\\"4.value\\\":61001.212062,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379157794459,\"ts_init\":1794053379157794459}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379259-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007720,\\\"n\\\":129,\\\"c\\\":60927.6,\\\"x\\\":{\\\"2.value\\\":60927.6,\\\"3.value\\\":60970.9862676,\\\"4.value\\\":60994.5200563,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379209382528,\"ts_init\":1794053379209382528}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379360-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007780,\\\"n\\\":130,\\\"c\\\":60897.4,\\\"x\\\":{\\\"2.value\\\":60897.4,\\\"3.value\\\":60954.6337637,\\\"4.value\\\":60985.6909603,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379260559706,\"ts_init\":1794053379260559706}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379360-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007840,\\\"n\\\":131,\\\"c\\\":60886.4,\\\"x\\\":{\\\"2.value\\\":60886.4,\\\"3.value\\\":60939.4707051,\\\"4.value\\\":60976.6645094,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":61019.1948,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379311880748,\"ts_init\":1794053379311880748}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379462-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007900,\\\"n\\\":132,\\\"c\\\":60914.1,\\\"x\\\":{\\\"2.value\\\":60914.1,\\\"3.value\\\":60933.8327706,\\\"4.value\\\":60970.9768267,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379363010638,\"ts_init\":1794053379363010638}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379462-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760007960,\\\"n\\\":133,\\\"c\\\":60905.1,\\\"x\\\":{\\\"2.value\\\":60905.1,\\\"3.value\\\":60927.4477105,\\\"4.value\\\":60964.9880243,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379414466345,\"ts_init\":1794053379414466345}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379563-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008020,\\\"n\\\":134,\\\"c\\\":60884.7,\\\"x\\\":{\\\"2.value\\\":60884.7,\\\"3.value\\\":60917.9482193,\\\"4.value\\\":60957.689113,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379465487597,\"ts_init\":1794053379465487597}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379563-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008080,\\\"n\\\":135,\\\"c\\\":60907.7,\\\"x\\\":{\\\"2.value\\\":60907.7,\\\"3.value\\\":60915.6708372,\\\"4.value\\\":60953.1446482,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379516963585,\"ts_init\":1794053379516963585}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379665-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008140,\\\"n\\\":136,\\\"c\\\":60937.6,\\\"x\\\":{\\\"2.value\\\":60937.6,\\\"3.value\\\":60920.5439845,\\\"4.value\\\":60951.7314983,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379568000420,\"ts_init\":1794053379568000420}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379665-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008200,\\\"n\\\":137,\\\"c\\\":60908.1,\\\"x\\\":{\\\"2.value\\\":60908.1,\\\"3.value\\\":60917.7786546,\\\"4.value\\\":60947.7649985,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379619585944,\"ts_init\":1794053379619585944}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379766-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008260,\\\"n\\\":138,\\\"c\\\":60889.8,\\\"x\\\":{\\\"2.value\\\":60889.8,\\\"3.value\\\":60911.5611758,\\\"4.value\\\":60942.4954532,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379670742858,\"ts_init\":1794053379670742858}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379766-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008320,\\\"n\\\":139,\\\"c\\\":60897.1,\\\"x\\\":{\\\"2.value\\\":60897.1,\\\"3.value\\\":60908.3475812,\\\"4.value\\\":60938.3685938,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379722132443,\"ts_init\":1794053379722132443}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379868-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008380,\\\"n\\\":140,\\\"c\\\":60925.3,\\\"x\\\":{\\\"2.value\\\":60925.3,\\\"3.value\\\":60912.1147854,\\\"4.value\\\":60937.1805398,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379773235376,\"ts_init\":1794053379773235376}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379868-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008440,\\\"n\\\":141,\\\"c\\\":60905.2,\\\"x\\\":{\\\"2.value\\\":60905.2,\\\"3.value\\\":60910.5781664,\\\"4.value\\\":60934.273218,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379824576367,\"ts_init\":1794053379824576367}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379970-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008500,\\\"n\\\":142,\\\"c\\\":60928.1,\\\"x\\\":{\\\"2.value\\\":60928.1,\\\"3.value\\\":60914.4719072,\\\"4.value\\\":60933.7120164,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379876137831,\"ts_init\":1794053379876137831}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053379970-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008560,\\\"n\\\":143,\\\"c\\\":60924.4,\\\"x\\\":{\\\"2.value\\\":60924.4,\\\"3.value\\\":60916.67815,\\\"4.value\\\":60932.8654694,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379927851294,\"ts_init\":1794053379927851294}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380072-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008620,\\\"n\\\":144,\\\"c\\\":60908.7,\\\"x\\\":{\\\"2.value\\\":60908.7,\\\"3.value\\\":60914.9052278,\\\"4.value\\\":60930.6686086,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053379979019658,\"ts_init\":1794053379979019658}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380072-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008680,\\\"n\\\":145,\\\"c\\\":60923.5,\\\"x\\\":{\\\"2.value\\\":60923.5,\\\"3.value\\\":60916.8151772,\\\"4.value\\\":60930.0169169,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380030553210,\"ts_init\":1794053380030553210}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380173-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008740,\\\"n\\\":146,\\\"c\\\":60912.8,\\\"x\\\":{\\\"2.value\\\":60912.8,\\\"3.value\\\":60915.9229156,\\\"4.value\\\":60928.4517426,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380081507393,\"ts_init\":1794053380081507393}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380173-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008800,\\\"n\\\":147,\\\"c\\\":60937.5,\\\"x\\\":{\\\"2.value\\\":60937.5,\\\"3.value\\\":60920.7178232,\\\"4.value\\\":60929.2743115,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380131918177,\"ts_init\":1794053380131918177}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380275-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008860,\\\"n\\\":148,\\\"c\\\":60972.8,\\\"x\\\":{\\\"2.value\\\":60972.8,\\\"3.value\\\":60932.2916403,\\\"4.value\\\":60933.2311922,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380183146652,\"ts_init\":1794053380183146652}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380275-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008920,\\\"n\\\":149,\\\"c\\\":60966.5,\\\"x\\\":{\\\"2.value\\\":60966.5,\\\"3.value\\\":60939.893498,\\\"4.value\\\":60936.2556293,\\\"5.out\\\":false,\\\"7.out\\\":true},\\\"g\\\":[0],\\\"p\\\":[\\\"SHORT\\\",\\\"0.010\\\",60967.9],\\\"l\\\":{\\\"sl\\\":61041.06148,\\\"tp\\\":60602.0926,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380234652426,\"ts_init\":1794053380234652426}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380376-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"ev\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"t\\\":1760008920,\\\"bt\\\":1760008920,\\\"e\\\":\\\"entry\\\",\\\"r\\\":\\\"BUY order submitted\\\",\\\"d\\\":\\\"\\\",\\\"p\\\":60966.5}\",\"ts_event\":1794053380286888932,\"ts_init\":1794053380286888932}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380376-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760008980,\\\"n\\\":150,\\\"c\\\":60938.3,\\\"x\\\":{\\\"2.value\\\":60938.3,\\\"3.value\\\":60939.5393873,\\\"4.value\\\":60936.4414812,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"LONG\\\",\\\"0.010\\\",60966.5],\\\"l\\\":{\\\"sl\\\":60893.3402,\\\"tp\\\":61332.299,\\\"tr\\\":60999.756,\\\"ta\\\":true},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380338315811,\"ts_init\":1794053380338315811}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380477-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760009040,\\\"n\\\":151,\\\"c\\\":60982.2,\\\"x\\\":{\\\"2.value\\\":60982.2,\\\"3.value\\\":60949.0195235,\\\"4.value\\\":60940.6013465,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"LONG\\\",\\\"0.010\\\",60966.5],\\\"l\\\":{\\\"sl\\\":60893.3402,\\\"tp\\\":61332.299,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380389489470,\"ts_init\":1794053380389489470}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380477-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760009100,\\\"n\\\":152,\\\"c\\\":61022.8,\\\"x\\\":{\\\"2.value\\\":61022.8,\\\"3.value\\\":60965.4151849,\\\"4.value\\\":60948.0739514,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"LONG\\\",\\\"0.010\\\",60966.5],\\\"l\\\":{\\\"sl\\\":60893.3402,\\\"tp\\\":61332.299,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380440047141,\"ts_init\":1794053380440047141}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380579-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760009160,\\\"n\\\":153,\\\"c\\\":61011.1,\\\"x\\\":{\\\"2.value\\\":61011.1,\\\"3.value\\\":60975.5673661,\\\"4.value\\\":60953.8035922,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"LONG\\\",\\\"0.010\\\",60966.5],\\\"l\\\":{\\\"sl\\\":60893.3402,\\\"tp\\\":61332.299,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380491021668,\"ts_init\":1794053380491021668}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380579-1",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760009220,\\\"n\\\":154,\\\"c\\\":60997.5,\\\"x\\\":{\\\"2.value\\\":60997.5,\\\"3.value\\\":60980.4412847,\\\"4.value\\\":60957.7759929,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"LONG\\\",\\\"0.010\\\",60966.5],\\\"l\\\":{\\\"sl\\\":60893.3402,\\\"tp\\\":61332.299,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380542683555,\"ts_init\":1794053380542683555}}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.SignalTlmab12",
+  "id": "1794053380680-0",
+  "fields": {
+   "topic": "data.SignalTlmab12",
+   "type": "Signal",
+   "payload": "{\"type\":\"Signal\",\"data_type\":{\"type_name\":\"SignalTlmab12\",\"metadata\":{}},\"payload\":{\"name\":\"tlmab12\",\"value\":\"{\\\"v\\\":1,\\\"k\\\":\\\"bar\\\",\\\"s\\\":\\\"GraphStrategy-ab12\\\",\\\"i\\\":\\\"BTCUSDT-LINEAR.BYBIT\\\",\\\"m\\\":\\\"b465eb86\\\",\\\"t\\\":1760009280,\\\"n\\\":155,\\\"c\\\":60973.9,\\\"x\\\":{\\\"2.value\\\":60973.9,\\\"3.value\\\":60978.9876659,\\\"4.value\\\":60959.2418117,\\\"5.out\\\":false,\\\"7.out\\\":false},\\\"g\\\":[],\\\"p\\\":[\\\"LONG\\\",\\\"0.010\\\",60966.5],\\\"l\\\":{\\\"sl\\\":60893.3402,\\\"tp\\\":61332.299,\\\"tr\\\":null,\\\"ta\\\":false},\\\"q\\\":[0,0,0]}\",\"ts_event\":1794053380594549819,\"ts_init\":1794053380594549819}}",
+   "encoding": "Json"
+  }
+ }
+]

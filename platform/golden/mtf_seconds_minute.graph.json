@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "name": "MTF seconds + minutes (5s trigger, 1m filter)",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "5-SECOND",
+        "interval_2": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px5",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ema",
+      "params": {
+        "period": 5
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ema",
+      "params": {
+        "period": 15
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "px1m",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "f1m",
+      "type": "ema",
+      "params": {
+        "period": 3
+      }
+    },
+    {
+      "id": "s1m",
+      "type": "ema",
+      "params": {
+        "period": 6
+      }
+    },
+    {
+      "id": "trend",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "entry",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px5",
+      "target_port": "bar"
+    },
+    {
+      "source": "px5",
+      "source_port": "value",
+      "target": "fast",
+      "target_port": "input"
+    },
+    {
+      "source": "px5",
+      "source_port": "value",
+      "target": "slow",
+      "target_port": "input"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "src",
+      "source_port": "bar_2",
+      "target": "px1m",
+      "target_port": "bar"
+    },
+    {
+      "source": "px1m",
+      "source_port": "value",
+      "target": "f1m",
+      "target_port": "input"
+    },
+    {
+      "source": "px1m",
+      "source_port": "value",
+      "target": "s1m",
+      "target_port": "input"
+    },
+    {
+      "source": "f1m",
+      "source_port": "value",
+      "target": "trend",
+      "target_port": "a"
+    },
+    {
+      "source": "s1m",
+      "source_port": "value",
+      "target": "trend",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "entry",
+      "target_port": "a"
+    },
+    {
+      "source": "trend",
+      "source_port": "out",
+      "target": "entry",
+      "target_port": "b"
+    },
+    {
+      "source": "entry",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+Zevs Strategy Lab and Trader, free version
+Copyright (C) 2026 Zevs (zevs.app)
+SPDX-License-Identifier: AGPL-3.0-only
+
+This program is free software under the GNU Affero General Public License, version 3 only; the text is in the file
+LICENSE. It comes with no warranty. Third-party parts keep their own licences: see THIRD-PARTY-NOTICES.md.
+
+Additional permission under section 7 of the GNU Affero General Public License, version 3:
+if you modify this program, or any covered work, by linking or combining it with NautilusTrader, with the
+dydx-proto library of dYdX Trading Inc. or with the Intel Math Kernel Library (or modified versions of these
+libraries), the copyright holder of this program grants you additional permission to convey the resulting work.
+These libraries stay under their own licences.

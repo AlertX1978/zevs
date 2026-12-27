@@ -1,0 +1,172 @@
+[
+ {
+  "stream": "trader-TRADER-001:stream:data.quotes.BYBIT.BTCUSDT-LINEAR",
+  "id": "1768475154929-1",
+  "fields": {
+   "topic": "data.quotes.BYBIT.BTCUSDT-LINEAR",
+   "type": "QuoteTick",
+   "payload": "{\"type\":\"QuoteTick\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"bid_price\":\"50042.37\",\"ask_price\":\"50042.47\",\"bid_size\":\"5.739\",\"ask_size\":\"1.944\",\"ts_event\":1768475154839000000,\"ts_init\":1768475154922161380}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.quotes.BYBIT.BTCUSDT-LINEAR",
+  "id": "1768475155031-0",
+  "fields": {
+   "topic": "data.quotes.BYBIT.BTCUSDT-LINEAR",
+   "type": "QuoteTick",
+   "payload": "{\"type\":\"QuoteTick\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"bid_price\":\"49986.65\",\"ask_price\":\"49986.75\",\"bid_size\":\"3.146\",\"ask_size\":\"1.949\",\"ts_event\":1768475154929000000,\"ts_init\":1768475155012081717}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.quotes.BYBIT.BTCUSDT-LINEAR",
+  "id": "1768475155083-0",
+  "fields": {
+   "topic": "data.quotes.BYBIT.BTCUSDT-LINEAR",
+   "type": "QuoteTick",
+   "payload": "{\"type\":\"QuoteTick\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"bid_price\":\"49979.18\",\"ask_price\":\"49979.28\",\"bid_size\":\"13.749\",\"ask_size\":\"0.412\",\"ts_event\":1768475154969000000,\"ts_init\":1768475155052707901}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.quotes.BYBIT.ETHUSDT-LINEAR",
+  "id": "1768475155083-1",
+  "fields": {
+   "topic": "data.quotes.BYBIT.ETHUSDT-LINEAR",
+   "type": "QuoteTick",
+   "payload": "{\"type\":\"QuoteTick\",\"instrument_id\":\"ETHUSDT-LINEAR.BYBIT\",\"bid_price\":\"2501.94\",\"ask_price\":\"2501.95\",\"bid_size\":\"2.628\",\"ask_size\":\"1.235\",\"ts_event\":1768475154983000000,\"ts_init\":1768475155066695756}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.quotes.BYBIT.ETHUSDT-LINEAR",
+  "id": "1768475155083-2",
+  "fields": {
+   "topic": "data.quotes.BYBIT.ETHUSDT-LINEAR",
+   "type": "QuoteTick",
+   "payload": "{\"type\":\"QuoteTick\",\"instrument_id\":\"ETHUSDT-LINEAR.BYBIT\",\"bid_price\":\"2498.08\",\"ask_price\":\"2498.09\",\"bid_size\":\"3.140\",\"ask_size\":\"1.773\",\"ts_event\":1768475154994000000,\"ts_init\":1768475155076993719}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.trades.BYBIT.BTCUSDT-LINEAR",
+  "id": "1768475154516-0",
+  "fields": {
+   "topic": "data.trades.BYBIT.BTCUSDT-LINEAR",
+   "type": "TradeTick",
+   "payload": "{\"type\":\"TradeTick\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"price\":\"50034.44\",\"size\":\"0.038\",\"aggressor_side\":\"BUY\",\"trade_id\":\"2ee6adb2-70e8-4c50-9936-8a81a7794402\",\"ts_event\":1768475154384000000,\"ts_init\":1768475154468694714}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.trades.BYBIT.BTCUSDT-LINEAR",
+  "id": "1768475154567-0",
+  "fields": {
+   "topic": "data.trades.BYBIT.BTCUSDT-LINEAR",
+   "type": "TradeTick",
+   "payload": "{\"type\":\"TradeTick\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"price\":\"49992.14\",\"size\":\"0.421\",\"aggressor_side\":\"BUY\",\"trade_id\":\"fb6e3d66-fbba-4f14-8176-80a8db08b497\",\"ts_event\":1768475154432000000,\"ts_init\":1768475154516945505}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.trades.BYBIT.ETHUSDT-LINEAR",
+  "id": "1768475155083-9",
+  "fields": {
+   "topic": "data.trades.BYBIT.ETHUSDT-LINEAR",
+   "type": "TradeTick",
+   "payload": "{\"type\":\"TradeTick\",\"instrument_id\":\"ETHUSDT-LINEAR.BYBIT\",\"price\":\"2500.39\",\"size\":\"0.005\",\"aggressor_side\":\"BUY\",\"trade_id\":\"53efc089-454f-4be5-9f9b-8615b6eed6d7\",\"ts_event\":1768475154973000000,\"ts_init\":1768475155065087717}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.trades.BYBIT.ETHUSDT-LINEAR",
+  "id": "1768475155083-10",
+  "fields": {
+   "topic": "data.trades.BYBIT.ETHUSDT-LINEAR",
+   "type": "TradeTick",
+   "payload": "{\"type\":\"TradeTick\",\"instrument_id\":\"ETHUSDT-LINEAR.BYBIT\",\"price\":\"2499.13\",\"size\":\"0.023\",\"aggressor_side\":\"BUY\",\"trade_id\":\"4d785691-4cb8-41b0-a6b2-f2fd000ceac8\",\"ts_event\":1768475154973000000,\"ts_init\":1768475155065938760}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.mark_prices.BYBIT.BTCUSDT-LINEAR",
+  "id": "1768475153742-0",
+  "fields": {
+   "topic": "data.mark_prices.BYBIT.BTCUSDT-LINEAR",
+   "type": "MarkPriceUpdate",
+   "payload": "{\"type\":\"MarkPriceUpdate\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"value\":\"49997.77\",\"ts_event\":1768475153621000000,\"ts_init\":1768475153706291473}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.mark_prices.BYBIT.BTCUSDT-LINEAR",
+  "id": "1768475154929-0",
+  "fields": {
+   "topic": "data.mark_prices.BYBIT.BTCUSDT-LINEAR",
+   "type": "MarkPriceUpdate",
+   "payload": "{\"type\":\"MarkPriceUpdate\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"value\":\"50045.09\",\"ts_event\":1768475154821000000,\"ts_init\":1768475154904233841}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.index_prices.BYBIT.BTCUSDT-LINEAR",
+  "id": "1768475153432-0",
+  "fields": {
+   "topic": "data.index_prices.BYBIT.BTCUSDT-LINEAR",
+   "type": "IndexPriceUpdate",
+   "payload": "{\"type\":\"IndexPriceUpdate\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"value\":\"49995.93\",\"ts_event\":1768475153321000000,\"ts_init\":1768475153405131562}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.index_prices.BYBIT.BTCUSDT-LINEAR",
+  "id": "1768475154929-0",
+  "fields": {
+   "topic": "data.index_prices.BYBIT.BTCUSDT-LINEAR",
+   "type": "IndexPriceUpdate",
+   "payload": "{\"type\":\"IndexPriceUpdate\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"value\":\"50003.54\",\"ts_event\":1768475154821000000,\"ts_init\":1768475154904088519}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.funding_rates.BYBIT.BTCUSDT-LINEAR",
+  "id": "1768475043910-0",
+  "fields": {
+   "topic": "data.funding_rates.BYBIT.BTCUSDT-LINEAR",
+   "type": "FundingRateUpdate",
+   "payload": "{\"type\":\"FundingRateUpdate\",\"instrument_id\":\"BTCUSDT-LINEAR.BYBIT\",\"rate\":\"0.0001\",\"interval\":480,\"next_funding_ns\":1768503600000000000,\"ts_event\":1768475043820000000,\"ts_init\":1768475043905748514}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:data.funding_rates.BYBIT.ETHUSDT-LINEAR",
+  "id": "1768475105754-0",
+  "fields": {
+   "topic": "data.funding_rates.BYBIT.ETHUSDT-LINEAR",
+   "type": "FundingRateUpdate",
+   "payload": "{\"type\":\"FundingRateUpdate\",\"instrument_id\":\"ETHUSDT-LINEAR.BYBIT\",\"rate\":\"0.00007527\",\"interval\":480,\"next_funding_ns\":1768503600000000000,\"ts_event\":1768475105633000000,\"ts_init\":1768475105716656930}",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:health:heartbeat",
+  "id": "1768475154000-0",
+  "fields": {
+   "topic": "health:heartbeat",
+   "type": "",
+   "payload": "2026-01-15T11:05:53.41208377+00:00",
+   "encoding": "Json"
+  }
+ },
+ {
+  "stream": "trader-TRADER-001:stream:health:heartbeat",
+  "id": "1768475154980-0",
+  "fields": {
+   "topic": "health:heartbeat",
+   "type": "",
+   "payload": "2026-01-15T11:05:54.410311208+00:00",
+   "encoding": "Json"
+  }
+ }
+]

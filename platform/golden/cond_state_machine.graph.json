@@ -1,0 +1,297 @@
+{
+  "schema_version": 1,
+  "name": "EMA cross latch with bars-since, counter, true-for and once-per gates",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ema",
+      "params": {
+        "period": 8
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ema",
+      "params": {
+        "period": 21
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "crosses_below",
+      "params": {}
+    },
+    {
+      "id": "lat",
+      "type": "latch",
+      "params": {}
+    },
+    {
+      "id": "since",
+      "type": "bars_since",
+      "params": {}
+    },
+    {
+      "id": "k3",
+      "type": "constant",
+      "params": {
+        "value": 3
+      }
+    },
+    {
+      "id": "early",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "cnt",
+      "type": "counter",
+      "params": {}
+    },
+    {
+      "id": "k1",
+      "type": "constant",
+      "params": {
+        "value": 1.5
+      }
+    },
+    {
+      "id": "seen",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "hold",
+      "type": "true_for",
+      "params": {
+        "bars": 2
+      }
+    },
+    {
+      "id": "gate",
+      "type": "once_per",
+      "params": {
+        "per": "day"
+      }
+    },
+    {
+      "id": "gate_bar",
+      "type": "once_per",
+      "params": {
+        "per": "bar"
+      }
+    },
+    {
+      "id": "b1",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "l_ok",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.005
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {
+        "close_opposite": true,
+        "allow_add": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "fast",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "slow",
+      "target_port": "input"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "lat",
+      "target_port": "set"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "lat",
+      "target_port": "reset"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "since",
+      "target_port": "a"
+    },
+    {
+      "source": "since",
+      "source_port": "value",
+      "target": "early",
+      "target_port": "a"
+    },
+    {
+      "source": "k3",
+      "source_port": "value",
+      "target": "early",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "cnt",
+      "target_port": "event"
+    },
+    {
+      "source": "cnt",
+      "source_port": "value",
+      "target": "seen",
+      "target_port": "a"
+    },
+    {
+      "source": "k1",
+      "source_port": "value",
+      "target": "seen",
+      "target_port": "b"
+    },
+    {
+      "source": "lat",
+      "source_port": "out",
+      "target": "hold",
+      "target_port": "a"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "gate",
+      "target_port": "a"
+    },
+    {
+      "source": "gate",
+      "source_port": "out",
+      "target": "gate_bar",
+      "target_port": "a"
+    },
+    {
+      "source": "hold",
+      "source_port": "out",
+      "target": "b1",
+      "target_port": "a"
+    },
+    {
+      "source": "early",
+      "source_port": "out",
+      "target": "b1",
+      "target_port": "b"
+    },
+    {
+      "source": "b1",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "a"
+    },
+    {
+      "source": "seen",
+      "source_port": "out",
+      "target": "l_ok",
+      "target_port": "b"
+    },
+    {
+      "source": "l_ok",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "gate_bar",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

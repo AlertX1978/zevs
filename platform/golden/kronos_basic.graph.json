@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "name": "Kronos forecast direction (every 5 bars)",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "kr",
+      "type": "kronos_forecast",
+      "params": {
+        "lookback": 64,
+        "horizon": 10,
+        "samples": 2,
+        "seed": 7,
+        "every_n": 5
+      }
+    },
+    {
+      "id": "up",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "dn",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "gate",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "flat",
+      "type": "close_position",
+      "params": {}
+    },
+    {
+      "id": "maxpos",
+      "type": "max_position",
+      "params": {
+        "qty": 0.02
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "kr",
+      "target_port": "bar"
+    },
+    {
+      "source": "kr",
+      "source_port": "close",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "kr",
+      "source_port": "close",
+      "target": "dn",
+      "target_port": "a"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "dn",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "gate",
+      "target_port": "a"
+    },
+    {
+      "source": "kr",
+      "source_port": "fresh",
+      "target": "gate",
+      "target_port": "b"
+    },
+    {
+      "source": "gate",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "dn",
+      "source_port": "out",
+      "target": "flat",
+      "target_port": "when"
+    }
+  ]
+}

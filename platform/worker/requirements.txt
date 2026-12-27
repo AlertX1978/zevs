@@ -1,0 +1,6 @@
+# The backtester only adds pandas on top of nautilus-trader:local: the engine's report
+# generators (orders, fills, positions, account) return pandas DataFrames.
+numpy==2.5.4
+pandas==3.1.0
+python-dateutil==4.0.0
+tzdata==2026.6

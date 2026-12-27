@@ -1,0 +1,104 @@
+"""The release file: the same bytes for the same commit, committed files only, the installers at the top."""
+
+from __future__ import annotations
+
+import io
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from tests.tree import ROOT
+
+sys.path.insert(0, str(ROOT / "tools"))
+import release
+
+
+def committed() -> bool:
+    if not (shutil.which("git") and (ROOT / ".git").exists()):
+        return False
+    done = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True)
+    return done.returncode == 0
+
+
+@unittest.skipUnless(committed(), "needs Git and a commit")
+class TestRelease(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.name, cls.content = release.build()
+
+    def test_the_same_commit_gives_the_same_bytes(self) -> None:
+        self.assertEqual(release.build(), (self.name, self.content))
+
+    def test_the_contents(self) -> None:
+        with zipfile.ZipFile(io.BytesIO(self.content)) as archive:
+            names = archive.namelist()
+            for top in ("Install Zevs.cmd", "install.ps1", "install.sh", "README.md", "LICENSE"):
+                self.assertIn(top, names)
+            self.assertNotIn(".env", names)
+            self.assertIn(b"\r\n", archive.read("Install Zevs.cmd"))
+            self.assertNotIn(b"\r\n", archive.read("install.sh"))
+            self.assertEqual(archive.getinfo("install.sh").external_attr >> 16, 0o100755)
+
+    def test_the_video_is_on_youtube_and_the_pictures_are_in_the_download(self) -> None:
+        with zipfile.ZipFile(io.BytesIO(self.content)) as archive:
+            names = archive.namelist()
+            readme = archive.read("README.md").decode("utf-8")
+        self.assertFalse([n for n in names if n.endswith(".mp4")])
+        pictures = re.findall(r'src="(docs/img/[^"]+)"', readme)
+        self.assertGreater(len(pictures), 10)
+        self.assertEqual([p for p in pictures if p not in names], [])
+        # every link to the video is the same YouTube address
+        self.assertEqual(
+            set(re.findall(r"https://(?:www\.)?youtu[^\"\s)]+", readme)),
+            {"https://youtube.com/shorts/vFQjDuAoDJ8"},
+        )
+        self.assertNotIn(".mp4", readme)
+        self.assertIn("Watch the video on YouTube (1 minute 32 seconds)", readme)
+
+
+class TestReleaseWithFixedImages(unittest.TestCase):
+    """main() on a made-up release that has images.lock.yml, in a folder of its own."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dist = Path(tmp.name, "dist")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(release.LOCK, "services: {}\n")
+        built = mock.patch.object(
+            release, "build", lambda *a: ("zevs-1.0.0.zip", buffer.getvalue())
+        )
+        for patch in (
+            built,
+            mock.patch.object(release, "ROOT", Path(tmp.name)),
+            mock.patch.object(release, "git", lambda *a: b""),
+            mock.patch.object(sys, "argv", ["release.py"]),
+            mock.patch("builtins.print"),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_no_release_without_the_source_archive(self) -> None:
+        with self.assertRaisesRegex(SystemExit, "zevs-sources-1.0.0.tar"):
+            release.main()
+        self.assertFalse((self.dist / "zevs-1.0.0.zip").exists())
+        self.assertFalse((self.dist / "SHA256SUMS").exists())
+
+    def test_the_checksums_name_only_what_the_release_holds(self) -> None:
+        # the source archive is attached to the pre-release sources-<version>, with a sums file of its own
+        self.dist.mkdir()
+        (self.dist / "zevs-sources-1.0.0.tar").write_bytes(b"sources")
+        release.main()
+        sums = (self.dist / "SHA256SUMS").read_text(encoding="ascii")
+        self.assertRegex(sums, r"^[0-9a-f]{64}  zevs-1\.0\.0\.zip\n$")
+
+
+if __name__ == "__main__":
+    unittest.main()

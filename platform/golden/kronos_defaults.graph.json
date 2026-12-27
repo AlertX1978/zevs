@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "name": "Kronos forecast percent with the Settings default cadence",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "kr",
+      "type": "kronos_forecast",
+      "params": {}
+    },
+    {
+      "id": "hi",
+      "type": "constant",
+      "params": {
+        "value": 0.02
+      }
+    },
+    {
+      "id": "lo",
+      "type": "constant",
+      "params": {
+        "value": -0.02
+      }
+    },
+    {
+      "id": "long",
+      "type": "greater_than",
+      "params": {}
+    },
+    {
+      "id": "short",
+      "type": "less_than",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "sell",
+      "type": "market_sell",
+      "params": {}
+    },
+    {
+      "id": "maxpos",
+      "type": "max_position",
+      "params": {
+        "qty": 0.02
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "kr",
+      "target_port": "bar"
+    },
+    {
+      "source": "kr",
+      "source_port": "pct",
+      "target": "long",
+      "target_port": "a"
+    },
+    {
+      "source": "hi",
+      "source_port": "value",
+      "target": "long",
+      "target_port": "b"
+    },
+    {
+      "source": "kr",
+      "source_port": "pct",
+      "target": "short",
+      "target_port": "a"
+    },
+    {
+      "source": "lo",
+      "source_port": "value",
+      "target": "short",
+      "target_port": "b"
+    },
+    {
+      "source": "long",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "short",
+      "source_port": "out",
+      "target": "sell",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "sell",
+      "target_port": "size"
+    }
+  ]
+}

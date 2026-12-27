@@ -1,0 +1,224 @@
+{
+  "schema_version": 1,
+  "name": "Entry state variables",
+  "nodes": [
+    {
+      "id": "src",
+      "type": "bars",
+      "params": {
+        "instrument_id": "BTCUSDT-LINEAR.BYBIT",
+        "interval": "1-MINUTE"
+      }
+    },
+    {
+      "id": "px",
+      "type": "price",
+      "params": {
+        "field": "close"
+      }
+    },
+    {
+      "id": "fast",
+      "type": "ema",
+      "params": {
+        "period": 8
+      }
+    },
+    {
+      "id": "slow",
+      "type": "ema",
+      "params": {
+        "period": 21
+      }
+    },
+    {
+      "id": "hold",
+      "type": "variable",
+      "params": {
+        "name": "hold",
+        "kind": "constant",
+        "value": 8
+      }
+    },
+    {
+      "id": "maxn",
+      "type": "variable",
+      "params": {
+        "name": "maxn",
+        "kind": "constant",
+        "value": 3
+      }
+    },
+    {
+      "id": "slp",
+      "type": "variable",
+      "params": {
+        "name": "slp",
+        "kind": "constant",
+        "value": 0.5
+      }
+    },
+    {
+      "id": "since",
+      "type": "variable",
+      "params": {
+        "name": "since",
+        "kind": "state",
+        "state": "bars_since_entry"
+      }
+    },
+    {
+      "id": "px0",
+      "type": "variable",
+      "params": {
+        "name": "px0",
+        "kind": "state",
+        "state": "entry_price"
+      }
+    },
+    {
+      "id": "cnt",
+      "type": "variable",
+      "params": {
+        "name": "n",
+        "kind": "state",
+        "state": "entry_count"
+      }
+    },
+    {
+      "id": "up",
+      "type": "crosses_above",
+      "params": {}
+    },
+    {
+      "id": "room",
+      "type": "calculus",
+      "params": {
+        "expr": "$n < $maxn"
+      }
+    },
+    {
+      "id": "both",
+      "type": "and",
+      "params": {}
+    },
+    {
+      "id": "timeout",
+      "type": "calculus",
+      "params": {
+        "expr": "$since >= $hold"
+      }
+    },
+    {
+      "id": "giveup",
+      "type": "calculus",
+      "params": {
+        "expr": "close < $px0 * (1 - $slp / 100)"
+      }
+    },
+    {
+      "id": "leave",
+      "type": "or",
+      "params": {}
+    },
+    {
+      "id": "size",
+      "type": "position_size",
+      "params": {
+        "mode": "fixed_qty",
+        "qty": 0.01
+      }
+    },
+    {
+      "id": "buy",
+      "type": "market_buy",
+      "params": {}
+    },
+    {
+      "id": "exit",
+      "type": "close_position",
+      "params": {}
+    },
+    {
+      "id": "maxpos",
+      "type": "max_position",
+      "params": {
+        "qty": 0.02
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "src",
+      "source_port": "bar",
+      "target": "px",
+      "target_port": "bar"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "fast",
+      "target_port": "input"
+    },
+    {
+      "source": "px",
+      "source_port": "value",
+      "target": "slow",
+      "target_port": "input"
+    },
+    {
+      "source": "fast",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "a"
+    },
+    {
+      "source": "slow",
+      "source_port": "value",
+      "target": "up",
+      "target_port": "b"
+    },
+    {
+      "source": "up",
+      "source_port": "out",
+      "target": "both",
+      "target_port": "a"
+    },
+    {
+      "source": "room",
+      "source_port": "out",
+      "target": "both",
+      "target_port": "b"
+    },
+    {
+      "source": "both",
+      "source_port": "out",
+      "target": "buy",
+      "target_port": "when"
+    },
+    {
+      "source": "size",
+      "source_port": "size",
+      "target": "buy",
+      "target_port": "size"
+    },
+    {
+      "source": "timeout",
+      "source_port": "out",
+      "target": "leave",
+      "target_port": "a"
+    },
+    {
+      "source": "giveup",
+      "source_port": "out",
+      "target": "leave",
+      "target_port": "b"
+    },
+    {
+      "source": "leave",
+      "source_port": "out",
+      "target": "exit",
+      "target_port": "when"
+    }
+  ]
+}

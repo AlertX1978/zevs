@@ -1,0 +1,15 @@
+# Test-only dependencies, exact incl. transitive ones (installed into a throw-away dir by the
+# documented test command). anyio/certifi/h11/idna/packaging/typing_extensions are already pinned in
+# requirements.txt and are listed here only so the throw-away dir is self-contained.
+anyio==4.16.0
+certifi==2026.10.23
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.28.1
+idna==3.20
+iniconfig==2.3.1
+packaging==26.3
+pluggy==1.7.0
+pygments==2.21.0
+pytest==9.2.0
+typing_extensions==4.16.0

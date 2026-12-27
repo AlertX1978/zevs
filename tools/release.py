@@ -1,0 +1,115 @@
+"""
+Builds the release file dist/zevs-<version>.zip and dist/SHA256SUMS from the files of one Git commit.
+
+Usage, from the repository root: python tools/release.py [commit]   (default: HEAD)
+
+The same commit always gives the same bytes: the files come from Git (never from the working folder), in name
+order, with the commit's own time, fixed permissions and no compression (compressed bytes differ between
+zlib versions).
+
+images.lock.yml (written by tools/publish_images.py after a push, then committed) fixes the images of the release
+by digest. Without it the release is a test release that uses the version tags. With it, the release is refused
+unless dist/zevs-sources-<version>.tar is there (tools/publish_images.py --collect). SHA256SUMS names only the ZIP:
+the source archive is attached to the pre-release sources-<version>, with a sums file of its own.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import re
+import subprocess
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CRLF = (".cmd", ".ps1")
+RUNNABLE = (".sh",)
+LOCK = "images.lock.yml"
+
+
+def check_lock(text: str, version: str) -> None:
+    """Every image of the lock is one of this version, named with its digest."""
+    images = re.findall(r"^\s+image: (\S+)$", text, re.MULTILINE)
+    wanted = re.compile(
+        rf"ghcr\.io/alertx1978/zevs-[a-z]+:{re.escape(version)}@sha256:[0-9a-f]{{64}}"
+    )
+    wrong = [image for image in images if not wanted.fullmatch(image)]
+    if wrong or not images:
+        raise SystemExit(
+            f"{LOCK} does not match version {version}: publish the images again. {wrong}"
+        )
+
+
+def git(*args: str) -> bytes:
+    return subprocess.run(["git", "-C", str(ROOT), *args], check=True, capture_output=True).stdout
+
+
+def blobs(commit: str, names: list[str]) -> list[bytes]:
+    """The content of each file, read in one Git process."""
+    ask = "".join(f"{commit}:{name}\n" for name in names).encode("utf-8")
+    out = io.BytesIO(
+        subprocess.run(
+            ["git", "-C", str(ROOT), "cat-file", "--batch"],
+            input=ask,
+            check=True,
+            capture_output=True,
+        ).stdout
+    )
+    found = []
+    for _ in names:
+        size = int(out.readline().split()[2])
+        found.append(out.read(size))
+        out.read(1)  # the newline after each file
+    return found
+
+
+def build(commit: str = "HEAD") -> tuple[str, bytes]:
+    """(file name, content) of the release of `commit`."""
+    # the commit itself, also when an annotated tag names it
+    commit = git("rev-parse", "--verify", f"{commit}^{{commit}}").decode("ascii").strip()
+    version = git("show", f"{commit}:VERSION").decode("ascii").strip()
+    stamp = time.gmtime(int(git("show", "-s", "--format=%ct", commit)))[:6]
+    names = git("ls-tree", "-r", "-z", "--name-only", commit).decode("utf-8").split("\0")
+    if LOCK in names:
+        check_lock(git("show", f"{commit}:{LOCK}").decode("utf-8"), version)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        wanted = sorted(n for n in names if n)
+        for name, data in zip(wanted, blobs(commit, wanted), strict=True):
+            if name.endswith(CRLF):
+                data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            info = zipfile.ZipInfo(name, date_time=stamp)
+            info.create_system = 3  # Unix, so that the permissions below are honoured
+            info.external_attr = (0o100755 if name.endswith(RUNNABLE) else 0o100644) << 16
+            archive.writestr(info, data)
+    return f"zevs-{version}.zip", buffer.getvalue()
+
+
+def main() -> None:
+    name, content = build(*sys.argv[1:2])
+    if git("status", "--porcelain").strip():
+        print("Note: there are uncommitted changes; they are not in the release.")
+    out = ROOT / "dist"
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        published = LOCK in archive.namelist()
+    version = name.removeprefix("zevs-").removesuffix(".zip")
+    sources = out / f"zevs-sources-{version}.tar"
+    if published and not sources.is_file():
+        raise SystemExit(
+            f"{sources} is missing: a release with fixed images offers their source packages. "
+            "Run tools/publish_images.py --collect."
+        )
+    out.mkdir(exist_ok=True)
+    (out / name).write_bytes(content)
+    lines = f"{hashlib.sha256(content).hexdigest()}  {name}\n"
+    (out / "SHA256SUMS").write_bytes(lines.encode("ascii"))
+    print(f"{out / name}  {len(content)} bytes\n{lines}", end="")
+    if not published:
+        print("TEST RELEASE: no images.lock.yml, the installer uses the version tags.")
+
+
+if __name__ == "__main__":
+    main()
