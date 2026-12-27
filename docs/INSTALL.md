@@ -69,7 +69,8 @@ What you may meet on Windows:
   about you.
 - If Docker says that WSL is missing or too old: open the Start menu, type PowerShell, right-click it and choose
   **Run as administrator**. If WSL is missing, type `wsl --install --no-distribution`. If it is too old, type
-  `wsl --update`. Press Enter, restart the computer, then double-click **Install Zevs** again.
+  `wsl --update`. Press Enter, restart the computer, then open **Zevs** in the Start menu or double-click
+  the setup file again (with the ZIP: **Install Zevs**).
 - The installer waits 5 minutes for Docker. If it says "Docker did not start within 5 minutes", finish what Docker
   Desktop asks, then double-click **Install Zevs** again. Nothing is lost.
 - In Docker Desktop, **Settings**, **General**, switch on **Start Docker Desktop when you sign in**. Otherwise Zevs
