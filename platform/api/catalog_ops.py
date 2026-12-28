@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import calendar
 import contextlib
+import errno
 import fcntl
+import hashlib
 import json
 import logging
 import os
@@ -32,10 +34,24 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+# Loaded with this module, so in the main thread when the API starts, and not at the first use in a worker thread: the
+# engine's memory allocator breaks when the thread that loads it first ends (a segmentation fault). This starts no
+# engine and no node.
+import nautilus_trader.persistence  # noqa: F401
+
 from .compiler.registry import INTERVAL_SECONDS
 
 NS_PER_SEC = 1_000_000_000
 LOG = logging.getLogger("catalog_ops")
+
+# a file of more than twice this many candles is split into parts of this size before it is filled: a rewrite
+# loads whole files, which for years of candles takes gigabytes and holds the lock for long
+SPLIT_PART = 100_000
+FREE_SPACE_EXTRA = 50 * 1024**2  # and twice the size of the files a rewrite touches
+NEEDS_SPACE_TO_REPAIR = (
+    "Your candles are safe, but Zevs needs free space to put them back. "
+    "Free some space, then restart Zevs."
+)
 # identifier -> (signature of the series' parquet files, row count). The signature is the files'
 # paths, sizes and mtimes (NOT the covered intervals: healing a hole inside unchanged coverage
 # rewrites files without changing the intervals and must invalidate the count).
@@ -74,13 +90,22 @@ def write_lock(catalog_path: Path | str, timeout: float = 120.0) -> Iterator[Non
     """
     Exclusive cross-process lock for catalog writers.
     """
+    with _locked(catalog_path, fcntl.LOCK_EX, timeout):
+        yield
+
+
+@contextmanager
+def _locked(catalog_path: Path | str, how: int, timeout: float) -> Iterator[None]:
+    """
+    `.write.lock` for who writes: exclusive, or shared (readers go on, other writers wait).
+    """
     lock_path = Path(catalog_path) / ".write.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a") as handle:
         deadline = time.monotonic() + timeout
         while True:
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(handle, how | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
                 if time.monotonic() > deadline:
@@ -162,6 +187,57 @@ class RecoveryPending(RuntimeError):
     A recovery copy of this series could not be applied; nothing may be deleted from the series until
     it is (a later repair would bring the deleted bars back).
     """
+
+
+class DiskFull(OSError):
+    """
+    Not enough free space for a rewrite; the message is for the owner.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(errno.ENOSPC, message)
+        self.message = message
+
+    def __str__(self) -> str:
+        return self.message
+
+
+def is_disk_full(exc: BaseException) -> bool:
+    return getattr(exc, "errno", None) == errno.ENOSPC or "No space left" in str(exc)
+
+
+def require_space(catalog_path: Path | str, files: list[Path], margin: int | None = None) -> None:
+    """
+    Before a rewrite touches anything: there must be room for about twice the files it replaces (the
+    recovery copy links the old ones; the new ones and a repair need their own room). When the free
+    space cannot be found out the rewrite goes on. `margin`: what is asked for on top (`FREE_SPACE_EXTRA`
+    when not said).
+    """
+    if not files:
+        return
+    needed = 2 * sum(f.stat().st_size for f in files)
+    needed += FREE_SPACE_EXTRA if margin is None else margin
+    try:
+        free = shutil.disk_usage(catalog_path).free
+    except OSError:
+        return
+    if free < needed:
+        raise DiskFull(
+            f"the disk is full: {needed / 1024**3 + 0.005:.2f} GB are needed and "
+            f"{free / 1024**3:.2f} GB are free. Free some space and start again; what was downloaded is kept"
+        )
+
+
+def _files_touching(folder: Path, first: int, last: int) -> list[Path]:
+    """
+    The files of a series whose time span touches `first` to `last` (a name that cannot be read counts).
+    """
+    out = []
+    for f in _parquet_files(folder):
+        span = _name_span(f.name)
+        if span is None or (span[1] >= first and span[0] <= last):
+            out.append(f)
+    return out
 
 
 def _at(step: str) -> None:
@@ -781,6 +857,7 @@ def _begin_rewrite(
     op: str,
     old_files: list[Path],
     new_bars: list[Any] | None,
+    extra: dict[str, Any] | None = None,
 ) -> tuple[Path, dict[str, Any]]:
     """
     Make the recovery copy of a series before it is touched, and commit it durably.
@@ -827,6 +904,7 @@ def _begin_rewrite(
         "created": time.time(),
         "old_files": entries,
         "new_bars": len(new_bars or ()),
+        **(extra or {}),
     }
     (building / MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
     _sync_tree(building)
@@ -924,6 +1002,9 @@ def run_protected(
     expected_delta: int | None = None,
     new_bars: list[Any] | None = None,
     keep: Callable[[int], bool] | None = None,
+    touched: list[Path] | None = None,
+    extra: dict[str, Any] | None = None,
+    margin: int | None = None,
 ) -> None:
     """
     Run `action` (an engine call that replaces files of one series) so that a death at any
@@ -932,6 +1013,9 @@ def run_protected(
     expected_delta: how many rows the series gains (negative: loses) through `action`.
     new_bars: bars `action` adds (they go into the recovery copy too).
     keep: for an action that deletes on purpose, which old bars must remain.
+    touched: the files `action` replaces (all of the series when not said): there must be room for them.
+    extra: more entries of the manifest.
+    margin: see `require_space`.
     """
     root = Path(catalog_path)
     old_files = _parquet_files(series_dir(root, bar_type))
@@ -939,9 +1023,10 @@ def run_protected(
         action()
         _sync_new_files(root, bar_type, set())
         return
+    require_space(root, old_files if touched is None else touched, margin)
     counts = [parquet_rows(f) for f in old_files]
     old_total = None if None in counts else sum(c or 0 for c in counts)
-    final, manifest = _begin_rewrite(root, bar_type, op, old_files, new_bars)
+    final, manifest = _begin_rewrite(root, bar_type, op, old_files, new_bars, extra)
     try:
         action()
         _at("engine_done")
@@ -953,6 +1038,8 @@ def run_protected(
         except Exception as again:
             LOG.exception("could not put %s back; the recovery copy %s is kept", bar_type, final)
             _note_apply_failure(root, final, again)
+            if is_disk_full(exc) or is_disk_full(again):
+                raise DiskFull(NEEDS_SPACE_TO_REPAIR) from exc
         raise
     _finish_rewrite(final)
 
@@ -987,7 +1074,53 @@ def write_new_bars(catalog_path: Path | str, catalog: Any, bar_type: str, bars: 
     _sync_new_files(root, bar_type, before)
 
 
-def consolidate_series(catalog_path: Path | str, catalog: Any, bar_type: str) -> None:
+def _joinable_runs(files: list[Path], max_rows: int) -> list[list[tuple[int, int]]]:
+    """
+    Neighbouring files that together hold at most `max_rows` bars, as the runs of their time spans (only
+    runs of two or more: there is nothing to join in a single file).
+    """
+    sizes = [(_name_span(f.name), parquet_rows(f)) for f in files]
+    runs: list[list[tuple[int, int]]] = [[]]
+    held = 0
+    for span, rows in sorted(sizes, key=lambda s: s[0] or (0, 0)):
+        rows = rows or max_rows  # a file that cannot be counted stays as it is
+        if span is None or held + rows > max_rows:
+            runs.append([])
+            held = 0
+        if span is not None:
+            runs[-1].append(span)
+            held += rows
+    return [run for run in runs if len(run) > 1]
+
+
+def joinable_files(catalog_path: Path | str, bar_type: str, max_rows: int) -> int:
+    """
+    How many files of the series a consolidation would join.
+    """
+    files = _parquet_files(series_dir(catalog_path, bar_type))
+    return sum(len(run) for run in _joinable_runs(files, max_rows))
+
+
+def consolidate_small(catalog_path: Path | str, catalog: Any, bar_type: str, max_rows: int) -> None:
+    """
+    Consolidate without ever reading more than about `max_rows` bars at once: a series of up to that
+    many as a whole, a longer one run by run of neighbouring small files.
+    """
+    files = _parquet_files(series_dir(catalog_path, bar_type))
+    if sum(parquet_rows(f) or max_rows for f in files) <= max_rows:
+        consolidate_series(catalog_path, catalog, bar_type)
+        return
+    for run in _joinable_runs(files, max_rows):
+        consolidate_series(catalog_path, catalog, bar_type, run[0][0], run[-1][1])
+
+
+def consolidate_series(
+    catalog_path: Path | str,
+    catalog: Any,
+    bar_type: str,
+    start: int | None = None,
+    end: int | None = None,
+) -> None:
     """
     `catalog.consolidate_data` for one bar type, with a recovery copy and sync (see `run_protected`).
     """
@@ -998,8 +1131,17 @@ def consolidate_series(catalog_path: Path | str, catalog: Any, bar_type: str) ->
         catalog,
         bar_type,
         "consolidate",
-        lambda: catalog.consolidate_data(NautilusDataType.Bar, bar_type),
+        lambda: (
+            catalog.consolidate_data(NautilusDataType.Bar, bar_type)
+            if start is None
+            else catalog.consolidate_data(NautilusDataType.Bar, bar_type, start, end)
+        ),
         expected_delta=0,
+        touched=_files_touching(
+            series_dir(catalog_path, bar_type),
+            0 if start is None else start,
+            2**63 - 1 if end is None else end,
+        ),
     )
 
 
@@ -1025,6 +1167,12 @@ def trim_series(
         lambda: catalog.delete_data_range(NautilusDataType.Bar, bar_type, start, end),
         expected_delta=-removed_rows,
         keep=lambda ts: ts < start or ts > end,
+        touched=[
+            f
+            for f in _files_touching(series_dir(catalog_path, bar_type), start, end)
+            if (span := _name_span(f.name)) is None or span[0] < start or span[1] > end
+        ],
+        margin=0,  # this is how space is got back: it must work when little is left
     )
 
 
@@ -1048,6 +1196,11 @@ def _apply_rewrite(root: Path, catalog: Any, folder: Path) -> int:
         problem = probe_parquet(f)
         if problem:
             raise RewriteError(f"the recovery copy {f} is itself damaged ({problem})")
+    if manifest.get("op") == "split" and _undo_split(root, folder, manifest):
+        _finish_rewrite(folder)
+        _journal_add(root, kind="recovery", series=bar_type, op="split", bars_restored=0)
+        LOG.warning("put the old file of %s back after an interrupted split", bar_type)
+        return 0
     shutil.rmtree(folder / "union", ignore_errors=True)  # derived data of an earlier try
     check_series(root, bar_type, force=True)
     union: dict[int, Any] = {}
@@ -1112,6 +1265,39 @@ def _apply_rewrite(root: Path, catalog: Any, folder: Path) -> int:
     return restored
 
 
+def _undo_split(root: Path, folder: Path, manifest: dict[str, Any]) -> bool:
+    """
+    Take the parts of an interrupted split out of the series and link the old file back: no candle is
+    read, so this takes no memory and no room. False when other files have appeared in the old file's
+    time meanwhile (then the general repair joins everything).
+    """
+    bar_type = manifest["bar_type"]
+    sdir = series_dir(root, bar_type)
+    old = {e["name"]: e for e in manifest["old_files"]}
+    parts = set(manifest.get("parts") or ())
+    spans = [_name_span(name) for name in old if not (sdir / name).exists()]
+    for f in _parquet_files(sdir):
+        if f.name in old or f.name in parts:
+            continue
+        span = _name_span(f.name)
+        if span is None or any(s and span[1] >= s[0] and span[0] <= s[1] for s in spans):
+            return False
+    for f in _parquet_files(sdir):
+        if f.name in parts and f.name not in old:
+            f.unlink()
+    sdir.mkdir(parents=True, exist_ok=True)
+    for name in old:
+        if not (sdir / name).exists():
+            copy = folder / "old" / "data" / "bars" / bar_type / name
+            try:
+                os.link(copy, sdir / name)
+            except OSError:
+                shutil.copyfile(copy, sdir / name)
+                _sync_file(sdir / name)
+    _sync_dir(sdir)
+    return True
+
+
 def recovery_pending(catalog_path: Path | str, bar_type: str) -> bool:
     """
     True when a `rewrite-*` recovery copy of this series is still there (it could not be applied).
@@ -1172,6 +1358,11 @@ def restore_recoveries(
         name = sub.name
         if name.startswith((".building-", ".removing-", ".probe-")):
             shutil.rmtree(sub, ignore_errors=True)  # links and scratch data only
+        elif name.startswith(".ready-"):
+            # parts prepared under the shared lock; the repair of one series leaves them (`write_symbol`
+            # is about to use them)
+            if bar_type is None:
+                shutil.rmtree(sub, ignore_errors=True)
         elif name.startswith("rewrite-"):
             if bar_type is not None:
                 # a flush of one series looks at its own recovery copy only, and does not retry a
@@ -1260,12 +1451,236 @@ def ensure_instrument(
     return True
 
 
-def merge_bars(catalog_path: Path | str, catalog: Any, bar_type: str, bars: list[Any]) -> int:
+def _checksum(digest: Any, bars: list[Any], after: int) -> int:
+    """
+    Add every column of the bars to the digest; they must go on in time after `after`. Returns the last time.
+    """
+    for b in bars:
+        ts = int(b.ts_init)
+        if ts <= after:
+            raise RewriteError("the candles are not in order")
+        after = ts
+        # (a bar's own text holds its series, the five values as stored and ts_event)
+        digest.update(f"{b}{ts};".encode())
+    return after
+
+
+def _file_key(path: Path) -> tuple[int, int, int] | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def _discard_parts(folder: Path) -> None:
+    shutil.rmtree(folder, ignore_errors=True)
+    with contextlib.suppress(OSError):
+        folder.parent.rmdir()
+
+
+def _write_parts(
+    catalog_path: Path | str, catalog: Any, bar_type: str, path: Path, prefix: str
+) -> tuple[Path, tuple[int, int, int], list[Path]] | None:
+    """
+    Write the parts of one big file into `.recovery/<prefix><id>`, check them against it and force them
+    to disk; the file itself is only read. Returns (folder, what the file was, parts); None when its name
+    or footer cannot be read. A failure leaves no folder.
+    """
+    from nautilus_trader.model import NautilusDataType
+
+    root = Path(catalog_path)
+    span = _name_span(path.name)
+    rows = parquet_rows(path)
+    key = _file_key(path)
+    if span is None or rows is None or key is None:
+        return None
+    require_space(root, [path])
+    step = interval_seconds(parse_bar_type(bar_type)["interval"]) * NS_PER_SEC
+    building = root / RECOVERY_DIRNAME / f"{prefix}{uuid.uuid4().hex[:8]}"
+    building.mkdir(parents=True)
+    try:
+        # (`.recovery` may be new: the rewrite that follows counts on it being on disk)
+        _sync_dir(root)
+        old_sum, new_sum = hashlib.sha256(), hashlib.sha256()
+        out = open_catalog(building)
+        count, last = 0, -1
+        for begin in range(span[0], span[1] + 1, SPLIT_PART * step):
+            bars = catalog.query(
+                NautilusDataType.Bar,
+                identifiers=[bar_type],
+                start=begin,
+                end=min(begin + SPLIT_PART * step - 1, span[1]),
+            )
+            if not bars:
+                continue
+            last = _checksum(old_sum, bars, last)
+            count += len(bars)
+            out.write_bars(bars)
+            del bars
+            _at("split_part_written")
+        parts = _parquet_files(series_dir(building, bar_type))
+        parts.sort(key=lambda f: _name_span(f.name) or (0, 0))
+        spans = [_name_span(f.name) for f in parts]
+        first_last = (count, last)
+        count, last = 0, -1
+        for part in parts:
+            problem = probe_parquet(part)
+            if problem:
+                raise RewriteError(f"the part {part.name} is not complete: {problem}")
+            a, b = _name_span(part.name) or (0, 0)
+            bars = out.query(NautilusDataType.Bar, identifiers=[bar_type], start=a, end=b)
+            last = _checksum(new_sum, bars, last)
+            count += len(bars)
+            del bars
+        if (
+            first_last != (rows, span[1])
+            or (count, last) != first_last
+            or not parts
+            or not _disjoint(parts)
+            or (spans[0] or (0, 0))[0] != span[0]
+            or old_sum.digest() != new_sum.digest()
+        ):
+            raise RewriteError(f"the parts of {path.name} do not hold the same candles")
+        _at("split_checked")
+        _sync_tree(building)
+        _at("split_synced")
+    except BaseException:
+        _discard_parts(building)
+        raise
+    return building, key, parts
+
+
+def _swap_parts(
+    catalog_path: Path | str, catalog: Any, bar_type: str, path: Path, parts: list[Path]
+) -> None:
+    root = Path(catalog_path)
+    sdir = series_dir(root, bar_type)
+
+    def swap() -> None:
+        path.unlink()
+        _at("split_old_removed")
+        for part in parts:
+            os.rename(part, sdir / part.name)
+            _at("split_part_moved")
+
+    run_protected(
+        root,
+        catalog,
+        bar_type,
+        "split",
+        swap,
+        expected_delta=0,
+        touched=[],
+        extra={"parts": [f.name for f in parts]},
+    )
+
+
+def split_file(
+    catalog_path: Path | str,
+    catalog: Any,
+    bar_type: str,
+    path: Path,
+    ready: tuple[Path, tuple[int, int, int], list[Path]] | None = None,
+) -> None:
+    """
+    Replace one big file by parts of `SPLIT_PART` candle steps, with the same candles. The old file is not
+    touched until every part is written, checked against it and forced to disk. `ready`: parts that
+    `prepare_splits` wrote; they are used when the file is still the one they were made from and all of
+    them are there, and thrown away otherwise. The caller holds `write_lock`.
+    """
+    if ready is not None:
+        folder, key, parts = ready
+        if _file_key(path) != key or not all(p.is_file() for p in parts):
+            _discard_parts(folder)
+            ready = None
+    if ready is None:
+        ready = _write_parts(catalog_path, catalog, bar_type, path, ".building-split-")
+        if ready is None:
+            return
+    folder, _, parts = ready
+    try:
+        _swap_parts(catalog_path, catalog, bar_type, path, parts)
+    finally:
+        _discard_parts(folder)
+
+
+def _big_to_fill(
+    catalog_path: Path | str, catalog: Any, bar_type: str, bars: list[Any]
+) -> list[Path] | None:
+    """
+    The files to split before `bars` (in time order) are merged; None when a big file is touched but every
+    one of them is stored already (nothing to do at all).
+    """
+    from nautilus_trader.model import NautilusDataType
+
+    first, last = int(bars[0].ts_init), int(bars[-1].ts_init)
+    sdir = series_dir(catalog_path, bar_type)
+    big = [f for f in _files_touching(sdir, first, last) if (parquet_rows(f) or 0) > 2 * SPLIT_PART]
+    if big:
+        # split only when a candle is really going to be filled in
+        stored = catalog.query(NautilusDataType.Bar, identifiers=[bar_type], start=first, end=last)
+        have = {int(b.ts_event) for b in stored}
+        del stored
+        if all(int(b.ts_event) in have for b in bars):
+            return None
+    return big
+
+
+def prepare_splits(
+    catalog_path: Path | str,
+    bar_type: str,
+    bars: list[Any],
+    ready: dict[str, tuple[Path, tuple[int, int, int], list[Path]]],
+) -> None:
+    """
+    Before `write_lock` is taken for a merge of `bars`: write the parts of the big files under a SHARED
+    lock, so readers go on during the long work. Fills `ready` (file name -> parts) for `merge_bars`.
+    Skipped while a recovery of the series is pending. Anything but a full disk only leaves `ready` short:
+    the merge then repairs and splits under the exclusive lock.
+    """
+    if not bars:
+        return
+    bars = sorted(bars, key=lambda b: int(b.ts_event))
+    with _locked(catalog_path, fcntl.LOCK_SH, 120.0):
+        if recovery_pending(catalog_path, bar_type):
+            return
+        try:
+            catalog = open_catalog(catalog_path)
+            for f in _big_to_fill(catalog_path, catalog, bar_type, bars) or []:
+                if probe_parquet(f):
+                    continue
+                parts = _write_parts(catalog_path, catalog, bar_type, f, ".ready-split-")
+                if parts is not None:
+                    ready[f.name] = parts
+        except Exception as exc:
+            if is_disk_full(exc):
+                raise
+            LOG.warning("could not prepare the split of %s (%s)", bar_type, exc, exc_info=True)
+    _at("split_prepared")
+
+
+def discard_splits(ready: dict[str, tuple[Path, tuple[int, int, int], list[Path]]]) -> None:
+    """
+    Remove the prepared parts that were not used.
+    """
+    while ready:
+        _discard_parts(ready.popitem()[1][0])
+
+
+def merge_bars(
+    catalog_path: Path | str,
+    catalog: Any,
+    bar_type: str,
+    bars: list[Any],
+    ready: dict[str, tuple[Path, tuple[int, int, int], list[Path]]] | None = None,
+) -> int:
     """
     Merge `bars` (all of `bar_type`) into the catalog; returns how many NEW bars were added.
 
     The caller must hold `write_lock`. Bars that fall into a gap become a new file (forced to disk);
-    bars that fall inside an existing interval rewrite that span through `run_protected`.
+    bars that fall inside an existing interval rewrite that span through `run_protected`. `ready`: see
+    `prepare_splits`.
     """
     from nautilus_trader.model import NautilusDataType
 
@@ -1278,6 +1693,21 @@ def merge_bars(catalog_path: Path | str, catalog: Any, bar_type: str, bars: list
     if not touching:
         write_new_bars(catalog_path, catalog, bar_type, bars)
         return len(bars)
+
+    sdir = series_dir(catalog_path, bar_type)
+    big = _big_to_fill(catalog_path, catalog, bar_type, bars)
+    if big is None:
+        return 0
+    if big:
+        for f in big:
+            split_file(
+                catalog_path, catalog, bar_type, f, ready.pop(f.name, None) if ready else None
+            )
+        intervals = catalog.get_intervals(NautilusDataType.Bar, bar_type)
+        touching = [iv for iv in intervals if iv[1] >= first and iv[0] <= last]
+        if not touching:  # the new candles lie between two parts
+            write_new_bars(catalog_path, catalog, bar_type, bars)
+            return len(bars)
 
     span_start = min(first, *(iv[0] for iv in touching))
     span_end = max(last, *(iv[1] for iv in touching))
@@ -1305,7 +1735,14 @@ def merge_bars(catalog_path: Path | str, catalog: Any, bar_type: str, bars: list
         _at("span_written")
 
     run_protected(
-        catalog_path, catalog, bar_type, "merge", rewrite, expected_delta=added, new_bars=fresh
+        catalog_path,
+        catalog,
+        bar_type,
+        "merge",
+        rewrite,
+        expected_delta=added,
+        new_bars=fresh,
+        touched=_files_touching(sdir, span_start, span_end),
     )
     return added
 

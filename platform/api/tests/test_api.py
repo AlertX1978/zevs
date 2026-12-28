@@ -103,15 +103,15 @@ class TestSessions(unittest.TestCase):
         self.addCleanup(self.env.close)
 
     def test_cookie_signature_and_expiry(self) -> None:
-        session, cookie = issue_session(self.env.config)
-        self.assertEqual(parse_session(self.env.config, cookie).session_id, session.session_id)
-        self.assertIsNone(parse_session(self.env.config, cookie + "x"))
-        self.assertIsNone(parse_session(self.env.config, "a.b.c"))
-        self.assertIsNone(parse_session(self.env.config, None))
-        self.assertIsNone(parse_session(self.env.config, cookie, now=time.time() + 10**7))
+        session, cookie = issue_session(self.env.config, "g")
+        self.assertEqual(parse_session(self.env.config, "g", cookie).session_id, session.session_id)
+        self.assertIsNone(parse_session(self.env.config, "g", cookie + "x"))
+        self.assertIsNone(parse_session(self.env.config, "g", "a.b.c"))
+        self.assertIsNone(parse_session(self.env.config, "g", None))
+        self.assertIsNone(parse_session(self.env.config, "g", cookie, now=time.time() + 10**7))
         head, expires, sig = cookie.split(".")
         forged = f"{head}.{int(expires) + 99999}.{sig}"
-        self.assertIsNone(parse_session(self.env.config, forged))
+        self.assertIsNone(parse_session(self.env.config, "g", forged))
 
     def test_limiter(self) -> None:
         lim = LoginLimiter(per_key=3, global_limit=100, window_secs=60, lockout_secs=60)
@@ -978,6 +978,8 @@ class TestDeploymentHardening(unittest.TestCase):
         self.assertLessEqual(len(numbers), 201)  # ... on top of the 200 newest
         self.assertNotIn(2, numbers)  # ordinary old versions are pruned
         # emergency flatten and resume still work: they need the deployed version
+        # (the versions take a while to save: the node status of the start may be too old by now)
+        self.env.publish_node_status(key_pairs=self.keys, mainnet_confirm_set=True)
         r = self.c.post(
             "/api/deployments/stop",
             json={"flatten": True, "confirm_phrase": phrase},

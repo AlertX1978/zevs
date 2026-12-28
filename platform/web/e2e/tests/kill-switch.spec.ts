@@ -349,3 +349,53 @@ test("Kill: an incomplete report says the strategy was not removed", async ({ pa
   await expect(page.getByTestId("kill-incomplete")).toContainText("NOT removed");
   await expect(page.getByTestId("kill-report")).toHaveAttribute("data-state", "incomplete");
 });
+
+const KILL_FULL = "Zevs could not write to its disk, so nothing was changed. The strategy and its stop loss go on. To close now, press Stop, then close the position on Bybit. Then free some space.";
+const STOP_FULL = "Zevs could not write to its disk, so nothing was changed. The strategy and its stop loss go on, and it can open a new position. To end it now, stop Zevs in Docker Desktop first, then close the position on Bybit. Then free some space.";
+
+test("a full disk: Kill and Stop show the sentence that says what to do", async ({ page }) => {
+  const refused = (message: string) => ({ error: "disk_write_failed", message });
+  await setup(page, { post: () => ({ status: 503, body: refused(KILL_FULL) }) });
+  await page.route("**/api/deployments/*/stop", (route) => ok(route, refused(STOP_FULL), 503));
+  await page.goto("/deploy");
+  await page.getByTestId("deployment-card").nth(0).getByTestId("kill-deployment").click();
+  await page.getByRole("button", { name: "Kill now" }).click();
+  await expect(page.getByText(`Kill failed: ${KILL_FULL}`)).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByTestId("deployment-card").nth(0).getByRole("button", { name: "Stop deployment…" }).click();
+  await page.getByRole("button", { name: "Stop strategy" }).click();
+  await expect(page.getByText(`Stop failed: ${STOP_FULL}`)).toBeVisible();
+});
+
+test("a stop that could not be recorded yet says so", async ({ page }) => {
+  await setup(page);
+  const note = "It is stopped. The list shows it as active until there is free disk space.";
+  await page.route("**/api/deployments/*/stop", (route) => ok(route, { stopped: true, stop_id: A, was_active: null, note }));
+  await page.goto("/deploy");
+  await page.getByTestId("deployment-card").nth(0).getByRole("button", { name: "Stop deployment…" }).click();
+  await page.getByRole("button", { name: "Stop strategy" }).click();
+  await expect(page.getByText(note)).toBeVisible();
+});
+
+test("a strategy the node runs without being listed is named, with a Stop for exactly that one", async ({ page }) => {
+  const C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  await setup(page);
+  let unlisted = [{ id: C, instrument_ids: [BTC], node: "demo" }];
+  const bodies: unknown[] = [];
+  await page.route("**/api/deployments", (route) => ok(route, {
+    engine: "multi", current: null, active: [], history: [], mainnet_confirm_phrase_required: false,
+    node: { available: true, age_seconds: 1, engine: "multi", mode: "DATA + ACCOUNT", environment: "demo", key_pairs: { demo: true }, supervisor: { state: "running", restarts: 0 }, deployment: { state: "loaded" } },
+    ...(unlisted.length ? { unlisted } : {}),
+  }));
+  await page.route(`**/api/deployments/${C}/stop`, (route) => {
+    bodies.push(route.request().postDataJSON());
+    unlisted = [];
+    return ok(route, { stopped: true, stop_id: C, was_active: null });
+  });
+  await page.goto("/deploy");
+  const line = page.getByTestId("unlisted-deployment");
+  await expect(line).toContainText(`The trading node runs a strategy that is not in this list: ${C}, BTC`);
+  await line.locator("..").getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(line).toHaveCount(0);
+  expect(bodies).toEqual([{ node: "demo" }]);
+});

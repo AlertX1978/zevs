@@ -463,6 +463,7 @@ def apply_retention(
     now = time.time_ns() if now_ns is None else now_ns
     cutoff = now - retention_days * 86_400 * NS_PER_SEC
     deleted_rows = trimmed = 0
+    no_room: Exception | None = None
     path = Path(catalog_path)
     if not path.exists():
         return {"deleted_rows": 0, "series_trimmed": 0, "cutoff_ns": cutoff}
@@ -489,9 +490,17 @@ def apply_retention(
                 continue
             # delete [first, cutoff): a bar exactly at the cutoff is kept (Patch D71: with a recovery
             # copy of the series and the new files forced to disk)
-            catalog_ops.trim_series(path, catalog, identifier, first, cutoff - 1, len(rows))
+            try:
+                catalog_ops.trim_series(path, catalog, identifier, first, cutoff - 1, len(rows))
+            except catalog_ops.DiskFull as exc:
+                # the other series go on: one that is old as a whole needs no room and gives some back
+                LOG.warning("retention could not trim %s: %s", identifier, exc)
+                no_room = no_room or exc
+                continue
             deleted_rows += len(rows)
             trimmed += 1
+    if no_room:
+        raise no_room
     return {"deleted_rows": deleted_rows, "series_trimmed": trimmed, "cutoff_ns": cutoff}
 
 

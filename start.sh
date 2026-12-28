@@ -68,8 +68,17 @@ start_zevs() {
   docker_step compose up -d --no-build --pull never
   echo
   echo "Zevs is running: http://127.0.0.1:$(web_port)"
-  echo "Your login password is the PLATFORM_PASSWORD line in the file .env"
-  check_returned || exit 1
+  returned=yes
+  check_returned || returned=no
+  # the browser opens only while no own password was chosen
+  port=$(web_port)
+  waited=0
+  while [ "$waited" -lt "$WEB_WAIT_SECONDS" ] && ! web_up "$port"; do
+    wait_seconds 5
+    waited=$((waited + 5))
+  done
+  show_first_page "$port" || :
+  [ "$returned" = yes ] || exit 1
 }
 
 if [ "${ZEVS_START_LOAD_ONLY:-}" != 1 ]; then

@@ -5,6 +5,7 @@
 !THIRD-PARTY-NOTICES.md
 !LICENSES/Intel-Simplified-Software-License.txt
 !platform/forecaster
+!platform/premium/zevs_premium
 platform/forecaster/tests
 **/__pycache__
 **/*.pyc

@@ -51,12 +51,29 @@ SECRET = re.compile(
 PERSONAL = re.compile(r"\bowner(['\u2019]s|-like)|\buser['\u2019]s real\b", re.IGNORECASE)
 
 
-def found(pattern: re.Pattern[str], allowed=None) -> list[str]:
+# Versions of the Premium package look like addresses. Only these files may hold them.
+PACKAGE_VERSION = re.compile(r"1\.[12]\.0\.[1-9]")
+VERSION_FILES = (
+    "tests/contract/licence-v1.json",
+    "platform/web/src/lib/premium.test.ts",
+    "platform/web/e2e/tests/premium-page.spec.ts",
+)
+VERSION_FOLDER = "platform/premium/tests/"
+
+
+def package_version(rel: str, number: str) -> bool:
+    there = rel in VERSION_FILES or rel.startswith(VERSION_FOLDER)
+    return there and PACKAGE_VERSION.fullmatch(number) is not None
+
+
+def found(pattern: re.Pattern[str], allowed=None, allowed_in=None) -> list[str]:
     out = []
     for rel, text in texts():
         if rel.endswith(LOCK_FILES) or rel == "tests/test_no_private_data.py":
             continue
         for match in pattern.finditer(text):
+            if allowed_in is not None and allowed_in(rel, match.group(0)):
+                continue
             if allowed is None or not allowed(match):
                 out.append(
                     f"{rel}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)[:80]}"
@@ -98,7 +115,7 @@ class TestNoPrivateData(unittest.TestCase):
         self.check(found(TUNNEL))
 
     def test_no_public_ip_addresses(self) -> None:
-        self.check(found(IPV4, ip_is_fine))
+        self.check(found(IPV4, ip_is_fine, package_version))
 
     def test_no_keys_or_tokens(self) -> None:
         self.check(found(SECRET))

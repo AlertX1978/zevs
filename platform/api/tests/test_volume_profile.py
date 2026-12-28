@@ -1266,7 +1266,9 @@ class TestBacktestBlockAndDeploy(unittest.TestCase):
         self.assertEqual([w["code"] for w in r.json()["warnings"]], ["volume_profile_bins"], r.text)
         r = self.c.post("/api/backtests", json=body, headers=self.env.mh)
         self.assertEqual(r.status_code, 202, r.text)
-        self.assertEqual([w["code"] for w in r.json()["warnings"]], ["volume_profile_bins"])
+        self.assertEqual(
+            [w["code"] for w in r.json()["warnings"]], ["volume_profile_bins", "candle_holes"]
+        )
         ok = self.c.post("/api/backtests/preflight", json=self.body("rolling"), headers=self.env.mh)
         self.assertEqual(ok.json()["warnings"], [])  # the default 10 ticks fit
 

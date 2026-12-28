@@ -112,7 +112,7 @@ async function mockRun(page: Page, opts: { preflight?: unknown; coverage?: { sta
     if (method === "GET" && path === `/strategies/${STRATEGY_ID}/versions/1`) return ok(route, version);
     if (method === "GET" && path === "/backtests") return ok(route, { backtests: [] });
     if (method === "POST" && path === "/coverage/check") {
-      const c = opts.coverage ?? { status: 500, body: { error: "catalog_unavailable", message: "x" } };
+      const c: { status?: number; body: unknown } = opts.coverage ?? { body: { purpose: "backtest", instrument_id: "", applicable: true, native_warmup: false, series: [], missing_total_bars: 0, missing_series: 0, estimated_requests: 0, auto_download: false, auto_download_max_klines: 2000, complete: true } };
       return ok(route, c.body, c.status ?? 200);
     }
     if (method === "POST" && path === "/backtests/preflight") return ok(route, opts.preflight ?? { warnings: [], checked: true });
@@ -160,7 +160,7 @@ test("the candles a Kronos block needs on its own timeframe are listed as Kronos
   await runButton(page).click();
   const panel = page.getByTestId("missing-data");
   await expect(panel).toBeVisible();
-  await expect(page.getByTestId("missing-lines").locator("li")).toHaveText(["SOLUSDT 1h (Kronos history): 2026-09-01 → 2026-10-01, ~720 klines"]);
+  await expect(page.getByTestId("missing-lines").locator("li")).toHaveText(["SOLUSDT 1-hour candles (Kronos history): 2026-09-01 → 2026-10-01, about 720"]);
   await expect(panel).toContainText("A Kronos block on a longer timeframe forecasts from the candles of that timeframe");
   expect(seen.runs).toHaveLength(0);
 });

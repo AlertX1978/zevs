@@ -48,6 +48,17 @@ MAY_NAME_PREMIUM = {
     "platform/web/e2e/tests/page-numbers.spec.ts",
     "tests/test_no_premium.py",
     "tests/test_publish.py",  # gives the image check files that it must find
+    # the free side of Premium: it gets, checks and starts the package
+    "platform/api/premium_routes.py",
+    "platform/premium/zevs_premium/launcher.py",
+    "platform/premium/tests/rig.py",
+    "platform/premium/tests/containers/test_launcher.py",
+    "platform/web/src/lib/premium.ts",
+    "platform/web/src/lib/premium.test.ts",
+}
+# the settings of the lab service: these four words and no others
+MAY_BE_WORDS = {
+    "docker-compose.yml": re.compile(r"\bKRONOS_LAB_(DIR|MODEL_DIR|THREADS|TOKEN)\b"),
 }
 
 
@@ -65,6 +76,8 @@ class TestNoPremium(unittest.TestCase):
                 continue
             if rel == "tests/test_no_premium.py" or (only and not rel.endswith(only)):
                 continue
+            if rel in MAY_BE_WORDS:
+                text = MAY_BE_WORDS[rel].sub("", text)  # no newline goes: line numbers stay
             for match in pattern.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
                 found.append(f"{rel}:{line}: {match.group(0).strip()}")

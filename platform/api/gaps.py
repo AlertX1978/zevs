@@ -20,8 +20,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .catalog_ops import read_lock
+from .catalog_ops import interval_seconds, parse_bar_type, read_lock
 
+READ_BARS = 50_000  # stored candles are read in slices of this many candle steps
 MAX_LISTED_RANGES = 100  # ranges listed in a job result (counts always cover all of them)
 
 
@@ -125,16 +126,20 @@ def read_catalog_state(
         instruments = list(catalog.instruments(instrument_ids=[instrument_id]))
         instrument = max(instruments, key=lambda i: int(i.ts_init)) if instruments else None
         intervals = catalog.get_intervals(NautilusDataType.Bar, bar_type)
-        # files that do not overlap the window cannot contain bars of it: skip the (slow) query
-        if not any(iv[1] >= first_close_ns and iv[0] <= last_close_ns for iv in intervals):
-            return [], instrument
-        bars = catalog.query(
-            NautilusDataType.Bar,
-            identifiers=[bar_type],
-            start=first_close_ns,
-            end=last_close_ns,
-        )
-        return [int(b.ts_event) for b in bars], instrument
+        chunk = interval_seconds(parse_bar_type(bar_type)["interval"]) * 1_000_000_000 * READ_BARS
+        closes: list[int] = []
+        start = first_close_ns
+        while start <= last_close_ns:
+            end = min(start + chunk - 1, last_close_ns)
+            # files that do not overlap the slice cannot contain bars of it: skip the (slow) query
+            if any(iv[1] >= start and iv[0] <= end for iv in intervals):
+                bars = catalog.query(
+                    NautilusDataType.Bar, identifiers=[bar_type], start=start, end=end
+                )
+                closes.extend(int(b.ts_event) for b in bars)
+                del bars
+            start = end + 1
+        return closes, instrument
 
 
 def first_stored_close(

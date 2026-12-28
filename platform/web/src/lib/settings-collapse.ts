@@ -5,7 +5,7 @@
 export const SETTINGS_COLLAPSE_KEY = "settings.cards.open";
 
 /** The stable names of the cards (the section id of a card is `settings-<name>`, which is also the URL hash that opens it). */
-export const SETTINGS_CARD_NAMES = ["mode", "gate", "keys", "paper", "engine", "market", "forecast", "storage"] as const;
+export const SETTINGS_CARD_NAMES = ["mode", "gate", "keys", "paper", "engine", "market", "forecast", "signin", "storage", "update"] as const;
 export type SettingsCardName = (typeof SETTINGS_CARD_NAMES)[number];
 
 /** Anything larger is not something this app wrote (the real size is a few hundred bytes): ignored. */

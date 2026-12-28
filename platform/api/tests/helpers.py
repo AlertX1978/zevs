@@ -14,6 +14,9 @@ from typing import Any
 from unittest import mock
 
 import httpx
+
+# loaded in the main thread: the engine's memory allocator breaks when the thread that loads it first ends
+import nautilus_trader.persistence  # noqa: F401
 from fastapi.testclient import TestClient
 
 from platform_api import runtime_settings
@@ -91,6 +94,7 @@ class Env:
         init_settings: bool = True,
         exchange_transport: httpx.AsyncBaseTransport | None = None,
         public_transport: httpx.AsyncBaseTransport | None = None,
+        update_transport: httpx.AsyncBaseTransport | None = None,
         instrument_sync: bool = False,
         engine: str = "single",
         forecaster_url: str = "",
@@ -109,6 +113,7 @@ class Env:
             deploy_dir=root / "deployments",
             secrets_dir=root / "secrets",
             secrets_keys=(SECRETS_KEY,) if secrets else (),
+            first_link_file=root / "first-link",
             instrument_sync=instrument_sync,
             deployment_engine=engine,
             forecaster_url=forecaster_url,
@@ -123,6 +128,7 @@ class Env:
             redis_client=self.redis,
             exchange_transport=exchange_transport,
             public_transport=public_transport,
+            update_transport=update_transport,
         )
         self.client = TestClient(self.app, base_url="http://localhost")
         self.client.__enter__()

@@ -115,6 +115,9 @@ class Plan:
     )  # what the guard found and let through
     # Patch D66: the funding history the job needs, `(symbol, product, start_ms, end_ms)`; None: none wanted
     funding: tuple[str, str, int, int] | None = None
+    own: Series | None = (
+        None  # the traded coin's own candles (their holes are named with the result)
+    )
 
     @property
     def needs_download(self) -> bool:
@@ -217,6 +220,47 @@ def hole_warning(series: Series, found: Assessment) -> dict[str, str]:
     }
 
 
+def own_series(instrument_id: str, interval: str) -> Series:
+    """
+    The traded coin's own candles.
+    """
+    symbol = instrument_id.split("-")[0]
+    step = coverage.interval_seconds(interval)
+    return Series(
+        bar_type_for(instrument_id, interval), instrument_id, symbol, interval, "base", step
+    )
+
+
+def own_warning(
+    catalog_dir: Path, series: Series, start_ms: int, end_ms: int, now_ms: int
+) -> list[dict[str, str]]:
+    """
+    The holes of the traded coin's own candles: they never fail a backtest here, but the result always names them.
+    """
+    found = assess(
+        catalog_dir,
+        series.bar_type,
+        series.instrument_id,
+        series.step_secs,
+        start_ms,
+        end_ms,
+        now_ms,
+        max_hole=None,
+    )
+    if not found.counted:
+        return []
+    return [
+        {
+            "severity": "warning",
+            "code": "candle_holes",
+            "message": (
+                f"{found.missing:,} of {found.expected:,} {series.interval} candles of {series.symbol} are missing "
+                f"in the period, the longest hole is {found.longest:,} candle(s). The test used what there is."
+            ),
+        }
+    ]
+
+
 def make_plan(
     catalog_dir: Path,
     *,
@@ -307,7 +351,14 @@ def make_plan(
                     "full_refresh": False,
                 }
             )
-    return Plan(instrument_id, start_ms, end, now_ms, tuple(guard), first_open, bodies, warnings)
+    own = None
+    if end > start_ms and not is_second_interval(interval):
+        own = own_series(instrument_id, interval)
+        if not bodies:
+            warnings.extend(own_warning(catalog_dir, own, start_ms, end, now_ms))
+    return Plan(
+        instrument_id, start_ms, end, now_ms, tuple(guard), first_open, bodies, warnings, own=own
+    )
 
 
 def _range_text(missing: Any, step_ms: int) -> str:
@@ -344,7 +395,7 @@ def verify(catalog_dir: Path, plan: Plan) -> tuple[list[str], list[dict[str, str
                 f"{found.expected} candles are missing (the longest hole is {found.longest}), from "
                 f"{_range_text(found.ranges, series.step_secs * 1000)}. "
                 "A timeframe or Kronos block of the strategy reads it, so the test would trade on nothing. "
-                "Download it on the Data page, or pick a period it covers"
+                "Press Run backtest again to download it, or pick a period it covers"
             )
         elif found.missing:
             warnings.append(hole_warning(series, found))
@@ -370,6 +421,8 @@ def verify(catalog_dir: Path, plan: Plan) -> tuple[list[str], list[dict[str, str
                 "price data are missing after the download, more than the 2 % Realistic mode accepts. "
                 "Download it again later, or use Fast mode (it does not need it)"
             )
+    if plan.own is not None:
+        warnings.extend(own_warning(catalog_dir, plan.own, plan.start_ms, end, plan.now_ms))
     return problems, warnings
 
 

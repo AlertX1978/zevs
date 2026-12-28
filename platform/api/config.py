@@ -94,6 +94,8 @@ class Config:
     # Off in the dataclass default so unit tests never reach the network; on in production.
     instrument_sync: bool = False
     cookie_secure: bool = False
+    # where the one-time value of the first link is kept; None = the container's /tmp
+    first_link_file: Path | None = None
     session_hours: int = 12
     csrf_header: str = "X-CSRF-Token"
     max_body_bytes: int = 4 * 1024 * 1024

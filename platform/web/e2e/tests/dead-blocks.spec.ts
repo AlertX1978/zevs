@@ -93,7 +93,7 @@ async function mockRun(page: Page, v1: ReturnType<typeof makeVersion>, opts: { w
     }
     if (method === "GET" && path === `/strategies/${STRATEGY_ID}/versions/2`) return ok(route, makeVersion(2, seen.puts[0].graph, []));
     if (method === "GET" && path === "/backtests") return ok(route, { backtests: [] });
-    if (method === "POST" && path === "/coverage/check") return ok(route, { error: "catalog_unavailable", message: "x" }, 500); // a failing check never blocks
+    if (method === "POST" && path === "/coverage/check") return ok(route, { purpose: "backtest", instrument_id: "", applicable: true, native_warmup: false, series: [], missing_total_bars: 0, missing_series: 0, estimated_requests: 0, auto_download: false, auto_download_max_klines: 2000, complete: true }); // nothing is missing
     if (method === "POST" && path === "/backtests/preflight") return ok(route, { warnings: [], checked: true });
     if (method === "POST" && path === "/backtests") {
       seen.log.push("run");

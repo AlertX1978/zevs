@@ -272,7 +272,7 @@ export function feedRefusal(e: unknown): FeedRefusal | null {
       kind: "feed_data_missing",
       title: "Data missing for the other coins",
       lines: lines.length > 0 ? lines : message ? [message] : ["The other coins of this strategy have no data for the run."],
-      hint: "Download the missing series (Data page, or the run's data check), then run again.",
+      hint: "Download the missing series: press Run backtest again and it is done first. If Bybit has no older candles of that coin, choose a later start.",
     };
   }
   if (x.code === "feed_instrument_conflict" && x.status === 422) {

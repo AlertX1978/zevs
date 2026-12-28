@@ -78,16 +78,18 @@ export function PasswordInput({
   inputRef,
   disabled,
   error,
+  label = "Platform password",
 }: {
   value: string;
   onChange: (v: string) => void;
   inputRef?: Ref<HTMLInputElement>;
   disabled?: boolean;
   error?: string | null;
+  label?: string;
 }) {
   return (
     <SecretInput
-      label="Platform password"
+      label={label}
       hint="The password you sign in with. Required again for this change."
       value={value}
       onChange={onChange}

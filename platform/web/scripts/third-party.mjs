@@ -34,4 +34,11 @@ for (const [folder, entry] of Object.entries(lock.packages)) {
     out += mit((typeof author === "string" ? author : author?.name) || `the authors of ${name}`);
   }
 }
+// Shipped inside Next.js and therefore in no lock file entry of their own.
+for (const [name, holder] of [
+  ["core-js 3.38.1", "2014-2024 Denis Pushkarev"],
+  ["whatwg-fetch", "2014-2023 GitHub, Inc."],
+]) {
+  out += `\n\n==== ${name} (MIT), part of Next.js ====\n${mit(holder)}`;
+}
 fs.writeFileSync("web-third-party.txt", out);

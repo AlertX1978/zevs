@@ -173,10 +173,17 @@ namespace ZevsSetup
         public const string IconName = "zevs-setup.ico";
         const string RunName = "ZevsSetup";
         const string LinkName = "Zevs.lnk";
+        public const string UpdateScript = "update.ps1";
+        public const string UpdateLinkName = "Update Zevs.lnk";
+        public const string UpdateName = "Zevs Update";
+        public const string ResetScript = "reset-password.ps1";
+        public const string ResetLinkName = "Reset Zevs password.lnk";
 
         // keys below HKEY_CURRENT_USER and folders; tests give their own
         public string UninstallKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Zevs";
         public string RunOnceKey = "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+        /// <summary>The link type "zevs-update:" of this user; the page of Zevs holds such a link.</summary>
+        public string ProtocolKey = "Software\\Classes\\zevs-update";
         public string StartMenu = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
         public string Desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         public byte[] Icon = new byte[0];
@@ -234,6 +241,8 @@ namespace ZevsSetup
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 key.SetValue("ZevsStartMenu", menuBefore);
                 key.SetValue("ZevsDesktop", desktopBefore);
+                if (File.Exists(Path.Combine(folder, UpdateScript))) AddUpdate(key, folder, icon, same);
+                if (File.Exists(Path.Combine(folder, ResetScript))) AddReset(key, folder, icon, same);
                 menuMade = Link(menu, starter, folder, icon);
                 if (menuMade) key.SetValue("ZevsStartMenu", menu);
                 if (desktop && Link(onDesktop, starter, folder, icon)) key.SetValue("ZevsDesktop", onDesktop);
@@ -241,12 +250,71 @@ namespace ZevsSetup
             return menuMade;
         }
 
-        bool Link(string link, string target, string folder, string icon)
+        static string PowerShell()
+        {
+            return Path.Combine(Environment.SystemDirectory, "WindowsPowerShell\\v1.0\\powershell.exe");
+        }
+
+        static string UpdateArguments(string folder)
+        {
+            return "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(folder, UpdateScript) + "\"";
+        }
+
+        /// <summary>Nothing of a link reaches the command: it holds no %1.</summary>
+        public static string UpdateCommand(string folder)
+        {
+            return "\"" + PowerShell() + "\" " + UpdateArguments(folder);
+        }
+
+        // "Update Zevs" in the Start menu and the link type; a failure of either leaves the installation as it is
+        void AddUpdate(RegistryKey entry, string folder, string icon, bool same)
+        {
+            string menu = Path.Combine(StartMenu, UpdateLinkName);
+            entry.SetValue("ZevsUpdateMenu", same ? entry.GetValue("ZevsUpdateMenu") as string ?? "" : "");
+            if (Link(menu, PowerShell(), folder, icon, UpdateArguments(folder), "Update Zevs"))
+                entry.SetValue("ZevsUpdateMenu", menu);
+            // Windows would put the link into a "%" of the folder's name
+            if (folder.IndexOf('%') >= 0)
+            {
+                Log.Write("No link type for updates: the folder name contains a percent sign.");
+                return;
+            }
+            try
+            {
+                using (RegistryKey type = Registry.CurrentUser.CreateSubKey(ProtocolKey))
+                {
+                    type.SetValue("", "URL:" + UpdateName);
+                    type.SetValue("URL Protocol", "");
+                    using (RegistryKey open = type.CreateSubKey("shell\\open"))
+                    {
+                        // without it Windows calls this "Windows PowerShell" when it asks the person
+                        open.SetValue("FriendlyAppName", UpdateName);
+                        using (RegistryKey command = open.CreateSubKey("command")) command.SetValue("", UpdateCommand(folder));
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                Log.Write("The link type for updates could not be made: " + error.Message);
+            }
+        }
+
+        // "Reset Zevs password" in the Start menu; -Pause keeps its window open at the end
+        void AddReset(RegistryKey entry, string folder, string icon, bool same)
+        {
+            string menu = Path.Combine(StartMenu, ResetLinkName);
+            entry.SetValue("ZevsResetMenu", same ? entry.GetValue("ZevsResetMenu") as string ?? "" : "");
+            string arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(folder, ResetScript) + "\" -Pause";
+            if (Link(menu, PowerShell(), folder, icon, arguments, "Reset Zevs password"))
+                entry.SetValue("ZevsResetMenu", menu);
+        }
+
+        bool Link(string link, string target, string folder, string icon, string arguments = "", string description = "Start Zevs")
         {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(link));
-                Shortcut.Write(link, target, folder, icon);
+                Shortcut.Write(link, target, folder, icon, arguments, description);
                 return true;
             }
             catch (Exception error)
@@ -308,14 +376,25 @@ namespace ZevsSetup
             void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
         }
 
-        public static void Write(string link, string target, string folder, string icon)
+        public static void Write(string link, string target, string folder, string icon, string arguments, string description)
         {
             IShellLinkW shell = (IShellLinkW)new ShellLink();
             shell.SetPath(target);
             shell.SetWorkingDirectory(folder);
             shell.SetIconLocation(icon, 0);
-            shell.SetDescription("Start Zevs");
+            shell.SetArguments(arguments);
+            shell.SetDescription(description);
             ((IPersistFile)shell).Save(link, true);
+        }
+
+        /// <summary>The arguments of a shortcut (for the tests).</summary>
+        public static string Arguments(string link)
+        {
+            IShellLinkW shell = (IShellLinkW)new ShellLink();
+            ((IPersistFile)shell).Load(link, 0);
+            StringBuilder text = new StringBuilder(1024);
+            shell.GetArguments(text, text.Capacity);
+            return text.ToString();
         }
 
         /// <summary>Target and working folder of a shortcut (for the tests).</summary>
@@ -347,6 +426,18 @@ namespace ZevsSetup
         public const string FolderNote = "zevs-install.folder";
         /// <summary>Says what is going on.</summary>
         public Action<string> Say;
+        /// <summary>/update: only a folder that holds Zevs already.</summary>
+        public bool Update;
+        public const string NoZevsThere = "There is no Zevs in this folder, so there is nothing to update. Run the setup file by itself to install Zevs.";
+
+        /// <summary>The folder, or a Refusal when it may not be used for what was asked.</summary>
+        public string Checked(string chosen)
+        {
+            string folder = Folders.Check(chosen, Machine);
+            if (Update && !Payload.HoldsZevs(folder)) throw new Refusal(NoZevsThere);
+            Payload.Inspect(folder);
+            return folder;
+        }
 
         public Outcome Run(string chosen, bool desktop)
         {
@@ -354,7 +445,7 @@ namespace ZevsSetup
             string installLog = null;
             try
             {
-                string folder = Folders.Check(chosen, Machine);
+                string folder = Checked(chosen);
                 string note = Path.Combine(folder, FolderNote);
                 bool outside = !Machine.Inside(folder, Machine.Profile) && !(File.Exists(note)
                     && String.Equals(File.ReadAllText(note).Trim(), folder, StringComparison.OrdinalIgnoreCase));

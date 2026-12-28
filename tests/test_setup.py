@@ -9,10 +9,13 @@ Needs Windows and the C# compiler that is part of it; skipped elsewhere.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
+import json
 import os
 import re
+import string
 import subprocess
 import sys
 import tempfile
@@ -22,6 +25,7 @@ import unittest
 import uuid
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from tests.tree import ROOT
 
@@ -33,6 +37,11 @@ SOURCES = Path(os.environ.get("ZEVS_SETUP_SOURCES", build_setup.SOURCES))
 HARNESS = ROOT / "tests" / "setup_windows" / "Harness.cs"
 WINDOWS = sys.platform == "win32" and build_setup.CSC.is_file()
 TEST_KEY = "Software\\ZevsSetupTest"
+# the release keys the tests compile in: those of the contract, made from public seeds
+CONTRACT = json.loads((ROOT / "tests" / "contract" / "update-v1.json").read_bytes())
+TEST_KEYS = tuple(CONTRACT["keys"][n]["public_base64"] for n in ("release", "release_spare"))
+# a release key for the builds of the tests that must not take those of the contract
+OWN_KEY = base64.b64encode(bytes(range(32))).decode()
 # spaces and non-English letters
 ODD = "My Zevs ünïcode Ωж folder"
 
@@ -78,7 +87,15 @@ class Built(unittest.TestCase):
     def setup_file(cls, key: str, data: bytes, version: str = "1.0.0", digest: str = "") -> Path:
         if key not in Built.cache:
             path = Path(Built.out.name, key, f"Zevs-Setup-{version}.exe")
-            build_setup.compile_setup(data, digest or sha(data), version, path, sources=SOURCES)
+            build_setup.compile_setup(
+                data,
+                digest or sha(data),
+                version,
+                path,
+                sources=SOURCES,
+                keys=TEST_KEYS,
+                contract_allowed=True,
+            )
             Built.cache[key] = path
         return Built.cache[key]
 
@@ -96,6 +113,8 @@ class Built(unittest.TestCase):
                 target="exe",
                 main_class="ZevsSetup.Harness",
                 sources=SOURCES,
+                keys=TEST_KEYS,
+                contract_allowed=True,
             )
             Built.cache["harness"] = path
         return Built.cache["harness"]
@@ -372,6 +391,13 @@ class TestUnpacking(Built):
             cases="/unpackonly /quiet|/quiet|/unpackonly /quiet /nonsense|/unpackonly|/folder=x",
         )
         self.assertEqual(options, ["True", "False", "False", "True", "True"])
+        # what every later "Update Zevs" runs: /update names the folder and only goes with that
+        cases = "/update /folder=x|/UPDATE /folder=x|/update|/update /folder=|/update /folder=x /unpackonly|/update /folder=x /quiet"
+        self.assertEqual(
+            self.ask("options", cases=cases), ["True", "True", "False", "False", "False", "False"]
+        )
+        program = (SOURCES / "Program.cs").read_text(encoding="utf-8")
+        self.assertIn("flow.Update = options.Update;", program)
 
 
 @unittest.skipUnless(WINDOWS, "needs Windows and its C# compiler")
@@ -515,9 +541,7 @@ class TestInstalling(Built):
         self.assertEqual(self.values("RunOnce"), {})
 
     def test_the_words_of_a_success(self) -> None:
-        password = (
-            " Your password is in the file .env in the Zevs folder, after PLATFORM_PASSWORD=."
-        )
+        password = " If you have no password of your own yet, choose it on the page that opens."
         out = self.flow()
         self.assertIn(
             "words Zevs is installed and runs in your browser. Next time open Zevs in the Start menu."
@@ -585,7 +609,7 @@ class TestInstalling(Built):
             with self.subTest(code=code):
                 out = self.flow(code=code, state="installed 1.0.0\n")
                 self.assertIn("result DoneWithWarning", out)
-                self.assertIn("PLATFORM_PASSWORD=", out[-1])
+                self.assertIn("choose it on the page that opens", out[-1])
         self.assertEqual(len(self.links()), 2)
         # a state file from before this run says nothing about this run
         os.utime(self.target / "zevs-install.state", (0, 0))
@@ -770,7 +794,8 @@ class TestUninstalling(Built):
         return self.run_script("zevs-setup-uninstall.ps1", *self.keys())
 
     def keys(self) -> list[str]:
-        return ["-Key", f"HKCU:\\{self.key}\\Uninstall", "-RunOnce", f"HKCU:\\{self.key}\\RunOnce"]
+        places = {"-Key": "Uninstall", "-RunOnce": "RunOnce", "-Protocol": "Classes\\zevs-update"}
+        return [a for name, at in places.items() for a in (name, f"HKCU:\\{self.key}\\{at}")]
 
     def assert_gone(self, gone: bool) -> None:
         self.assertEqual(self.links() == [], gone)
@@ -860,6 +885,199 @@ class TestUninstalling(Built):
         self.assertEqual((self.target / "removed.txt").read_text().strip(), "True")
 
 
+POWERSHELL = (
+    os.environ.get("SystemRoot", "") + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+)
+TYPE = "Classes\\zevs-update"
+
+
+def update_command(folder: Path) -> str:
+    return f'"{POWERSHELL}" -NoProfile -ExecutionPolicy Bypass -File "{folder}\\update.ps1"'
+
+
+@unittest.skipUnless(WINDOWS, "needs Windows and its C# compiler")
+class TestUpdateEntries(Built):
+    """ "Update Zevs" in the Start menu and the link type, which only a folder with update.ps1 gets."""
+
+    setUp = TestInstalling.setUp
+    drop = TestInstalling.drop
+    values = TestInstalling.values
+    links = TestInstalling.links
+    flow = TestInstalling.flow
+
+    def installed(self, **values: str) -> None:
+        """Installed, and run again with update.ps1 in the folder, as a release from 1.1.0 on has it."""
+        self.assertIn("result Done", self.flow(**values))
+        (self.target / "update.ps1").write_text("# update\n", encoding="utf-8")
+        self.assertIn("result Done", self.flow(**values))
+
+    def command(self) -> str:
+        return str(self.values(TYPE + "\\shell\\open\\command")[""])
+
+    def test_a_folder_without_the_script_gets_neither(self) -> None:
+        self.flow()
+        self.assertEqual(self.values(TYPE), {})
+        self.assertEqual(sorted(p.name for p in self.links()), ["Zevs.lnk", "Zevs.lnk"])
+
+    def test_the_menu_entry_and_the_link_type(self) -> None:
+        self.installed()
+        names = sorted(p.name for p in self.links())
+        self.assertEqual(names, ["Update Zevs.lnk", "Zevs.lnk", "Zevs.lnk"])
+        menu = Path(self.places["startmenu"], "Update Zevs.lnk")
+        self.assertEqual(self.values("Uninstall")["ZevsUpdateMenu"], str(menu))
+        self.assertEqual(self.ask("link", link=str(menu)), [POWERSHELL, str(self.target)])
+        arguments = f'-NoProfile -ExecutionPolicy Bypass -File "{self.target}\\update.ps1"'
+        self.assertEqual(self.ask("arguments", link=str(menu)), [arguments])
+        self.assertEqual(self.values(TYPE), {"": "URL:Zevs Update", "URL Protocol": ""})
+        self.assertEqual(self.values(TYPE + "\\shell\\open"), {"FriendlyAppName": "Zevs Update"})
+        self.assertEqual(self.command().lower(), update_command(self.target).lower())
+        self.assertNotIn("%", self.command())
+
+    def test_the_entry_that_resets_the_password(self) -> None:
+        self.assertIn("result Done", self.flow())
+        (self.target / "reset-password.ps1").write_text("# reset\n", encoding="utf-8")
+        self.assertIn("result Done", self.flow())
+        menu = Path(self.places["startmenu"], "Reset Zevs password.lnk")
+        self.assertEqual(self.values("Uninstall")["ZevsResetMenu"], str(menu))
+        self.assertEqual(self.ask("link", link=str(menu)), [POWERSHELL, str(self.target)])
+        arguments = (
+            f'-NoProfile -ExecutionPolicy Bypass -File "{self.target}\\reset-password.ps1" -Pause'
+        )
+        self.assertEqual(self.ask("arguments", link=str(menu)), [arguments])
+        self.uninstall()
+        self.assertEqual(self.links(), [])
+
+    def test_a_percent_in_the_folder_name_gets_the_menu_entry_only(self) -> None:
+        self.target = self.base / "Zevs %1 here"
+        self.installed()
+        self.assertEqual(self.values(TYPE), {})
+        self.assertIn("Update Zevs.lnk", [p.name for p in self.links()])
+
+    def test_a_link_gives_the_script_nothing(self) -> None:
+        # a link type of this test's own name, started as a browser starts it
+        scheme = "zevs-update-test-" + uuid.uuid4().hex
+        own = "Software\\Classes\\" + scheme
+        self.addCleanup(self.drop, own)
+        self.installed(protocolkey=own)
+        said = self.base / "said.txt"
+        (self.target / "update.ps1").write_text(
+            '$said = @("$($args.Count)") + [Environment]::GetCommandLineArgs()\n'
+            f"Set-Content -LiteralPath '{said}.part' -Value $said -Encoding UTF8\n"
+            f"Move-Item -LiteralPath '{said}.part' -Destination '{said}'\n",
+            encoding="utf-8-sig",
+        )
+        for address in ("", "now", '//x/?folder=..\\evil&a="b c" -Command calc'):
+            with self.subTest(address):
+                said.unlink(missing_ok=True)
+                os.startfile(f"{scheme}:{address}")
+                for _ in range(300):
+                    if said.exists():
+                        break
+                    time.sleep(0.1)
+                lines = said.read_text(encoding="utf-8-sig").splitlines()
+                self.assertEqual(lines[0], "0")
+                expected = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+                self.assertEqual(lines[2:], [*expected, str(self.target / "update.ps1")])
+
+    def uninstall(self) -> None:
+        script = str(self.target / "zevs-setup-uninstall.ps1")
+        arguments = ["-RemoveOnly", *TestUninstalling.keys(self)]
+        subprocess.run(
+            [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, *arguments],
+            check=True,
+            capture_output=True,
+            timeout=90,
+        )
+
+    def test_the_uninstall_takes_both_away(self) -> None:
+        self.installed()
+        self.uninstall()
+        self.assertEqual(self.links(), [])
+        self.assertEqual(self.values(TYPE), {})
+        self.assertEqual(self.values(TYPE + "\\shell\\open\\command"), {})
+        self.assertEqual(self.values("Uninstall"), {})
+
+    def test_the_uninstall_keeps_what_belongs_to_another_folder(self) -> None:
+        self.installed()
+        first, self.target = self.target, self.base / "second"
+        self.installed()
+        second, self.target = self.target, first
+        # the link type and the entries are those of the second folder now
+        self.uninstall()
+        self.assertEqual(self.command().lower(), update_command(second).lower())
+        self.assertIn("Update Zevs.lnk", [p.name for p in self.links()])
+        self.assertEqual(self.values("Uninstall")["InstallLocation"], str(second))
+
+
+@unittest.skipUnless(WINDOWS, "needs Windows and its C# compiler")
+class TestUpdateWithoutAClick(Built):
+    """/update: what "Update Zevs" of an installed version starts."""
+
+    setUp = TestInstalling.setUp
+    drop = TestInstalling.drop
+    values = TestInstalling.values
+    links = TestInstalling.links
+    flow = TestInstalling.flow
+
+    def auto(self, folder: Path, update: str = "yes") -> list[str]:
+        return self.ask("auto", **self.places, folder=str(folder), update=update)
+
+    def older(self, version: str = "0.9.0") -> None:
+        self.flow(icon="no")
+        (self.target / "VERSION").write_text(version + "\n", encoding="ascii")
+
+    def test_it_begins_by_itself_and_keeps_the_folder(self) -> None:
+        self.older()
+        out = self.auto(self.target)
+        self.assertEqual(out[0], "button &Update")
+        self.assertIn("installer ran", out)
+        self.assertIn("button &Close", out)
+        self.assertIn("exit 0", out)
+        self.assertIn("folder False False False", out)
+        self.assertEqual((self.target / "VERSION").read_text().strip(), "1.0.0")
+        # the desktop icon that was not wanted is not made
+        self.assertEqual(list(Path(self.places["desktop"]).glob("*.lnk")), [])
+
+    def test_without_update_nothing_begins(self) -> None:
+        self.older()
+        out = self.auto(self.target, update="no")
+        self.assertNotIn("installer ran", out)
+        self.assertIn("button &Install", out)
+
+    def test_a_folder_without_zevs_or_with_a_newer_one_is_refused(self) -> None:
+        empty, foreign = self.base / "empty", self.base / "foreign"
+        empty.mkdir()
+        foreign.mkdir()
+        (foreign / "other.txt").write_text("x")
+        self.older("9.0.0")
+        for folder, words in (
+            (empty, "There is no Zevs in this folder"),
+            (foreign, "There is no Zevs in this folder"),
+            (self.base / "missing", "There is no Zevs in this folder"),
+            (self.target, "newer than 1.0.0"),
+        ):
+            with self.subTest(folder.name):
+                before = tree(folder) if folder.exists() else None
+                out = self.auto(folder)
+                self.assertNotIn("installer ran", out)
+                self.assertIn(words, next(line for line in out if line.startswith("status ")))
+                self.assertIn("exit 1", out)
+                self.assertIn("folder False False False", out)
+                self.assertEqual(tree(folder) if folder.exists() else None, before)
+
+
+class TestTheReleaseKeys(unittest.TestCase):
+    """The images trust keys.py too: for the update notice, Update now and Premium."""
+
+    def test_no_key_of_the_contract_is_in_keys_py(self) -> None:
+        found: dict[str, object] = {}
+        source = build_setup.KEYS_FILE.read_text(encoding="utf-8")
+        exec(compile(source, "keys.py", "exec"), found)
+        for name in ("RELEASE_PUBLIC_KEY", "RELEASE_PUBLIC_KEY_SPARE"):
+            # empty until the owner has made his keys
+            self.assertFalse(found[name] and build_setup.is_contract_key(str(found[name])), name)
+
+
 @unittest.skipUnless(WINDOWS, "needs Windows and its C# compiler")
 class TestTheWindow(Built):
     def test_it_fits_and_can_be_read_at_every_scaling(self) -> None:
@@ -881,7 +1099,7 @@ class TestTheWindow(Built):
                     png=str(png),
                     **extra,
                 )
-                rows = [line.split("|", 4) for line in lines]
+                rows = [line.split("|", 4) for line in lines if "|" in line]
                 self.assertEqual(len(rows), 13)
                 for kind, tab, outside, cut, name in rows:
                     with self.subTest(dpi=dpi, state=state, control=name or kind):
@@ -924,7 +1142,13 @@ class TestTheBuild(Built):
         data = release("1.0.0")
         first = self.setup_file("1.0.0", data)
         again = build_setup.compile_setup(
-            data, sha(data), "1.0.0", self.folder() / "again.exe", sources=SOURCES
+            data,
+            sha(data),
+            "1.0.0",
+            self.folder() / "again.exe",
+            sources=SOURCES,
+            keys=TEST_KEYS,
+            contract_allowed=True,
         )
         self.assertEqual(first.read_bytes(), again.read_bytes())
 
@@ -933,7 +1157,13 @@ class TestTheBuild(Built):
         data = release("1.0.0", **{"tools/build_setup.py": "BSJB" + "\xff" * 64})
         first = self.setup_file("letters", data)
         again = build_setup.compile_setup(
-            data, sha(data), "1.0.0", self.folder() / "again.exe", sources=SOURCES
+            data,
+            sha(data),
+            "1.0.0",
+            self.folder() / "again.exe",
+            sources=SOURCES,
+            keys=TEST_KEYS,
+            contract_allowed=True,
         )
         self.assertEqual(first.read_bytes(), again.read_bytes())
         self.assertIn(data, first.read_bytes())
@@ -947,9 +1177,108 @@ class TestTheBuild(Built):
         self.assertIn("Zevs Strategy Lab and Trader".encode("utf-16-le"), content)
         self.assertIn(b"asInvoker", content)
 
-    def test_dist(self) -> None:
+    def keys(self, keys: tuple[str, ...] = TEST_KEYS) -> None:
+        patched = mock.patch.object(build_setup, "release_keys", return_value=keys)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def test_a_test_key_of_the_contract_is_no_release_key(self) -> None:
+        source = self.folder() / "keys.py"
+        other = base64.b64encode(bytes(range(32))).decode()
+        # the same 32 bytes, spelled another way: the unused bits of the last letter
+        letters = string.ascii_uppercase + string.ascii_lowercase + string.digits + "+/"
+        spelled = TEST_KEYS[0][:42] + letters[letters.index(TEST_KEYS[0][42]) ^ 1] + "="
+        self.assertNotEqual(spelled, TEST_KEYS[0])
+        self.assertEqual(base64.b64decode(spelled), base64.b64decode(TEST_KEYS[0]))
+        for first, spare in ((TEST_KEYS[0], other), (other, TEST_KEYS[1]), (spelled, other)):
+            source.write_text(
+                f'RELEASE_PUBLIC_KEY = "{first}"\nRELEASE_PUBLIC_KEY_SPARE = "{spare}"\n'
+            )
+            with self.assertRaisesRegex(SystemExit, "test key of the contract"):
+                build_setup.release_keys(source)
+        foreign = CONTRACT["keys"]["foreign"]["public_base64"]
+        for key in (TEST_KEYS[0], TEST_KEYS[1], spelled, foreign):
+            out = self.folder() / "no.exe"
+            with self.assertRaisesRegex(SystemExit, "never built into a release"):
+                build_setup.compile_setup(
+                    b"x", sha(b"x"), "1.0.0", out, sources=SOURCES, keys=(other, key)
+                )
+            self.assertFalse(out.exists())
+
+    def test_without_a_release_key_nothing_is_built(self) -> None:
+        source = self.folder() / "keys.py"
+        source.write_text('RELEASE_PUBLIC_KEY = ""\nRELEASE_PUBLIC_KEY_SPARE = ""\n')
+        with self.assertRaisesRegex(SystemExit, "no release key"):
+            build_setup.release_keys(source)
+        source.write_text('RELEASE_PUBLIC_KEY = "abc"\nRELEASE_PUBLIC_KEY_SPARE = ""\n')
+        with self.assertRaisesRegex(SystemExit, "not 32 bytes"):
+            build_setup.release_keys(source)
+        source.write_text(f'RELEASE_PUBLIC_KEY = ""\nRELEASE_PUBLIC_KEY_SPARE = "{OWN_KEY}"\n')
+        self.assertEqual(build_setup.release_keys(source), (OWN_KEY,))
+
+    def test_the_keys_are_those_of_the_one_place(self) -> None:
+        self.assertEqual(build_setup.KEYS_FILE.name, "keys.py")
+        self.assertIn("RELEASE_PUBLIC_KEY_SPARE", build_setup.KEYS_FILE.read_text("utf-8"))
+
+    @mock.patch("scan.find", return_value=None)
+    def test_the_test_keys_make_a_test_file_and_only_when_asked_for(
+        self, _scanner: mock.Mock
+    ) -> None:
         dist = self.folder()
         data = release("1.0.0")
+        (dist / "zevs-1.0.0.zip").write_bytes(data)
+        line = f"{sha(data)}  zevs-1.0.0.zip\n"
+        (dist / "SHA256SUMS").write_text(line)
+        self.keys(())
+        with self.assertRaisesRegex(SystemExit, "give --test too"):
+            build_setup.build(dist, "1.0.0", test_keys=True)
+        out = build_setup.build(dist, "1.0.0", test=True, test_keys=True)
+        self.assertEqual(out.name, "Zevs-Setup-1.0.0-TEST.exe")
+        self.assertEqual(
+            sorted(p.name for p in dist.iterdir()),
+            ["SHA256SUMS", "Zevs-Setup-1.0.0-TEST.exe", "zevs-1.0.0.zip"],
+        )
+        self.assertEqual((dist / "SHA256SUMS").read_text(), line)
+        self.assertEqual(build_setup.contract_keys(), TEST_KEYS)
+        for encoded in (TEST_KEYS[0], "Zevs Setup (test file, not a release)"):
+            self.assertIn(encoded.encode("utf-16-le"), out.read_bytes())
+
+    def test_a_test_file_says_so_in_its_windows(self) -> None:
+        data = release("1.0.0")
+        path = self.folder() / "Harness.exe"
+        build_setup.compile_setup(
+            data,
+            sha(data),
+            "1.0.0",
+            path,
+            extra=(HARNESS,),
+            target="exe",
+            main_class="ZevsSetup.Harness",
+            sources=SOURCES,
+            keys=TEST_KEYS,
+            test_file=True,
+        )
+        for harness, title, said in (
+            (path, "Zevs Setup (test file, not a release)", True),
+            (self.harness(), "Zevs Setup", False),
+        ):
+            with mock.patch.object(type(self), "harness", return_value=harness):
+                temp = self.folder()
+                out = self.ask(
+                    "picture", folder=str(temp / "Zevs"), dpi="96", png=str(temp / "window.png")
+                )
+                self.assertIn(f"title {title}", out)
+                self.assertEqual(any("Test file, not a release." in line for line in out), said)
+                self.assertEqual([x for x in out if "|True|" in x], [], "nothing outside or cut")
+                fits = self.ask("newest-fits", messages="x")
+                self.assertIn(f"title {title}", fits)
+
+    # tests/test_scan.py has the scan; these do not depend on the scanner of this computer
+    @mock.patch("scan.find", return_value=None)
+    def test_dist(self, _scanner: mock.Mock) -> None:
+        self.keys((OWN_KEY,))
+        dist = self.folder()
+        data = release("1.0.0", **{"images.lock.yml": "services: {}\n"})
         (dist / "zevs-1.0.0.zip").write_bytes(data)
         with self.assertRaisesRegex(SystemExit, "SHA256SUMS is missing"):
             build_setup.build(dist, "1.0.0")
@@ -963,11 +1292,43 @@ class TestTheBuild(Built):
         expected = line + f"{sha(out.read_bytes())}  Zevs-Setup-1.0.0.exe\n"
         self.assertEqual((dist / "SHA256SUMS").read_bytes(), expected.encode("ascii"))
 
+    @mock.patch("scan.find", return_value=None)
+    def test_a_test_release_needs_the_word_test(self, _scanner: mock.Mock) -> None:
+        self.keys((OWN_KEY,))
+        dist = self.folder()
+        data = release("1.0.0")
+        (dist / "zevs-1.0.0.zip").write_bytes(data)
+        line = f"{sha(data)}  zevs-1.0.0.zip\n"
+        (dist / "SHA256SUMS").write_text(line)
+        with self.assertRaisesRegex(SystemExit, "no images.lock.yml"):
+            build_setup.build(dist, "1.0.0")
+        self.assertEqual(sorted(p.name for p in dist.iterdir()), ["SHA256SUMS", "zevs-1.0.0.zip"])
+        self.assertEqual((dist / "SHA256SUMS").read_text(), line)
+        build_setup.build(dist, "1.0.0", test=True)
+        self.assertTrue((dist / "Zevs-Setup-1.0.0-TEST.exe").is_file())
+        self.assertFalse((dist / "Zevs-Setup-1.0.0.exe").exists())
+        self.assertEqual((dist / "SHA256SUMS").read_text(), line, "no line for a test file")
+        with (
+            mock.patch.object(build_setup, "ROOT", dist.parent),
+            mock.patch.object(build_setup, "build") as built,
+        ):
+            for arguments, test in (
+                (["1.0.0"], False),
+                (["--test", "1.0.0"], True),
+                (["1.0.0", "--test"], True),
+            ):
+                with mock.patch.object(sys, "argv", ["build_setup.py", *arguments]):
+                    build_setup.main()
+                self.assertEqual(built.call_args.args[1:], ("1.0.0", test, False))
+
     def test_a_zip_that_is_not_this_release(self) -> None:
+        locked = {"images.lock.yml": "services: {}\n"}
         with self.assertRaisesRegex(SystemExit, "version 1.1.0, not 1.0.0"):
-            build_setup.check_payload(release("1.1.0"), "1.0.0")
+            build_setup.check_payload(release("1.1.0", **locked), "1.0.0")
         with self.assertRaisesRegex(SystemExit, "restart"):
-            build_setup.check_payload(release("1.0.0", **{"install.ps1": "Please reboot"}), "1.0.0")
+            build_setup.check_payload(
+                release("1.0.0", **locked, **{"install.ps1": "Please reboot"}), "1.0.0"
+            )
 
 
 def setUpModule() -> None:

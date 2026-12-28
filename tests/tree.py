@@ -25,6 +25,7 @@ SKIP_FILES = {
     "zevs-install.state",
     "zevs-install.wsl",
     "zevs-install.folder",
+    "zevs-update.log",
     ".git",
 }
 # The only files that are not text. Every other file has to be UTF-8, so that the tests can read it.

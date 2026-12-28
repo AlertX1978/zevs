@@ -378,7 +378,8 @@ class TestTheDownloader(unittest.IsolatedAsyncioTestCase):
                 lambda: False,
                 "MARK",
             )
-        self.assertEqual(seen, ["/v5/market/kline", "/v5/market/mark-price-kline"])
+        # (an empty answer is asked once more, the same question)
+        self.assertEqual(seen, ["/v5/market/kline"] * 2 + ["/v5/market/mark-price-kline"] * 2)
 
     async def test_a_mark_download_merges_fills_holes_and_never_touches_the_last_series(
         self,
@@ -997,7 +998,9 @@ class TestTheGuardHoles(Base):
             json.dumps({"status": "completed", "summary": {}, "meta": {}, "warnings": []})
         )
         got = self.c.get(f"/api/backtests/{jid}/result").json()
-        self.assertEqual([w["code"] for w in got["warnings"]], ["guarded_series_holes"])
+        self.assertEqual(
+            [w["code"] for w in got["warnings"]], ["guarded_series_holes", "candle_holes"]
+        )
 
     def test_one_long_hole_fails_the_job_although_its_share_is_small(self) -> None:
         first = self.hour_first()

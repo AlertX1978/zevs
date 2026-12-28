@@ -54,12 +54,14 @@ docker run --rm --network none --user 0 -v "$PWD:/repo:ro" -e PYTHONPATH=/tmp/s 
   --entrypoint sh ghcr.io/alertx1978/zevs-api:1.0.0 -c '
   mkdir -p /tmp/s /srv/web_e2e_fixtures &&
   cp -r /repo/platform/api /tmp/s/platform_api && cp -r /repo/platform/worker /tmp/s/platform_worker &&
+  cp -r /repo/platform/premium/zevs_premium /tmp/s/zevs_premium &&
   cp -r /repo/platform/golden /tmp/s/golden && cp -r /repo/platform/web/e2e/fixtures/. /srv/web_e2e_fixtures/ &&
   cp /repo/node/manifest.py /tmp/s/platform_api/_node_manifest.py &&
   cp /repo/node/runtime_settings.py /tmp/s/platform_api/_node_runtime_settings.py &&
   cp /repo/node/secretstore.py /tmp/s/platform_api/_node_secretstore.py &&
   rm -rf /srv/platform_api /srv/platform_worker /srv/golden &&
   ln -s /tmp/s/platform_api /tmp/s/platform_worker /tmp/s/golden /srv/ &&
+  ln -s /repo/node /srv/node &&
   cd /srv && python -m unittest discover -s platform_api/tests -t .'
 ```
 

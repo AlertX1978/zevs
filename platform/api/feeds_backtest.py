@@ -32,10 +32,7 @@ CODE_DATA = "feed_data_missing"
 CODE_OVERRIDE = "feed_instrument_conflict"
 CODE_BARS = "feeds_too_many_bars"
 CODE_EDGES = "feed_series_edges"
-DOWNLOAD_HINT = (
-    "download it first (POST /api/data/download, or the coverage check's 'download missing' "
-    "for this strategy)"
-)
+DOWNLOAD_HINT = "press Run backtest on the Backtest page: it downloads what is missing first"
 
 
 def feeds_of(info: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -194,6 +191,7 @@ def data_problems(
     now_ms: int,
     instrument_id: str | None = None,
     interval: str | None = None,
+    delisted: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """
     The Market bars blocks whose base series cannot serve a backtest of `[start_ms, end_ms)` (blocking: call
@@ -250,6 +248,24 @@ def data_problems(
                 f"{DOWNLOAD_HINT}"
             )
             missing = gaps.describe_ranges(history.missing, step_ms)
+        if reason and req.instrument_id in (delisted or ()):
+            # nothing can be downloaded for it: a press of Run backtest would never help
+            coin = coin_of(req.instrument_id)
+            if reason == "history":
+                message = (
+                    f"{who}: Bybit no longer lists {coin} and only a part of its history is stored: "
+                    "choose another coin in the block or a later start"
+                )
+            elif reason == "range":  # candles before the period, none in it
+                message = (
+                    f"{who}: Bybit no longer lists {coin} and its stored candles end before this period: "
+                    "choose another coin in the block or an earlier period"
+                )
+            else:
+                message = (
+                    f"{who}: Bybit no longer lists {coin} and its history is not stored: "
+                    "choose another coin in the block"
+                )
         if reason:
             out.append(
                 {

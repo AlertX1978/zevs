@@ -430,6 +430,7 @@ test("the equity and drawdown charts are still correct after a fold and unfold, 
   await cell(page, "equity").getByTestId("panel-toggle").click();
   // the grid item grows back from its header height: measure the resize corner only when it has settled
   await expect.poll(async () => Math.round((await box(cell(page, "equity"))).height), { timeout: 10_000 }).toBe(Math.round(cellBox.height));
+  await cell(page, "equity").locator(".react-resizable-handle-se").scrollIntoViewIfNeeded();
   const handle = await box(cell(page, "equity").locator(".react-resizable-handle-se"));
   await drag(page, { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 }, { dx: -(cellBox.width / 2), dy: 0 });
   await expect(page.getByTestId("layout-dirty")).toBeVisible();

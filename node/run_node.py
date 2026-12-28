@@ -1130,6 +1130,9 @@ def child_status(
         summary = {k: first.get(k) for k in ("state", "id", "instrument_id", "error")}
     out = {
         "engine": cfg.engine,
+        # Patch K3: this child has the Kronos fork code (the multi engine publishes the per-deployment fork
+        # status the platform shows); the supervisor lists the capability only when it reads this
+        **({"kronos_models": True} if multi and kronos_feed.SUPPORTS_FORK_MODELS else {}),
         "deployments": list(records or []) if multi else [],
         "armed_manifests": list(armed or []) if multi else [],
         "restart_needed": restart if multi else None,
@@ -1193,8 +1196,16 @@ def child_status(
         else {
             **platform_deployment.describe_status(manifest, cfg),
             # Patch 5.3: the single engine reports the forecaster's state when the strategy has Kronos blocks
+            # a trained model in the single engine: never "ok", nothing here watches it
             **(
                 {
+                    "forecast": {
+                        "state": "unavailable",
+                        "message": kronos_feed.SINGLE_ENGINE_FORK_MESSAGE,
+                    }
+                }
+                if kronos_feed.uses_fork()
+                else {
                     "forecast": {
                         "state": "unavailable" if forecaster["problem"] else "ok",
                         "message": forecaster["problem"] or "",

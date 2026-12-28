@@ -24,6 +24,18 @@ x-hardening: &hardening
   security_opt:
     - no-new-privileges:true
 
+# The services of Premium that run beside the others. They wait, doing nothing, until the licence
+# service has fetched the Premium package.
+x-premium: &premium
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  init: true
+  restart: unless-stopped
+  logging: *default-logging
+
 services:
   # ---------------------------------------------------------------------------
   # One-shot: makes the shared volumes owned by the platform user (10001) no matter which
@@ -36,20 +48,26 @@ services:
       context: .
       dockerfile: docker/platform-api.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ghcr.io/alertx1978/zevs-api:1.0.0
+        ZEVS_VERSION: "1.1.0"
+    image: ghcr.io/alertx1978/zevs-api:1.1.0
     user: "0:0"
     command:
       - sh
       - -c
       - >-
-        chown 10001:10001 /deployments /catalog /jobs /secrets
-        && chmod 0750 /jobs && chmod 0755 /deployments /catalog && chmod 0700 /secrets
+        chown 10001:10001 /deployments /catalog /jobs /secrets /premium /agent /premium-inbox
+        && chown 10004:10004 /lab
+        && chmod 0750 /jobs && chmod 0755 /deployments /catalog /premium /lab
+        && chmod 0700 /secrets /agent && chmod 0750 /premium-inbox
     volumes:
       - platform_deployments:/deployments
       - catalog:/catalog
       - platform_jobs:/jobs
       - platform_secrets:/secrets
+      - premium:/premium
+      - premium_agent:/agent
+      - premium_inbox:/premium-inbox
+      - premium_lab:/lab
     network_mode: none
     read_only: true
     cap_drop:
@@ -122,8 +140,8 @@ services:
       context: .
       dockerfile: docker/node.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ghcr.io/alertx1978/zevs-node:1.0.0
+        ZEVS_VERSION: "1.1.0"
+    image: ghcr.io/alertx1978/zevs-node:1.1.0
     working_dir: /app
     # supervisor.py runs run_node.py as a child and restarts it (SIGTERM, 40 s, then SIGKILL) when
     # the platform publishes a new deployment manifest; it also publishes the read-only node status.
@@ -239,8 +257,8 @@ services:
       context: .
       dockerfile: docker/node.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ghcr.io/alertx1978/zevs-node:1.0.0
+        ZEVS_VERSION: "1.1.0"
+    image: ghcr.io/alertx1978/zevs-node:1.1.0
     working_dir: /app
     command: ["python", "-u", "/app/supervisor.py"]
     user: "10001:10001"
@@ -329,8 +347,8 @@ services:
       context: .
       dockerfile: docker/dashboard.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ghcr.io/alertx1978/zevs-dashboard:1.0.0
+        ZEVS_VERSION: "1.1.0"
+    image: ghcr.io/alertx1978/zevs-dashboard:1.1.0
     environment:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
@@ -386,8 +404,8 @@ services:
       context: .
       dockerfile: docker/dashboard.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ghcr.io/alertx1978/zevs-dashboard:1.0.0
+        ZEVS_VERSION: "1.1.0"
+    image: ghcr.io/alertx1978/zevs-dashboard:1.1.0
     environment:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
@@ -441,8 +459,10 @@ services:
       context: .
       dockerfile: docker/platform-api.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ghcr.io/alertx1978/zevs-api:1.0.0
+        ZEVS_VERSION: "1.1.0"
+    image: ghcr.io/alertx1978/zevs-api:1.1.0
+    # the launcher runs the API of the installed Premium package, or else the API of this image
+    command: ["python", "-m", "zevs_premium.launcher", "api"]
     environment:
       PLATFORM_PASSWORD: ${PLATFORM_PASSWORD:?set PLATFORM_PASSWORD in .env}
       PLATFORM_SECRET_KEY: ${PLATFORM_SECRET_KEY:?set PLATFORM_SECRET_KEY in .env}
@@ -482,6 +502,8 @@ services:
       # config.py also accepts PLATFORM_SECRETS_KEY_FILE / _OLD_FILE.)
       PLATFORM_SECRETS_KEY: ${PLATFORM_SECRETS_KEY:?set PLATFORM_SECRETS_KEY in .env (see .env.example)}
       PLATFORM_SECRETS_KEY_OLD: ${PLATFORM_SECRETS_KEY_OLD:-}
+      AI_ASSIST_MAX_PER_HOUR: ${AI_ASSIST_MAX_PER_HOUR:-}
+      PLATFORM_PUBLIC_ORIGIN: http://127.0.0.1:${PLATFORM_WEB_PORT:-3400}
     expose:
       - "8000"
     volumes:
@@ -492,6 +514,9 @@ services:
       # Patch D62a: the mainnet node's folder (written here, read-only in node-mainnet)
       - platform_deployments_mainnet:/deployments_mainnet
       - platform_secrets:/secrets
+      - premium:/premium:ro
+      - premium_inbox:/premium-inbox
+      - ./exports:/exports
     depends_on:
       redis:
         condition: service_healthy
@@ -506,15 +531,19 @@ services:
       interval: 15s
       timeout: 6s
       retries: 3
-      start_period: 30s
+      start_period: 240s
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=128m
     cap_drop:
       - ALL
     init: true
     networks:
       - zevs-network
+      - premium-internal
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    stop_grace_period: 60s
     <<: *hardening
     logging: *default-logging
     restart: unless-stopped
@@ -531,8 +560,12 @@ services:
       context: .
       dockerfile: docker/platform-web.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ghcr.io/alertx1978/zevs-web:1.0.0
+        ZEVS_VERSION: "1.1.0"
+    image: ghcr.io/alertx1978/zevs-web:1.1.0
+    # start.sh serves the page of the same version as the API runs
+    command: ["sh", "/usr/local/bin/zevs-start.sh"]
+    volumes:
+      - premium:/premium:ro
     ports:
       - "127.0.0.1:${PLATFORM_WEB_PORT:-3400}:8080"
     depends_on:
@@ -569,8 +602,8 @@ services:
       context: .
       dockerfile: docker/backtester.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ghcr.io/alertx1978/zevs-backtester:1.0.0
+        ZEVS_VERSION: "1.1.0"
+    image: ghcr.io/alertx1978/zevs-backtester:1.1.0
     network_mode: none
     # Starts as root ONLY to be able to switch users: the worker runs with effective uid 10001 (owner
     # of /jobs) and starts every job as uid/gid 10002, which cannot write or list /jobs (see
@@ -630,8 +663,8 @@ services:
       context: .
       dockerfile: docker/platform-api.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ghcr.io/alertx1978/zevs-api:1.0.0
+        ZEVS_VERSION: "1.1.0"
+    image: ghcr.io/alertx1978/zevs-api:1.1.0
     command: ["python", "-u", "-m", "platform_api.recorder"]
     environment:
       REDIS_HOST: redis
@@ -680,8 +713,8 @@ services:
       context: .
       dockerfile: docker/forecaster.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.0.0}
+        ZEVS_VERSION: "1.1.0"
+    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.1.0}
     environment:
       FORECASTER_MODEL_DIR: /models
       # Patch D61: `fast` (its own numbers, one fixed thread per forecast, worker processes) or `exact` (the 5.2a
@@ -698,6 +731,7 @@ services:
       HF_HUB_OFFLINE: "1"
     volumes:
       - forecaster_models:/models:ro
+      - premium_lab:/lab:ro
     expose:
       - "8090"
     healthcheck:
@@ -735,8 +769,8 @@ services:
       context: .
       dockerfile: docker/forecaster.Dockerfile
       args:
-        ZEVS_VERSION: "1.0.0"
-    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.0.0}
+        ZEVS_VERSION: "1.1.0"
+    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.1.0}
     command: ["python", "-m", "forecaster.download_models"]
     environment:
       FORECASTER_MODEL_DIR: /models
@@ -759,6 +793,81 @@ services:
     logging: *default-logging
     restart: "no"
 
+  premium-agent:
+    <<: *premium
+    image: ghcr.io/alertx1978/zevs-api:1.1.0
+    command: ["python", "-m", "zevs_premium.agent"]
+    environment:
+      # behind a company proxy; the api also asks zevs.app for a new version, without a proxy
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+    volumes:
+      - premium_agent:/agent
+      - premium:/premium
+      - premium_inbox:/premium-inbox
+    tmpfs:
+      - /tmp
+    mem_limit: 128m
+    memswap_limit: 128m
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+    # premium-internal is not in 5.1 for the agent: without it, it cannot ask premium-tools (5.5, step 4)
+    networks:
+      - zevs-network
+      - premium-internal
+
+  premium-lab:
+    <<: *premium
+    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.1.0}
+    command: ["python", "-m", "zevs_premium.launcher", "lab"]
+    environment:
+      KRONOS_LAB_DIR: /lab
+      KRONOS_LAB_MODEL_DIR: /models
+      KRONOS_LAB_THREADS: ${PREMIUM_LAB_CPUS:-2}
+      OMP_NUM_THREADS: ${PREMIUM_LAB_CPUS:-2}
+      MKL_NUM_THREADS: ${PREMIUM_LAB_CPUS:-2}
+      KRONOS_LAB_TOKEN: ${FORECASTER_TOKEN:-}
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - premium:/premium:ro
+      - forecaster_models:/models:ro
+      - premium_lab:/lab
+    tmpfs:
+      - /tmp:size=512m
+    cpus: ${PREMIUM_LAB_CPUS:-2}
+    cpu_shares: 256
+    mem_limit: ${PREMIUM_LAB_MEM:-2g}
+    memswap_limit: ${PREMIUM_LAB_MEM:-2g}
+    oom_score_adj: 800
+    pids_limit: 256
+    stop_grace_period: 30s
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+    networks:
+      - zevs-network
+
+  premium-tools:
+    <<: *premium
+    image: ghcr.io/alertx1978/zevs-api:1.1.0
+    command: ["python", "-m", "zevs_premium.launcher", "tools"]
+    volumes:
+      - premium:/premium:ro
+    tmpfs:
+      - /tmp
+    mem_limit: 512m
+    memswap_limit: 512m
+    oom_score_adj: 800
+    pids_limit: 128
+    stop_grace_period: 15s
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
+    networks:
+      - premium-internal
+      - premium-egress
+
 networks:
   zevs-network:
     # explicit subnet so platform-web can have a fixed address (PLATFORM_WEB_IP, inside this subnet)
@@ -769,6 +878,10 @@ networks:
       config:
         - subnet: ${PLATFORM_NETWORK_SUBNET:-172.31.251.0/24}
           ip_range: ${PLATFORM_NETWORK_IP_RANGE:-172.31.251.128/25}
+  premium-internal:
+    internal: true
+  premium-egress: {}
+
 secrets:
   # sourced from .env by compose (no file to create by hand). Retired keys during a rotation
   # (PLATFORM_SECRETS_KEY_OLD) are a plain, temporary environment variable of the node/api instead.
@@ -799,3 +912,12 @@ volumes:
   # Kronos weights: written by forecaster-download (profile `forecast`, install time), read-only for forecaster
   forecaster_models:
     name: zevs_free_forecaster_models
+  # the installed Premium package, the licence service's own memory, requests to it, and lab forks
+  premium:
+    name: zevs_free_premium
+  premium_agent:
+    name: zevs_free_premium_agent
+  premium_inbox:
+    name: zevs_free_premium_inbox
+  premium_lab:
+    name: zevs_free_premium_lab

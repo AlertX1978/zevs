@@ -148,17 +148,21 @@ def test_the_exact_engine_has_no_batch_route_and_an_unchanged_info():
         )
         info = client.get("/info", headers=h).json()
         assert not {"engine", "fingerprint", "ready", "batch", "fast_threads"} & set(info)
-        assert set(info) == {
-            "model",
-            "revision",
-            "context_length",
-            "torch_version",
-            "threads",
-            "rss_mb",
-            "warmup_ms",
-            "auth",
-        }
-        assert "features" not in info
+        assert (
+            set(info)
+            == {
+                "model",
+                "revision",
+                "context_length",
+                "torch_version",
+                "threads",
+                "rss_mb",
+                "warmup_ms",
+                "auth",
+                "features",  # Patch K2: the one new field (a caller can tell a forecaster that serves forks)
+            }
+        )
+        assert info["features"] == ["forks"]
         out = client.post("/forecast", json=body(), headers=h).json()
         assert "fingerprint" not in out and "engine" not in out
     finally:

@@ -2,7 +2,14 @@
 Builds dist/Zevs-Setup-<version>.exe, the setup file for Windows, from the release file dist/zevs-<version>.zip
 and adds its line to dist/SHA256SUMS. Run it on Windows after tools/release.py:
 
-    python tools/build_setup.py [version]     (default: the version of the file VERSION)
+    python tools/build_setup.py [--test [--test-keys]] [version]   (default: the version of the file VERSION)
+
+The release keys of platform/premium/zevs_premium/keys.py are built in; without one nothing is built. A test
+build (--test) makes Zevs-Setup-<version>-TEST.exe, which says in its window that it is a test file and gets no
+line in SHA256SUMS. Only it may take the public test keys of tests/contract/update-v1.json, with --test-keys; a
+keys.py that holds one of them stops every build.
+
+A ZIP without images.lock.yml is a test release (tools/release.py --test) and is refused without --test here too.
 
 It needs nothing but Python and the C# compiler that is part of Windows. The ZIP is embedded as it is; its
 SHA-256 is compiled in and checked before anything is unpacked.
@@ -10,13 +17,18 @@ SHA-256 is compiled in and checked before anything is unpacked.
 csc of .NET Framework puts the time and a random number into every file it makes; both are replaced here by
 values taken from the content, so that the same sources, ZIP and compiler give the same bytes.
 
+The finished ZIP and setup file are then scanned, report only (tools/scan.py). When something is reported, or
+the scanner removed or locked a file, the build stops and SHA256SUMS gets no line for the setup file.
+
 SPDX-License-Identifier: AGPL-3.0-only
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -28,16 +40,21 @@ import uuid
 import zipfile
 from pathlib import Path
 
+import scan
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ROOT / "platform" / "setup-windows"
 CSC = (
     Path(os.environ.get("WINDIR", "")) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
 )
 CODE = ("Payload.cs", "Flow.cs", "SetupForm.cs", "Program.cs")
+CODE += ("Ed25519.cs", "Newest.cs", "NewestForm.cs")
+# the one place that has the release keys
+KEYS_FILE = ROOT / "platform" / "premium" / "zevs_premium" / "keys.py"
 # name in the exe -> file
 RESOURCES = ("zevs.ico", "zevs-setup-uninstall.ps1", "zevs-setup-start.cmd")
 LIBRARIES = ("System.dll", "System.Drawing.dll", "System.Windows.Forms.dll")
-LIBRARIES += ("System.IO.Compression.dll",)
+LIBRARIES += ("System.IO.Compression.dll", "System.Numerics.dll", "System.Web.Extensions.dll")
 # install.ps1 begins each of its "restart Windows" texts so; setup recognises them by it
 RESTART_ADVICE = "Restart the computer, then double-click"
 
@@ -59,16 +76,59 @@ namespace ZevsSetup
     {{
         public const string Version = "{version}";
         public const string Sha256 = "{sha256}";
+        public const string ReleaseKeys = "{keys}";
+        // not constants: the compiler would call one of the two words unreachable
+        public static readonly bool TestFile = {test_file};
+        public static readonly string Title = "{title}";
     }}
 }}
 """
 
 
-def check_payload(data: bytes, version: str) -> None:
+def is_contract_key(key: str) -> bool:
+    """Every key of the contract, by its 32 bytes: base64 spells the same key in several ways."""
+    contract = json.loads((ROOT / "tests" / "contract" / "update-v1.json").read_bytes())
+    public = {base64.b64decode(k["public_base64"]) for k in contract["keys"].values()}
+    return base64.b64decode(key) in public
+
+
+def release_keys(path: Path = KEYS_FILE) -> tuple[str, ...]:
+    """The public release keys of keys.py. Without one no setup file could ever believe zevs.app."""
+    found: dict[str, object] = {}
+    exec(compile(path.read_text(encoding="utf-8"), path.name, "exec"), found)
+    keys = tuple(
+        key
+        for key in (found["RELEASE_PUBLIC_KEY"], found["RELEASE_PUBLIC_KEY_SPARE"])
+        if isinstance(key, str) and key
+    )
+    if not keys:
+        raise SystemExit(f"{path.name} has no release key: fill it in before building a setup file")
+    for key in keys:
+        if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", key):
+            raise SystemExit(f"{path.name} holds a release key that is not 32 bytes in base64")
+        if is_contract_key(key):
+            raise SystemExit(
+                f"{path.name} holds a test key of the contract: its private half is public"
+            )
+    return keys
+
+
+def contract_keys() -> tuple[str, ...]:
+    """The public keys of the contract. Their private halves are public too: for test files only."""
+    contract = json.loads((ROOT / "tests" / "contract" / "update-v1.json").read_bytes())
+    return tuple(contract["keys"][name]["public_base64"] for name in ("release", "release_spare"))
+
+
+def check_payload(data: bytes, version: str, test: bool = False) -> None:
     """The ZIP is the release of this version and its installer speaks the words setup listens for."""
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         found = archive.read("VERSION").decode("ascii").strip()
         script = archive.read("install.ps1").decode("utf-8")
+        fixed = "images.lock.yml" in archive.namelist()
+    if not fixed and not test:
+        raise SystemExit(
+            "the ZIP has no images.lock.yml: it is a test release; to build its setup file use --test"
+        )
     if found != version:
         raise SystemExit(f"the ZIP holds version {found}, not {version}")
     if RESTART_ADVICE not in script:
@@ -150,17 +210,30 @@ def compile_setup(
     target: str = "winexe",
     main_class: str = "ZevsSetup.Program",
     sources: Path = SOURCES,
+    keys: tuple[str, ...] | None = None,
+    test_file: bool = False,
+    contract_allowed: bool = False,
 ) -> Path:
     """Compiles one setup file. The tests use `extra` and `main_class` to add their own front end."""
     if not CSC.is_file():
         raise SystemExit("the C# compiler of Windows was not found (.NET Framework 4)")
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise SystemExit(f"not a version number: {version}")
-    with tempfile.TemporaryDirectory() as folder:
+    keys = release_keys() if keys is None else keys
+    if not (test_file or contract_allowed) and any(is_contract_key(k) for k in keys):
+        raise SystemExit("the test keys of the contract are never built into a release")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         work = Path(folder)
         (work / "payload.zip").write_bytes(payload)
         (work / "BuildInfo.cs").write_text(
-            INFO.format(version=version, sha256=sha256), encoding="utf-8"
+            INFO.format(
+                version=version,
+                sha256=sha256,
+                keys=";".join(keys),
+                test_file=str(test_file).lower(),
+                title="Zevs Setup (test file, not a release)" if test_file else "Zevs Setup",
+            ),
+            encoding="utf-8",
         )
         for name in (*CODE, *RESOURCES, "app.manifest"):
             shutil.copy(sources / name, work / name)
@@ -192,9 +265,12 @@ def compile_setup(
         done = subprocess.run(command, cwd=work, capture_output=True, text=True, errors="replace")
         if done.returncode != 0:
             raise SystemExit(f"csc failed:\n{done.stdout}{done.stderr}")
-        normalise(work / "setup.exe")
-        out.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(work / "setup.exe", out)
+        try:
+            normalise(work / "setup.exe")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(work / "setup.exe", out)
+        except OSError as error:
+            raise SystemExit(f"{scan.REMOVED.format(name=out.name)}\n{error}") from None
     return out
 
 
@@ -204,7 +280,9 @@ def sums_with(text: str, name: str, digest: str) -> str:
     return "".join(f"{line}\n" for line in [*lines, f"{digest}  {name}"])
 
 
-def build(dist: Path, version: str) -> Path:
+def build(dist: Path, version: str, test: bool = False, test_keys: bool = False) -> Path:
+    if test_keys and not test:
+        raise SystemExit("--test-keys is only for a test build: give --test too")
     archive = dist / f"zevs-{version}.zip"
     sums = dist / "SHA256SUMS"
     for path in (archive, sums):
@@ -215,17 +293,37 @@ def build(dist: Path, version: str) -> Path:
     listed = sums.read_text(encoding="ascii")
     if f"{digest}  {archive.name}" not in listed.splitlines():
         raise SystemExit(f"{archive.name} does not match its line in SHA256SUMS")
-    check_payload(data, version)
-    out = compile_setup(data, digest, version, dist / f"Zevs-Setup-{version}.exe")
-    own = hashlib.sha256(out.read_bytes()).hexdigest()
-    sums.write_bytes(sums_with(listed, out.name, own).encode("ascii"))
+    check_payload(data, version, test)
+    # a test file has not the name of a release and no line in SHA256SUMS: it can never pass for one
+    out = dist / f"Zevs-Setup-{version}{'-TEST' if test else ''}.exe"
+    # no line for the setup file until the scan has passed; an earlier build and its line go before compiling,
+    # so that a build that stops leaves nothing that looks finished
+    if not test:
+        others = [line for line in listed.splitlines() if line.split("  ", 1)[-1] != out.name]
+        sums.write_bytes("".join(f"{line}\n" for line in others).encode("ascii"))
+    out.unlink(missing_ok=True)
+    compile_setup(
+        data,
+        digest,
+        version,
+        out,
+        keys=contract_keys() if test_keys else None,
+        test_file=test,
+    )
+    scan.check([archive, out])
+    own = scan.digest(out)
+    if not test:
+        sums.write_bytes(sums_with(listed, out.name, own).encode("ascii"))
     print(f"{out}  {out.stat().st_size} bytes\n{own}  {out.name}")
     return out
 
 
 def main() -> None:
-    version = sys.argv[1] if len(sys.argv) > 1 else (ROOT / "VERSION").read_text("ascii").strip()
-    build(ROOT / "dist", version)
+    test = "--test" in sys.argv[1:]
+    test_keys = "--test-keys" in sys.argv[1:]
+    named = [a for a in sys.argv[1:] if a not in ("--test", "--test-keys")]
+    version = named[0] if named else (ROOT / "VERSION").read_text("ascii").strip()
+    build(ROOT / "dist", version, test, test_keys)
 
 
 if __name__ == "__main__":

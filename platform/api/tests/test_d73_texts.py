@@ -16,6 +16,7 @@ SOURCES = sorted(p for p in API.rglob("*.py") if "tests" not in p.parts)
 LATER = "left for a later patch: an owner-facing instruction outside D73 (the engine, the legacy mode, a folder)"
 CODE = "a code comment or docstring about the Docker setup, not text the owner reads"
 NETWORK = "describes the Docker network in an error text, names no command"
+FULL_DISK = "names the Docker Desktop app, no command: the sure way to end a strategy when nothing can be written"
 # Exact file plus exact line. D73 does not rewrite the LATER entries; the later patch only has to shrink this list.
 ALLOWED_LINES: dict[tuple[str, str], str] = {
     (
@@ -34,6 +35,14 @@ ALLOWED_LINES: dict[tuple[str, str], str] = {
         "deployments.py",
         'where = f"set {KEY_VARS[req.environment]} in .env and recreate the node"',
     ): LATER,
+    (
+        "deployments.py",
+        '"and can open new positions. To end it now, stop Zevs in Docker Desktop first, then close the "',
+    ): FULL_DISK,
+    (
+        "deployments.py",
+        '"and it can open a new position. To end it now, stop Zevs in Docker Desktop first, then close the "',
+    ): FULL_DISK,
     (
         "forecaster_client.py",
         "Patch D73: an answer of a forecaster from before the patch names a docker command when the model",

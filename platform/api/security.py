@@ -1,9 +1,11 @@
 """
 Authentication and request protection.
 
-* Login with the single shared `PLATFORM_PASSWORD` (constant-time comparison of SHA-256 digests).
+* The password and two-step sign-in are in `sign_in.py`.
 * Session = HttpOnly, SameSite=Strict cookie holding `session_id.expiry.signature` (HMAC-SHA256
-  keyed with `PLATFORM_SECRET_KEY`). No server-side session table: the signature is the proof.
+  keyed with `PLATFORM_SECRET_KEY`). No server-side session table: the signature is the proof. It also covers
+  `generation` of the sign-in file, so that a new value ends every session.
+* The step between password and code is a ticket with a signature of its own: it opens nothing else.
 * CSRF token = HMAC(secret, "csrf:" + session_id); the SPA reads it from `GET /api/auth/session`
   (or the login response) and sends it in `X-CSRF-Token` on every mutating request.
 * Mutating requests must additionally carry an `Origin` header whose host is on the allowlist and a
@@ -39,15 +41,6 @@ def _sign(secret: str, message: str) -> str:
     return _b64(hmac.new(secret.encode(), message.encode(), hashlib.sha256).digest())
 
 
-def password_matches(supplied: str, expected: str) -> bool:
-    """
-    Constant-time password comparison (digests of equal length, `hmac.compare_digest`).
-    """
-    a = hashlib.sha256(supplied.encode()).digest()
-    b = hashlib.sha256(expected.encode()).digest()
-    return hmac.compare_digest(a, b)
-
-
 @dataclass(frozen=True)
 class Session:
     session_id: str
@@ -57,28 +50,55 @@ class Session:
         return _sign(secret, f"csrf:{self.session_id}")
 
 
-def issue_session(config: Config, now: float | None = None) -> tuple[Session, str]:
+def issue_session(config: Config, generation: str, now: float | None = None) -> tuple[Session, str]:
     """
     Create a session and return `(session, cookie_value)`.
     """
     now = time.time() if now is None else now
     session = Session(secrets.token_urlsafe(24), int(now + config.session_hours * 3600))
     body = f"{session.session_id}.{session.expires}"
-    return session, f"{body}.{_sign(config.secret_key, 'session:' + body)}"
+    return session, f"{body}.{_sign(config.secret_key, f'session:{generation}:{body}')}"
 
 
-def parse_session(config: Config, cookie: str | None, now: float | None = None) -> Session | None:
+def issue_ticket(config: Config, generation: str, now: float | None = None) -> tuple[str, str]:
+    """`(id, value)` of the step between the password and the code."""
+    now = time.time() if now is None else now
+    ticket = secrets.token_urlsafe(18)
+    body = f"{ticket}.{int(now + 300)}"
+    return ticket, f"{body}.{_sign(config.secret_key, f'ticket:{generation}:{body}')}"
+
+
+def parse_ticket(
+    config: Config, generation: str, value: str, now: float | None = None
+) -> str | None:
+    """The id of a genuine ticket that has not run out, else None."""
+    parts = value.split(".")
+    if len(parts) != 3:
+        return None
+    body = f"{parts[0]}.{parts[1]}"
+    expected = _sign(config.secret_key, f"ticket:{generation}:{body}")
+    if not hmac.compare_digest(parts[2].encode("utf-8", "replace"), expected.encode()):
+        return None
+    if not parts[1].isdigit() or int(parts[1]) < (time.time() if now is None else now):
+        return None
+    return parts[0]
+
+
+def parse_session(
+    config: Config, generation: str | None, cookie: str | None, now: float | None = None
+) -> Session | None:
     """
     Validate a cookie value; returns None if missing, malformed, forged or expired.
     """
-    if not cookie:
+    if not cookie or generation is None:
         return None
     parts = cookie.split(".")
     if len(parts) != 3:
         return None
     session_id, expires_raw, signature = parts
     body = f"{session_id}.{expires_raw}"
-    if not hmac.compare_digest(signature, _sign(config.secret_key, "session:" + body)):
+    expected = _sign(config.secret_key, f"session:{generation}:{body}")
+    if not hmac.compare_digest(signature.encode("utf-8", "replace"), expected.encode()):
         return None
     try:
         expires = int(expires_raw)
@@ -195,7 +215,8 @@ def current_session(
     request: Request,
     revoked: Revocations | None = None,
 ) -> Session | None:
-    session = parse_session(config, request.cookies.get(SESSION_COOKIE))
+    generation = request.app.state.sign_in.store.generation()
+    session = parse_session(config, generation, request.cookies.get(SESSION_COOKIE))
     if session is not None and revoked is not None and session.session_id in revoked:
         return None
     return session

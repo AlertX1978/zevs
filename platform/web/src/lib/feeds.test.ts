@@ -332,9 +332,9 @@ test("coverage: the other coins' series are listed with their own symbol and per
     other_coins: ["BTCUSDT", "ETHUSDT"],
   };
   assert.deepEqual(describeMissing(report), [
-    "SOLUSDT 1m (run range): 2026-10-01 → 2026-10-02, ~1,440 klines",
-    "BTCUSDT 1m (other coin): 2026-10-01 → 2026-10-02, ~1,440 klines",
-    "BTCUSDT 1h (other coin): 2026-10-01 → 2026-10-02, ~1,440 klines",
+    "SOLUSDT 1-minute candles (run range): 2026-10-01 → 2026-10-02, about 1,440",
+    "BTCUSDT 1-minute candles (other coin): 2026-10-01 → 2026-10-02, about 1,440",
+    "BTCUSDT 1-hour candles (other coin): 2026-10-01 → 2026-10-02, about 1,440",
   ]);
   assert.deepEqual(feedMessages(report), ["BTCUSDT (Market bars block 'btc'): 1-MINUTE bars are missing"]); // once, and only where something is missing
   assert.deepEqual(report.series.map(isOtherCoin), [false, true, true, true]);

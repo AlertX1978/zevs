@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from platform_api import data_version
+from platform_api import data_version, main
+
+from .helpers import logged_in_env, setUpModule  # noqa: F401 - the socket guard
 
 
 class TestDataVersion(unittest.TestCase):
@@ -75,3 +78,22 @@ class TestDataVersion(unittest.TestCase):
             data_version.mark(Path(folder), "2.0.0")
             with self.assertRaisesRegex(RuntimeError, "positions may be open: check them on Bybit"):
                 data_version.mark(Path(folder), "1.0.0")
+
+
+class TestTheStartOfTheApi(unittest.TestCase):
+    def test_the_mark_is_written_before_the_database_is_opened(self) -> None:
+        seen: list[str | None] = []
+        real = main.Database
+
+        def opened(path: Path):  # noqa: ANN202
+            mark = path.parent / "version"
+            seen.append(mark.read_text(encoding="ascii") if mark.exists() else None)
+            return real(path)
+
+        with (
+            mock.patch.dict(os.environ, {"ZEVS_VERSION": "1.1.0"}),
+            mock.patch.object(main, "Database", opened),
+        ):
+            env = logged_in_env()
+        self.addCleanup(env.close)
+        self.assertEqual(seen, ["1.1.0\n"])

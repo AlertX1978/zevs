@@ -172,6 +172,18 @@ export interface MockOptions {
   compile?: (graph: GraphDoc) => unknown;
 }
 
+/** Nothing bought and nothing connected (premium-page.spec plays the other states). */
+export const PREMIUM_OFF = {
+  agent: "ok",
+  test_shop: false,
+  clock_off_seconds: 0,
+  connection: { state: "none", url: "", check: "482 177", expires_at: null, name: "", account: "", error: "", trying_again: false, next_at: null },
+  licence: { state: "none", reason: "", renewed_at: null, valid_until: null },
+  order: "none",
+  package: { state: "none", version: "", previous: "", done: 0, total: 0, error: "", numbers: {}, parts_down: [] },
+  running: [],
+};
+
 export async function mockApi(page: Page, opts: MockOptions = {}): Promise<MockApi> {
   const api: MockApi = { compiles: [], instrumentQueries: [], favoritePuts: [], syncPosts: 0, unmocked: [] };
   const favorites = new Set<string>();
@@ -213,10 +225,17 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<MockA
       const sync = { running: false, last_started: now, last_finished: now, last_ok: now, ok: true, products: {}, interval_hours: 6, total: REGISTRY.length, trading: REGISTRY.length - 1, delisted: 1 };
       return ok({ instruments: found, total: found.length, limit: Number(q.get("limit") ?? 200), offset: 0, quote_coins: quotes, sync });
     }
+    if (method === "GET" && path === "/data/jobs") return ok({ jobs: [] }); // the Backtest page looks for a download of an earlier visit
+    // no backtest starts without an answer about the stored data: everything is there (specs about downloads mock their own)
+    if (method === "POST" && path === "/coverage/check") return ok({ purpose: "backtest", instrument_id: "BTCUSDT-LINEAR.BYBIT", applicable: true, native_warmup: false, series: [], missing_total_bars: 0, missing_series: 0, estimated_requests: 0, auto_download: false, auto_download_max_klines: 600_000, complete: true });
+    const one = method === "GET" ? REGISTRY.find((r) => path === `/instruments/${r.instrument_id}`) : undefined;
+    if (one) return ok(one); // the Backtest page reads the listing date of the chosen coin
     if (method === "GET") {
       // Patch D62b: the mainnet node's Monitor backend (/monitor-mainnet/...) answers the same defaults as the demo one
       const mpath = path.startsWith("/monitor-mainnet/") ? path.replace("/monitor-mainnet/", "/monitor/") : path;
       if (path === "/auth/session") return ok(json.session);
+      if (path === "/auth/state") return ok({ own_password: true });
+      if (path === "/auth/sign-in") return ok({ own_password: true, two_step: false, recovery_left: 0 }); // sign-in.spec mocks its own
       if (path === "/health") return ok(json.health);
       if (path === "/settings") return ok(json.settings);
       if (path === "/deployments") return ok(json.deployments);
@@ -238,9 +257,12 @@ export async function mockApi(page: Page, opts: MockOptions = {}): Promise<MockA
       if (mpath === "/monitor/api/telemetry/series") return ok({ strategy_id: "", series: {}, server_time: now });
       if (mpath === "/monitor/api/paper-sessions") return ok({ sessions: [], max_sessions: 30 }); // Patch D18: no earlier paper sessions (specs that test them mock their own)
       if (mpath === "/monitor/api/positions/history") return ok({ generation: 1, trading_epoch: null, paper: false, limit: 100, offset: 0, total: 0, held: 0, dropped: 0, capacity: 1000, rows: [], server_time: now }); // Patch D43: no closed positions (specs that test them mock their own)
+      if (path === "/update") return ok({ enabled: true, checked_at: null, version: "1.1.0", notice: null }); // every page asks for news of a version; none here (update-line.spec mocks its own)
+      if (path === "/premium/status") return ok(PREMIUM_OFF); // every page asks for the yellow line
       if (path === `/strategies/${STRATEGY_ID}`) return ok({ ...json.strategy, version: withGraph(json.version) });
       if (path === `/strategies/${STRATEGY_ID}/versions/1`) return ok(withGraph(json.version));
     }
+    if (method === "POST" && path === "/premium/check") return ok({ accepted: true }); // the page Premium asks when it is opened
     if (method === "POST" && path === "/compile") {
       const graph = (req.postDataJSON() as { graph: GraphDoc }).graph;
       api.compiles.push(graph);

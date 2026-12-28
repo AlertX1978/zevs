@@ -46,8 +46,16 @@ KEY_VARS = {
 #   order_limits      Patch D63: the node's own size check (`order_limits`) for every deployment. Added to
 #                     the published list only while the node runs the multi engine (the single engine
 #                     installs no guard), see `build_status`
+#   kronos_models     Patch K3: a Kronos block may name a fork of the model; the node's forecast feed asks the
+#                     forecaster for that fork, checks the answer's echo and shows a refusal as a problem of
+#                     the deployment. Unlike the others it is published only when the running CHILD reports it
+#                     (`child["kronos_models"]`, written by the child's own `run_node.child_status` while the
+#                     multi engine runs): the child loads the code on disk at its next start, the supervisor
+#                     keeps the code it started with, so only a supervisor that has this code AND a child
+#                     that says so can publish it (see `build_status`)
 CAPABILITIES = ("timeframe_blocks", "extra_feeds")
 ORDER_LIMITS_CAPABILITY = "order_limits"
+KRONOS_MODELS_CAPABILITY = "kronos_models"
 
 
 def status_key(trader_id: str) -> str:
@@ -225,6 +233,11 @@ def build_status(
                     or (env.get("DEPLOYMENT_ENGINE") or "single").strip().lower()
                 )
                 == "multi"
+                else []
+            ),
+            *(
+                [KRONOS_MODELS_CAPABILITY]
+                if child.get("kronos_models") is True and child.get("engine") == "multi"
                 else []
             ),
         ],

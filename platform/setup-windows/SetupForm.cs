@@ -65,7 +65,7 @@ namespace ZevsSetup
             accentText = contrast ? SystemColors.HighlightText : Color.FromArgb(0x0a, 0x0c, 0x0f);
             line = contrast ? SystemColors.WindowText : Color.FromArgb(0x3b, 0x47, 0x57);
 
-            Text = "Zevs Setup";
+            Text = BuildInfo.Title;
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -77,7 +77,8 @@ namespace ZevsSetup
 
             title.Text = "Zevs Strategy Lab and Trader";
             title.ForeColor = accent;
-            version.Text = "Version " + flow.Payload.Version + ", free version";
+            version.Text = (flow.Update ? "Update to version " : "Version ") + flow.Payload.Version + ", free version"
+                + (BuildInfo.TestFile ? ". Test file, not a release." : "");
             version.ForeColor = soft;
             steps.Text = "1. Setup puts Zevs in a folder.\n2. It installs Docker Desktop if it is missing. It asks first.\n3. Zevs starts in your browser.";
             needs.Text = "You need 8 GB of memory, 10 GB of free disk and internet access.";
@@ -98,8 +99,8 @@ namespace ZevsSetup
             DesktopIcon.Text = "Put a Zevs icon on the &desktop";
             DesktopIcon.AccessibleName = "Put a Zevs icon on the desktop";
             DesktopIcon.Checked = true;
-            Install.Text = "&Install";
-            Install.AccessibleName = "Install";
+            Install.Text = flow.Update ? "&Update" : "&Install";
+            Install.AccessibleName = Install.Text.Replace("&", "");
             Style(Install, accent, accentText, accent);
             Install.Click += delegate { Begin(); };
             Status.ForeColor = text;
@@ -120,6 +121,12 @@ namespace ZevsSetup
             }
             AcceptButton = Install;
             ActiveControl = Install;
+            if (flow.Update)
+            {
+                // the folder is the one of the installed Zevs; an icon that is not there is not made again
+                Folder.Enabled = Change.Enabled = false;
+                DesktopIcon.Checked = DesktopIcon.Visible = false;
+            }
 
             forced = forcedDpi > 0;
             if (forced) dpi = forcedDpi;
@@ -220,6 +227,13 @@ namespace ZevsSetup
             base.WndProc(ref message);
         }
 
+        // /update: begins without a click
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            if (flow.Update) BeginInvoke(new Action(Begin));
+        }
+
         void ShowCloud()
         {
             cloud.Visible = flow.Machine.InCloud(Folder.Text.Trim());
@@ -316,7 +330,7 @@ namespace ZevsSetup
 
         public static string Words(Outcome outcome)
         {
-            const string Password = " Your password is in the file .env in the Zevs folder, after PLATFORM_PASSWORD=.";
+            const string Password = " If you have no password of your own yet, choose it on the page that opens.";
             switch (outcome.Result)
             {
                 case Result.Done:
@@ -348,8 +362,7 @@ namespace ZevsSetup
             string chosen = Folder.Text;
             try
             {
-                chosen = Folders.Check(chosen, flow.Machine);
-                flow.Payload.Inspect(chosen);
+                chosen = flow.Checked(chosen);
             }
             catch (Refusal refusal) { Say(refusal.Message); return; }
             catch (IOException error) { Say(error.Message); return; }
@@ -377,7 +390,8 @@ namespace ZevsSetup
         void Busy(bool now)
         {
             busy = now;
-            Install.Enabled = Folder.Enabled = Change.Enabled = DesktopIcon.Enabled = !now;
+            Install.Enabled = !now;
+            Folder.Enabled = Change.Enabled = DesktopIcon.Enabled = !now && !flow.Update;
         }
 
         public void Finished(Outcome outcome)

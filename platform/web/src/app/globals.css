@@ -368,6 +368,23 @@ pre,
   max-width: 72ch;
 }
 
+/* a newer version is published */
+.update-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 7px 18px;
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--amber-lo);
+  background: var(--bg-2);
+  overflow-wrap: anywhere;
+}
+.update-how {
+  flex-basis: 100%;
+  color: var(--fg-2);
+}
+
 /* environment banner */
 .env-banner {
   display: flex;
@@ -1230,8 +1247,8 @@ table.tbl {
   color: var(--fg-1);
   font: inherit;
   font-weight: 600;
-  height: 30px;
-  padding: 0 14px;
+  min-height: 30px;
+  padding: 4px 14px;
   cursor: pointer;
 }
 .seg button:last-child {
@@ -2892,4 +2909,23 @@ body.rp-dragging * {
 }
 .ind-how li {
   margin-bottom: 4px;
+}
+
+/* the narrow screen: "DISCONNECTED" stays one word */
+@media (max-width: 480px) {
+  .page.premium-page {
+    padding: 22px 14px 40px;
+  }
+}
+.premium-panel .panel-head h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* the box of Premium on a narrow screen: a long button label breaks instead of sticking out */
+.premium-box .btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 32px;
+  white-space: normal;
 }

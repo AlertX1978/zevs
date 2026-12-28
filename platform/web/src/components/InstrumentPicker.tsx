@@ -42,16 +42,23 @@ export interface InstrumentPickerProps {
   /** the registry only offers instruments in this status by default */
   defaultStatus?: string;
   label?: string;
+  /** instruments listed first and marked (Backtest: the ones with stored data) */
+  pinned?: string[];
+  pinnedLabel?: string;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function bare(id: string): RegistryInstrument {
+  return { instrument_id: id, status: "", delisted: false, base_coin: "", quote_coin: "", turnover_24h: 0, max_leverage: null } as RegistryInstrument;
+}
 
 function statusBadge(row: RegistryInstrument) {
   if (row.delisted) return <Badge kind="bad">delisted</Badge>;
   return <Badge kind={row.status === "Trading" ? "ok" : "warn"}>{row.status}</Badge>;
 }
 
-export function InstrumentPicker({ mode, value, onChange, max = Infinity, lockProduct = null, allowCustom = false, flag, defaultStatus = "Trading", label = "Instruments" }: InstrumentPickerProps) {
+export function InstrumentPicker({ mode, value, onChange, max = Infinity, lockProduct = null, allowCustom = false, flag, defaultStatus = "Trading", label = "Instruments", pinned = [], pinnedLabel = "stored data" }: InstrumentPickerProps) {
   const toast = useToast();
   const [filters, setFilters] = useState<PickerFilters>({ ...DEFAULT_FILTERS, status: defaultStatus, product: lockProduct ?? "" });
   const effective: PickerFilters = { ...filters, product: lockProduct ?? filters.product };
@@ -69,7 +76,13 @@ export function InstrumentPicker({ mode, value, onChange, max = Infinity, lockPr
   }, []);
 
   const data = list.data;
-  const rows = data?.instruments ?? [];
+  const found = data?.instruments ?? [];
+  // pinned first; one that the page of results does not hold is shown with its id alone
+  const needle = dq.trim().toUpperCase();
+  const first = pinned
+    .filter((id) => id.includes(needle))
+    .map((id) => found.find((r) => r.instrument_id === id) ?? bare(id));
+  const rows = [...first, ...found.filter((r) => !pinned.includes(r.instrument_id))];
   const sync: InstrumentSync | undefined = data?.sync;
   const isFav = (r: RegistryInstrument) => favOverride[r.instrument_id] ?? r.favorite;
   const set = (patch: Partial<PickerFilters>) => setFilters((f) => ({ ...f, ...patch }));
@@ -245,10 +258,15 @@ export function InstrumentPicker({ mode, value, onChange, max = Infinity, lockPr
                   </td>
                   <td>
                     <span className="mono" style={{ fontWeight: 600 }}>{r.instrument_id}</span>
-                    <span className="dim" style={{ marginLeft: 6, fontSize: 11 }}>{r.base_coin}/{r.quote_coin}</span>
+                    {r.base_coin && <span className="dim" style={{ marginLeft: 6, fontSize: 11 }}>{r.base_coin}/{r.quote_coin}</span>}
+                    {pinned.includes(r.instrument_id) && (
+                      <span style={{ marginLeft: 6 }}>
+                        <Badge kind="ok">{pinnedLabel}</Badge>
+                      </span>
+                    )}
                     {flag?.(r)}
                   </td>
-                  <td>{statusBadge(r)}</td>
+                  <td>{r.status ? statusBadge(r) : null}</td>
                   <td className="num mono">{fmtTurnover(r.turnover_24h)}</td>
                   <td className="num mono">{r.max_leverage ? `${r.max_leverage}x` : "—"}</td>
                 </tr>

@@ -42,7 +42,7 @@ $OverrideNames = @("compose.override.yml", "compose.override.yaml", "docker-comp
 # A COMPOSE_FILE line the installer wrote itself.
 $OwnComposeLine = "^docker-compose\.yml(;(docker-)?compose\.override\.ya?ml)*;docker-compose\.images\.yml$"
 # Values the installer works out from what Docker has; it marks the ones it set, so that it can change them again.
-$SizedNames = @("FORECASTER_BATCH_WORKERS", "FORECASTER_CPUS", "BACKTESTER_CPUS", "BACKTESTER_MEM", "FORECASTER_MEM")
+$SizedNames = @("FORECASTER_BATCH_WORKERS", "FORECASTER_CPUS", "BACKTESTER_CPUS", "BACKTESTER_MEM", "FORECASTER_MEM", "PREMIUM_LAB_CPUS", "PREMIUM_LAB_MEM")
 $Marker = "# installer-set "
 $OneFolder = "C:\Users\<your name>\Zevs"
 
@@ -281,6 +281,19 @@ function Initialize-Env { & (Join-Path $script:Root "start.ps1") env -Checked | 
 
 function Test-Yes([string]$Answer) { "$Answer".Trim().ToLower() -in @("y", "yes") }
 
+# Opens the page with a one-time link while no own password was chosen; $false when there is none to give. The link
+# never goes into the log, and it is shown only when no browser can be opened.
+function Show-FirstPage([int]$Port) {
+    $found = Read-Docker @("compose", "exec", "-T", "platform-api", "python", "-m", "platform_api.sign_in", "first-link")
+    $value = "$(@($found)[0])".Trim()
+    if ($value -notmatch "^[A-Za-z0-9_-]{43}$") { return $false }
+    $link = "http://127.0.0.1:$Port/welcome#once=$value"
+    Write-Step "   Choose your own password on the page that opens. The link works once, for 10 minutes."
+    try { Open-Page $link }
+    catch { Write-Host "No browser could be opened. Open this address yourself: $link" }
+    return $true
+}
+
 # ------------------------------------------------------------------ the file .env
 function Get-EnvValue([string]$Name, [string]$Folder = $script:Root) {
     $file = Join-Path $Folder ".env"
@@ -460,6 +473,8 @@ function Get-PlannedValues {
         BACKTESTER_CPUS          = $(if ($count -eq 1) { "1" } else { "" })
         BACKTESTER_MEM           = $(if ($small) { "1536m" } else { "" })
         FORECASTER_MEM           = $(if ($small) { "2560m" } else { "" })
+        PREMIUM_LAB_CPUS         = $(if ($count -eq 1) { "1" } else { "" })
+        PREMIUM_LAB_MEM          = $(if ($figures[0] -lt 7) { "1g" } else { "$([int][math]::Floor([math]::Min(6.0, [math]::Max(2.0, $figures[0] - 6)) * 1024))m" })
     }
     $file = Join-Path $script:Root ".env"
     $lines = @()
@@ -800,6 +815,17 @@ function Get-Deployments([string]$Id) {
     return @{ Loaded = $loaded; Missing = $missing; Wanted = $wanted }
 }
 
+# What "Update Zevs" asked the person about (ZEVS_UPDATE_AGREED): "none" or "node:id,...". $true only when nothing
+# runs that is not in it; "unknown", an empty value and anything else mean: ask again.
+function Test-Agreed([string[]]$Running) {
+    $value = "$env:ZEVS_UPDATE_AGREED"
+    if ($value -ceq "none") { return $Running.Count -eq 0 }
+    if ($value -cnotmatch "^(node|node-mainnet):[^,:\s]+(,(node|node-mainnet):[^,:\s]+)*\z") { return $false }
+    $agreed = $value.Split(",")
+    foreach ($one in $Running) { if ($agreed -cnotcontains $one) { return $false } }
+    return $true
+}
+
 # Compose makes a node again when its settings hash differs: strategies stop. Ask before anything is changed or
 # downloaded. Also notes what runs now, for Test-Returned. Used by the installer and by start.
 function Test-RunningStrategies([string[]]$Files, [switch]$ForStart) {
@@ -807,11 +833,13 @@ function Test-RunningStrategies([string[]]$Files, [switch]$ForStart) {
     $hashes = $null
     $change = $false
     $unknown = $false
+    $unread = $false
+    $running = @()
     $real = @()
     foreach ($service in $script:Services) {
-        $unread = @{ Kind = "unread"; Loaded = @{}; Missing = @{} }
+        $nothing = @{ Kind = "unread"; Loaded = @{}; Missing = @{} }
         $container = Get-NodeContainer $service
-        if ($null -eq $container) { $unknown = $true; $script:Before[$service] = $unread; continue }
+        if ($null -eq $container) { $unknown = $true; $script:Before[$service] = $nothing; continue }
         if ($container.Count -eq 0) {
             if ($script:Existing) { $script:Before[$service] = @{ Kind = "absent"; Loaded = @{}; Missing = @{} } }
             continue
@@ -821,8 +849,12 @@ function Test-RunningStrategies([string[]]$Files, [switch]$ForStart) {
         if ($hashes[$service]) { $again = $hashes[$service] -cne $container[1] -or -not (Test-SameFolder $container[2] $script:Root) }
         else { $unknown = $true }
         $found = Get-Deployments $container[0]
-        if ($null -eq $found) { $script:Before[$service] = $unread }
-        else { $script:Before[$service] = @{ Kind = "read"; Loaded = $found.Loaded; Missing = $found.Missing } }
+        if ($null -eq $found) { $script:Before[$service] = $nothing; $unread = $true }
+        else {
+            $script:Before[$service] = @{ Kind = "read"; Loaded = $found.Loaded; Missing = $found.Missing }
+            $running += @(@($found.Loaded.Keys) + @($found.Missing.Keys) | ForEach-Object { "${service}:$_" })
+            if ($found.Wanted -ne $found.Loaded.Count + $found.Missing.Count) { $unread = $true }
+        }
         if (-not $again) { continue }
         $change = $true
         if ($null -eq $found) { $unknown = $true }
@@ -842,6 +874,11 @@ function Test-RunningStrategies([string[]]$Files, [switch]$ForStart) {
     }
     $question = "Zevs is running. $does stops all strategies for some minutes. Open positions stay open on the exchange. Go on? (yes/no)"
     $script:Asked = $true
+    # "Update Zevs" has asked already: only if everything could be read and nothing has been added since
+    if (-not $ForStart -and -not $unknown -and -not $unread -and (Test-Agreed $running)) {
+        Write-Step "You agreed to this in 'Update Zevs'."
+        return
+    }
     if (-not (Test-Yes (Read-Answer $question))) { Stop-Install $not $later }
 }
 
@@ -1107,6 +1144,12 @@ function Build-And-Start {
     if ((Invoke-Docker @("compose", "--profile", "forecast", "run", "--rm", "forecaster-download")) -ne 0) {
         Write-Step "   Note: the forecast model could not be downloaded. Zevs runs without it; run the installer again later to get it."
     }
+    # strategy files of Premium; made here so that it belongs to the person
+    $exports = Join-Path $script:Root "exports"
+    New-Item -ItemType Directory -Force -Path $exports -ErrorAction SilentlyContinue | Out-Null
+    if (-not (Test-Path -LiteralPath $exports -PathType Container)) {
+        Stop-Install "The folder exports could not be created." "Check that you may write in this folder and that no file has the name exports, then run the installer again."
+    }
     # from here on the new images are in use
     $script:PinsSaved = $false
     $script:UpBegun = $true
@@ -1124,9 +1167,8 @@ function Wait-Web {
             try { Set-FileText $script:StateFile $state }
             catch { Write-Step "Note: zevs-install.state could not be written; 'Start Zevs' needs it. Free some disk space and double-click 'Install Zevs' again." }
             Write-Step "Zevs is running: http://127.0.0.1:$port"
-            Write-Host "Your login password is the PLATFORM_PASSWORD line in the file .env in this folder."
-            Write-Host "Keep that file: without it the stored exchange keys cannot be read."
-            Open-Page "http://127.0.0.1:$port"
+            Write-Host "Keep the file .env in this folder: without it the stored exchange keys cannot be read."
+            if (-not (Show-FirstPage $port)) { Open-Page "http://127.0.0.1:$port" }
             return
         }
         Wait-Seconds 5

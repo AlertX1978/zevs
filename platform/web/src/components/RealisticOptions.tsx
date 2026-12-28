@@ -93,7 +93,7 @@ export function RealisticOptions(p: RealisticOptionsProps) {
             </div>
             <div className="col" style={{ gap: 4 }}>
               <span className="lbl">{LIMIT_LABEL}</span>
-              <div className="seg" role="group" aria-label={LIMIT_LABEL}>
+              <div className="seg" role="group" aria-label={LIMIT_LABEL} style={{ flexDirection: "column" }}>
                 {LIMIT_CHOICES.map((c) => (
                   <button key={c.value} type="button" className={p.limitFill === c.value ? "on" : ""} aria-pressed={p.limitFill === c.value} onClick={() => p.onLimitFill(c.value)}>
                     {c.label}

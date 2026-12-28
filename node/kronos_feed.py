@@ -50,6 +50,24 @@ trigger the trigger's candle length). The feed then
 
 A strategy of an older compiler (one series, no `series` in its plan) behaves exactly as before.
 
+Patch K3 - Kronos forks. A block may name a fine-tuned fork of the model (`kronos_plan()["models"]`, only in
+the module of a strategy that names one: block index -> `fk-xxxxxxxx:<16 hex>`). For such a block, and only
+for it,
+
+* the request body carries `"model": "<ref>"` and the cache key carries the reference (every other request
+  is byte for byte what it was, with the same key);
+* the answer must name the fork it was made by (`fork.id`, `fork.weights_sha256`); an answer that does not,
+  or names another, is refused: no value, never cached;
+* a refusal about the fork (`detail.code` starts with `fork_`, `forks_unavailable`, `model_malformed`, or an
+  old forecaster that does not know the field) gives the block NO value (never a base-model forecast, never
+  an old fork value) and one "fork problem" per deployment and block, published in the feed status and
+  logged once when it starts and once when it clears. It does NOT put the hub into its problem and
+  back-off state: the base forecasts of other blocks and deployments keep flowing. It is asked again on the
+  strategy's normal schedule only;
+* at attach, one `GET /models/resolve` per distinct fork runs in a short-lived thread (the strategy's thread
+  and the start of the deployment never wait for it) and sets the same problem early when the forecaster
+  refuses the fork or cannot be asked.
+
 Standard library only; the transport is injectable for tests.
 """
 
@@ -63,6 +81,7 @@ import json
 import logging
 import math
 import os
+import re
 import struct
 import threading
 import time
@@ -76,12 +95,6 @@ from typing import Any
 import runtime_settings
 
 LOG = logging.getLogger("kronos_feed")
-# a module stored by another version of Zevs can name a model this one does not have
-OTHER_MODEL = (
-    "this strategy was compiled for a Kronos model that this version does not have: its forecast blocks give "
-    "no value (compile it again with the base model). Stop loss, take profit and trailing exits keep working. "
-    "An exit that depends on the forecast will not fire; close the position yourself if you want out."
-)
 
 ENV_URL = "KRONOS_FORECASTER_URL"
 ENV_TOKEN = "KRONOS_FORECASTER_TOKEN"
@@ -101,6 +114,32 @@ BACKOFF_MAX_S = 300.0
 BUSY_FAILURES = 3  # consecutive "busy" answers before the forecaster counts as a problem
 LOG_GAP_S = 600.0  # one log line per problem text and 10 minutes
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+RESOLVE_TIMEOUT_S = 30.0  # Patch K3: a first look at a fork loads it in the forecaster (about 9 s)
+# Patch K3: this code can forecast with a Kronos fork; the child reports it (see `node_status`)
+SUPPORTS_FORK_MODELS = True
+FORK_REF_RE = re.compile(r"(fk-[0-9a-f]{8}):([0-9a-f]{16})")  # always used with fullmatch
+# the refusals of the forecaster that are about the model, not about the forecaster itself
+FORK_CODES_EXTRA = ("forks_unavailable", "model_malformed")
+FORK_REASONS = {
+    "fork_missing": "the fork no longer exists",
+    "fork_not_ready": "the fork is not finished",
+    "fork_weights_differ": "the fork no longer has the weights this strategy was made with",
+    "fork_weights_corrupt": "the weights file of the fork does not match its record",
+    "fork_other_base": "the fork was made on another base model",
+    "fork_other_architecture": "the fork does not have the architecture of the base model",
+    "fork_unreadable": "the record of the fork cannot be read",
+    "fork_fingerprint_mismatch": "the forecaster's workers compute other numbers for the fork",
+    "fork_load_failed": "the forecaster could not load the fork",
+    "forks_unavailable": "the forecaster cannot see the forks folder",
+    "model_malformed": "the model of the block is not a fork reference",
+    "forecaster_old": "the forecaster is an older version that cannot serve forks",
+    "fork_unconfirmed": "the forecaster answered without naming the fork, so the answer was not used",
+    "fork_answer_other": "the forecaster answered for another fork, so the answer was not used",
+    "forecaster_unreachable": "the forecaster could not be asked",
+    "fork_too_large": "the files of the fork are too large",
+    "fork_no_memory": "there is not enough memory in the forecaster to load it",
+}
+
 INTERVAL_NAMES = {
     5: "5-SECOND",
     10: "10-SECOND",
@@ -198,15 +237,31 @@ def summarize(response: Any, horizon: int | None = None) -> Summary | None:
     return close, high, low, spread
 
 
+def is_fork_code(code: Any) -> bool:
+    """
+    Patch K3: whether a refusal code of the forecaster is about a Kronos fork.
+    """
+    return isinstance(code, str) and (code.startswith("fork_") or code in FORK_CODES_EXTRA)
+
+
+def fork_reason(code: str) -> str:
+    """
+    Patch K3: the plain reason for a fork problem code.
+    """
+    return FORK_REASONS.get(code, f"the forecaster refused it ({code})")
+
+
 def request_body(
     rows: list[Row],
     bar_ns: int,
     horizon: int,
     samples: int,
     seed: int,
+    model: str | None = None,
 ) -> bytes:
     """
-    The JSON body of `POST /forecast`: `ts` is the bar OPEN in epoch seconds, closed bars only.
+    The JSON body of `POST /forecast`: `ts` is the bar OPEN in epoch seconds, closed bars only. Patch K3:
+    `model` (a fork reference) is added for a fork block only; without it the body is what it always was.
     """
     return json.dumps(
         {
@@ -226,9 +281,22 @@ def request_body(
             "sample_count": int(samples),
             "seed": int(seed),
             **SAMPLING,
+            **({"model": model} if model else {}),
         },
         separators=(",", ":"),
     ).encode()
+
+
+def _echo_matches(data: Any, ref: str) -> bool:
+    """
+    Patch K3: the answer names the fork it was made by, and it is the fork of `ref`.
+    """
+    fork = data.get("fork") if isinstance(data, dict) else None
+    if not isinstance(fork, dict):
+        return False
+    fork_id, _, prefix = ref.partition(":")
+    sha = fork.get("weights_sha256")
+    return fork.get("id") == fork_id and isinstance(sha, str) and sha.startswith(prefix)
 
 
 class _Job:
@@ -241,6 +309,7 @@ class _Job:
         "seed",
         "subs",
         "deadline",
+        "model",
     )
 
     def __init__(
@@ -252,6 +321,7 @@ class _Job:
         samples: int,
         seed: int,
         deadline: int = 0,
+        model: str | None = None,
     ):
         self.key = key
         self.rows = rows
@@ -262,6 +332,7 @@ class _Job:
         self.deadline = (
             deadline  # Patch D44: epoch ns of the first evaluation that may use the result
         )
+        self.model = model  # Patch K3: the fork reference of a fork block, None for the base model
         self.subs: list[
             tuple[KronosFeed, int, int, float]
         ] = []  # (feed, block, made_open_ns, base)
@@ -319,6 +390,10 @@ class KronosHub:
             "already_due": 0,  # ... asked for when their usable time had passed (end of a replay)
         }
         self._thread: threading.Thread | None = None
+        self._fork_refusals = (
+            0  # Patch K3: answers refused for a fork block (shown only when not 0)
+        )
+        self._resolvers: list[threading.Thread] = []  # Patch K3: attach-time looks at a fork
         if autostart:
             self.start()
 
@@ -354,6 +429,9 @@ class KronosHub:
         bar_ns: int,
         rows: list[Row],
     ) -> None:
+        if feed.blocked(block):  # Patch K3: a fork block whose reference is not valid: never asked
+            return
+        model = feed.model_of(block)  # Patch K3: None for every block that names no fork
         digest = hashlib.sha256()
         for row in rows:
             digest.update(struct.pack("<q5d", *row))
@@ -369,6 +447,9 @@ class KronosHub:
                     seed,
                     bar_ns,
                     digest.hexdigest(),
+                    # Patch K3: the model is part of the key of a fork block only (a base block's key is
+                    # what it always was); a value of one model is never served to the other
+                    *([model] if model else []),
                 ]
             ).encode()
         ).hexdigest()
@@ -381,6 +462,8 @@ class KronosHub:
                 self._results.move_to_end(key)
                 self.counters["cache_hits"] += 1
                 feed._deliver(block, open_ns, base, cached)
+                if model:  # a cached value was checked when it was made
+                    feed._fork_ok(block)
                 return
             if self._backoff_until > now:  # known to be down: the next scheduled bar asks again
                 self.counters["skipped_backoff"] += 1
@@ -400,7 +483,7 @@ class KronosHub:
                     feed.already_due.clear()
                 feed.already_due.add((block, open_ns))
             if job is None:
-                job = _Job(key, rows, bar_ns, horizon, samples, seed, deadline)
+                job = _Job(key, rows, bar_ns, horizon, samples, seed, deadline, model)
                 # the block's own queued request is replaced by this one, which frees its place
                 mine = self._queue.get(current) if current is not None else None
                 frees = 1 if mine is not None and len(mine.subs) == 1 else 0
@@ -554,11 +637,29 @@ class KronosHub:
                 self._forget(job)
         self._log(logging.WARNING, f"{text}; Kronos blocks have no value until it is back")
 
+    def _fork_refused(self, job: _Job, code: str) -> None:
+        """
+        Patch K3: the forecaster would not forecast with the fork of this job. The blocks that wait for it
+        get no value and the problem; the hub itself is fine (no back-off, nothing else is dropped).
+        """
+        with self._cv:
+            self.counters["rejected"] += 1
+            self._fork_refusals += 1
+            subs = list(job.subs)
+            self._forget(job)
+        for feed, block, _made, _base in subs:
+            feed._fork_problem(block, code)
+
     def _process(self, job: _Job) -> None:
-        body = request_body(job.rows, job.bar_ns, job.horizon, job.samples, job.seed)
+        body = request_body(job.rows, job.bar_ns, job.horizon, job.samples, job.seed, job.model)
         try:
             status, data = self._transport("POST", "/forecast", body, self.timeout_s)
         except TimeoutError:
+            if job.model:
+                # a load that hangs must not hold back the others; a forecaster that is really down is
+                # noticed by the next ordinary request
+                self._fork_refused(job, "fork_load_failed")
+                return
             self._failed("timeout", "the Kronos forecaster did not answer in time", job=job)
             return
         except OSError as exc:
@@ -571,8 +672,28 @@ class KronosHub:
         finally:
             with self._cv:
                 self._inflight = None if self._inflight is job else self._inflight
+        if job.model and status == 200 and not isinstance(data, dict):
+            self._fork_refused(job, "fork_load_failed")
+            return
+        if job.model and status == 200 and not _echo_matches(data, job.model):
+            # a forecaster that ignored the field (or answered for another fork) forecast with some other
+            # model: the answer is not used, not cached
+            fork = data.get("fork")
+            self._fork_refused(job, "fork_answer_other" if fork else "fork_unconfirmed")
+            return
+        if job.model and status != 200:
+            code = self._fork_code(status, data)
+            if code is None and status == 500:
+                # a fault while forecasting with a fork is the fork's: the others' requests go on
+                code = "fork_load_failed"
+            if code is not None:
+                self._fork_refused(job, code)
+                return
         if status == 200:
             summary = summarize(data, job.horizon)
+            if summary is None and job.model:
+                self._fork_refused(job, "fork_load_failed")
+                return
             if summary is None:
                 self._failed(
                     "bad", "the Kronos forecaster sent an unusable answer", force=True, job=job
@@ -595,6 +716,8 @@ class KronosHub:
                         self.counters["late"] += 1
                         feed.late += 1
                     feed._deliver(block, made, base, summary)
+                    if job.model:
+                        feed._fork_ok(block)
             self._healthy()
         elif status == 401:
             self._failed(
@@ -617,6 +740,74 @@ class KronosHub:
                 job=job,
             )
 
+    @staticmethod
+    def _fork_code(status: int, data: Any) -> str | None:
+        """
+        Patch K3: the fork problem code of a refused fork request, or None when the refusal is not about the
+        fork (it is then handled as for any block: 401 / 503 / 504 / 5xx are the hub's problem). Decided by
+        the body, not by the status alone: a 503 or 500 without a fork code stays the hub's problem.
+        """
+        detail = data.get("detail") if isinstance(data, dict) else None
+        code = detail.get("code") if isinstance(detail, dict) else None
+        if is_fork_code(code):
+            return str(code)
+        if status == 422 and isinstance(detail, list):
+            for item in detail:  # an old forecaster: the field `model` is not allowed
+                loc = item.get("loc") if isinstance(item, dict) else None
+                if isinstance(loc, (list, tuple)) and loc and loc[-1] == "model":
+                    return "forecaster_old"
+        return None
+
+    # ---- attach-time look at a fork (Patch K3) -------------------------------------------------------
+    def resolve_forks(self, feed: KronosFeed, refs: list[str]) -> None:
+        """
+        Ask the forecaster about each fork reference once (`GET /models/resolve`), in a thread of its own so
+        that neither the strategy nor the hub's queue waits for it (the first look loads the fork, about
+        9 s). A refusal or an unreachable forecaster sets the fork problem of the blocks that use it now,
+        before their first forecast is due. Never raises; never changes the hub's own state.
+        """
+        if not refs:
+            return
+        thread = threading.Thread(
+            target=self._resolve, args=(feed, list(refs)), name="kronos-resolve", daemon=True
+        )
+        with self._cv:
+            self._resolvers = [t for t in self._resolvers if t.is_alive()]
+            self._resolvers.append(thread)
+        thread.start()
+
+    def wait_resolves(self, timeout: float = 5.0) -> None:
+        """
+        Wait for the running attach-time looks to end (tests).
+        """
+        with self._cv:
+            threads = list(self._resolvers)
+        for thread in threads:
+            thread.join(timeout=timeout)
+
+    def _resolve(self, feed: KronosFeed, refs: list[str]) -> None:
+        try:
+            for ref in refs:
+                code = self._resolve_one(ref)
+                if code is not None:
+                    feed._fork_problem_for(ref, code)
+        except Exception:
+            LOG.exception("looking up a Kronos fork failed")
+
+    def _resolve_one(self, ref: str) -> str | None:
+        path = "/models/resolve?" + urllib.parse.urlencode({"model": ref})
+        try:
+            status, data = self._transport("GET", path, None, RESOLVE_TIMEOUT_S)
+        except (OSError, TimeoutError):
+            return "forecaster_unreachable"
+        if status == 200:
+            return None if _echo_matches(data, ref) else "fork_answer_other"
+        code = self._fork_code(status, data)
+        if code is not None:
+            return code
+        return "forecaster_old" if status in (404, 405) else "forecaster_unreachable"
+
+    # ---- status ---------------------------------------------------------------------------------
     @property
     def problem(self) -> str | None:
         return self._problem
@@ -634,6 +825,7 @@ class KronosHub:
                 "last_ok_age_s": None if self._last_ok is None else round(now - self._last_ok, 1),
                 "feeds": len(self._feed_refs),
                 **self.counters,
+                **({"fork_refused": self._fork_refusals} if self._fork_refusals else {}),
             }
 
 
@@ -654,8 +846,6 @@ class KronosFeed:
         # Patch D44: block -> {"bar_type", "interval", "bar_ns", "trigger_ns"} of the series it reads;
         # empty = every block reads `bar_type` (a strategy of an older compiler)
         self.series: dict[int, dict[str, Any]] = {}
-        # blocks of a stored module that name another model than base: they never get a value
-        self.blocked: set[int] = set()
         self.already_due: set[tuple[int, int]] = set()  # (block, made_open) asked for past its time
         self.late = (
             0  # forecasts of this strategy that arrived after the evaluation that could use them
@@ -665,6 +855,114 @@ class KronosFeed:
         # being processed must not hide the one that is still the valid one for that bar
         self._latest: dict[int, list[tuple[int, float, float, float, float, float | None]]] = {}
         self.received = 0
+        # Patch K3: the Kronos forks of this strategy's blocks (empty for a strategy that names none, which
+        # is then served exactly as before). `models` holds the references of the fork blocks, `_blocked` the
+        # blocks whose reference is not valid (never asked), `_forks` the state of each fork block: a dict
+        # that is REPLACED, never changed, so the strategy's thread can read it while the hub writes it
+        self.models: dict[int, str] = {}
+        self._blocked: dict[int, str] = {}
+        self._forks: dict[int, dict[str, Any]] = {}
+        self._fork_lock = threading.Lock()
+        # blocks whose fork has been ANSWERED (a good answer or a refusal of the forecaster): the attach-time
+        # look is only a hint for the time before any answer, so it never changes such a block again
+        self._answered: set[int] = set()
+
+    def set_models(self, models: Any, blocks: Mapping[int, Any]) -> None:
+        """
+        Patch K3: called once by `attach` (trusted platform code, before any request): remember which blocks
+        name a fork. A value that is not a valid reference blocks its block (no request is ever made with
+        it) and shows as a problem; the base blocks of the strategy are not affected.
+        """
+        if not isinstance(models, Mapping):
+            models = {int(b): None for b in blocks}
+        for raw, ref in models.items():
+            try:
+                block = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if block not in blocks:
+                continue
+            if isinstance(ref, str) and FORK_REF_RE.fullmatch(ref):
+                self.models[block] = ref
+                self._forks[block] = self._fork_doc(ref, "ok", None, None)
+            else:
+                self._blocked[block] = "model_malformed"
+                self._forks[block] = self._fork_doc(
+                    str(ref)[:64] if isinstance(ref, str) else "",
+                    "problem",
+                    "model_malformed",
+                    self._now(),
+                )
+
+    def model_of(self, block: int) -> str | None:
+        """
+        The fork reference of a block, None for a block of the base model.
+        """
+        return self.models.get(block)
+
+    def blocked(self, block: int) -> bool:
+        return block in self._blocked
+
+    def _now(self) -> float:
+        return round(float(self.hub._wall()), 1)
+
+    @staticmethod
+    def _fork_doc(ref: str, state: str, code: str | None, since: float | None) -> dict[str, Any]:
+        return {
+            "model": ref,
+            "state": state,
+            "code": code,
+            "message": fork_reason(code) if code else "",
+            "since": since,
+        }
+
+    def _fork_problem_for(self, ref: str, code: str) -> None:
+        for block in [b for b, r in self.models.items() if r == ref]:
+            self._fork_problem(block, code, from_look=True)
+
+    def _fork_problem(self, block: int, code: str, from_look: bool = False) -> None:
+        """
+        Patch K3 (hub's thread): the fork of this block was refused or could not be asked. The block has no
+        value; the problem is logged when it starts (or changes), never once per refused request.
+        """
+        with self._fork_lock:
+            current = self._forks.get(block)
+            if current is None or block in self._blocked:
+                return
+            if from_look:
+                if block in self._answered:  # a check result never overrides an answer
+                    return
+            else:
+                self._answered.add(block)
+            if current["state"] == "problem" and current["code"] == code:
+                return
+            since = current["since"] if current["state"] == "problem" else self._now()
+            self._forks[block] = self._fork_doc(current["model"], "problem", code, since)
+            ref = current["model"]
+        self.hub._log(
+            logging.WARNING,
+            f"Kronos fork {ref.partition(':')[0]} of deployment {self.label} is not available to the "
+            f"forecaster ({fork_reason(code)}); its Kronos block has no forecast until it is",
+        )
+
+    def _fork_ok(self, block: int) -> None:
+        """
+        Patch K3 (hub's thread): a forecast of this fork block was answered and checked: the problem, if any,
+        is over (logged once).
+        """
+        with self._fork_lock:
+            current = self._forks.get(block)
+            if current is None or block in self._blocked:
+                return
+            self._answered.add(block)
+            if current["state"] != "problem":
+                return
+            self._forks[block] = self._fork_doc(current["model"], "ok", None, None)
+            ref = current["model"]
+        self.hub._log(
+            logging.INFO,
+            f"Kronos fork {ref.partition(':')[0]} of deployment {self.label} is available again",
+        )
 
     def submit(
         self,
@@ -677,8 +975,6 @@ class KronosFeed:
         bar_ns: int,
         rows: list[Row],
     ) -> None:
-        if block in self.blocked:
-            return
         self.hub.enqueue(self, block, open_ns, lookback, horizon, samples, seed, bar_ns, rows)
 
     def get(
@@ -695,6 +991,10 @@ class KronosFeed:
             kept.append((made, base, close, high, low, spread))
             kept.sort(key=lambda e: e[0])
             self._latest[b] = kept[-2:]
+        if self._forks:
+            doc = self._forks.get(block)
+            if doc is not None and doc["state"] == "problem":
+                return None  # Patch K3: a fork that is refused has no value (never an old one)
         for entry in reversed(self._latest.get(block, [])):
             if entry[0] < open_ns:
                 return entry
@@ -730,7 +1030,22 @@ class KronosFeed:
         return now_ns > self.usable_ns(block, made_open_ns, bar_ns)
 
     def problem(self) -> str | None:
-        return OTHER_MODEL if self.blocked else self.hub.problem
+        return self.hub.problem
+
+    def _fork_message(self) -> str | None:
+        """
+        The refused forks in one plain sentence each, or None. It goes into the status of the deployment, which
+        is shown on the page: a fork that gives no forecast must be seen there.
+        """
+        refused = {
+            doc["model"].partition(":")[0]: doc["message"]
+            for _block, doc in sorted(self._forks.items())
+            if doc["state"] == "problem"
+        }
+        return (
+            "; ".join(f"model {name} is not available ({why})" for name, why in refused.items())
+            or None
+        )
 
     def _deliver(self, block: int, made_open_ns: int, base: float, summary: Summary) -> None:
         # called from the hub's thread (or the submitting thread for a cached answer): append only
@@ -741,7 +1056,7 @@ class KronosFeed:
         """
         A small read-only snapshot for the deployment status (safe from any thread).
         """
-        problem = self.problem()
+        problem = self.hub.problem or self._fork_message()
         return {
             "state": "unavailable" if problem else "ok",
             "message": problem or "",
@@ -764,6 +1079,12 @@ class KronosFeed:
                     ),
                 }
                 if self.series
+                else {}
+            ),
+            # Patch K3: only a strategy that names a Kronos fork has this part
+            **(
+                {"forks": {str(b): dict(doc) for b, doc in sorted(self._forks.items())}}
+                if self._forks
                 else {}
             ),
         }
@@ -819,6 +1140,22 @@ def hub_status() -> dict[str, Any] | None:
     """
     hub = _HUB
     return hub.status() if hub is not None else None
+
+
+# the engine Single publishes no forecast status of its own per strategy, so it cannot say "ok" about a fork
+SINGLE_ENGINE_FORK_MESSAGE = (
+    "This strategy uses a model you trained. It needs the deployment engine Multi. Here Zevs cannot "
+    "tell you whether its forecasts arrive."
+)
+
+
+def uses_fork() -> bool:
+    """Whether a strategy of this process forecasts with a trained model."""
+    hub = _HUB
+    if hub is None:
+        return False
+    with hub._cv:
+        return any(feed.models for feed in hub._feed_refs)
 
 
 def feed_status(strategy: Any) -> dict[str, Any] | None:
@@ -916,13 +1253,20 @@ def attach(
             str(deployment["bar_type"]),
         )
         feed.series = series
+        # Patch K3: the module of a strategy that names a Kronos fork lists it (`models` is absent from the
+        # plan of every other module, also of every module compiled before this patch)
         models = plan.get("models")
         if models:
-            named = models if isinstance(models, Mapping) else blocks
-            feed.blocked = {int(block) for block in named}
-            LOG.error("ALERT: %s on %s: %s", feed.label, instrument_id, OTHER_MODEL)
+            feed.set_models(models, blocks)
         set_fn(feed, every)
         strategy._kronos_feed = feed
+        if feed.models:
+            LOG.info(
+                "Kronos fork block(s) of %s: %s",
+                deployment.get("instrument_id"),
+                ", ".join(sorted({r.partition(":")[0] for r in feed.models.values()})),
+            )
+            the_hub.resolve_forks(feed, sorted(set(feed.models.values())))
         LOG.info(
             "Kronos forecast block(s) of %s on %s: refreshed every %s bars (%s)",
             deployment.get("instrument_id"),

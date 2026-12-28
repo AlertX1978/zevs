@@ -39,8 +39,12 @@ refused (`409 multi_instrument_needs_multi_engine`).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import logging
+import os
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -207,6 +211,26 @@ def _older_compile_message(stored: int | None) -> str:
     )
 
 
+log = logging.getLogger("platform")
+
+NOT_WRITTEN = (  # Stop all
+    "Zevs could not write to its disk, so it could not stop everything. What was not stopped goes on "
+    "and can open new positions. To end it now, stop Zevs in Docker Desktop first, then close the "
+    "positions on Bybit. Then free some space."
+)
+STOP_NOT_WRITTEN = (
+    "Zevs could not write to its disk, so nothing was changed. The strategy and its stop loss go on, "
+    "and it can open a new position. To end it now, stop Zevs in Docker Desktop first, then close the "
+    "position on Bybit. Then free some space."
+)
+FLATTEN_NOT_WRITTEN = (
+    "Zevs could not write to its disk, so nothing was changed. The strategy and its stop loss go on. "
+    "To close now, press Stop, then close the position on Bybit. Then free some space."
+)
+STOPPED_NOT_RECORDED = "It is stopped. The list shows it as active until there is free disk space."
+NOT_STARTED = "it could not be written to the trading node"
+
+
 class DeployError(Exception):
     """
     A refused deployment (maps to an HTTP error with a machine-readable code).
@@ -223,6 +247,24 @@ class DeployError(Exception):
 
     def to_json(self) -> dict[str, Any]:
         return {"error": self.code, "message": self.message, **self.extra}
+
+
+def _not_written(exc: BaseException, message: str = NOT_WRITTEN) -> DeployError:
+    """An order (Stop, Flatten, Kill) that could not be written: nothing changed."""
+    log.error("the order could not be written: %s", exc)
+    return DeployError(503, "disk_write_failed", message)
+
+
+def _not_started(exc: BaseException, goes_on: bool) -> DeployError:
+    """A Deploy or Resume that a full disk stopped: nothing new runs."""
+    log.error("a deployment could not be written: %s", exc)
+    text = (
+        "Zevs could not write to its disk, so it did not start the strategy. "
+        "Free some space, then try again."
+    )
+    if goes_on:
+        text += " The strategy that was running goes on."
+    return DeployError(503, "disk_write_failed", text)
 
 
 def _fmt_duration(seconds: int) -> str:
@@ -321,6 +363,8 @@ class DeploymentService:
         self.engine_resolver: Callable[[], str] | None = None
         self.migration_note: str | None = None
         self._kill_lock = threading.RLock()
+        # stops done on the node whose row could not be written yet: id -> reason
+        self._unrecorded: dict[str, str | None] = {}
         # The active mode from the platform settings (None: legacy, the request names the
         # environment itself and the node takes its mode from .env).
         self.active_mode = active_mode
@@ -365,17 +409,17 @@ class DeploymentService:
         into `active/`; with the single engine report manifests the multi engine left behind. Called at
         construction and again once the settings resolver is wired (the engine may come from there).
         """
-        if self.engine == "multi":
-            note = manifest_lib.migrate_legacy(self.dir)
-        elif manifest_lib.list_deployment_files(self.dir):
+        self._finish_publish()
+        note = manifest_lib.migrate_legacy(self.dir) if self.engine == "multi" else None
+        self._finish_rows()
+        self._remove_ended_files()
+        if self.engine != "multi" and manifest_lib.list_deployment_files(self.dir):
             # rolled back from the multi engine with manifests left behind: the single node ignores them
             note = (
                 f"{len(manifest_lib.list_deployment_files(self.dir))} manifest file(s) of the multi "
                 "engine remain in active/ and are ignored by the single engine; stop those deployments "
                 "(or delete the files) before running it"
             )
-        else:
-            note = None
         if note:
             self.migration_note = note
 
@@ -466,8 +510,10 @@ class DeploymentService:
         """
         self._audit(action, detail)
 
-    def _audit(self, action: str, detail: dict[str, Any]) -> None:
-        self.db.audit("platform-api", action, detail)
+    def _audit(self, action: str, detail: dict[str, Any], *, order: bool = False) -> None:
+        """`order`: the line of a Stop, Flatten or Kill, which never fails because of it."""
+        save = self.db.audit_if_possible if order else self.db.audit
+        save("platform-api", action, detail)
         line = json.dumps({"ts": time.time(), "action": action, **detail}, default=str)
         try:
             with (self.dir / "audit.jsonl").open("a") as handle:
@@ -718,6 +764,7 @@ class DeploymentService:
         `reuse_stored` (flatten / resume of the ACTIVE deployment) publishes the stored module of
         the version instead of recompiling it, so a later compiler upgrade can never make an
         emergency flatten fail with `hash_mismatch`; the stored code is still hash-verified.
+        A new request with `flatten_only` takes the stored module in the same way: it only closes.
         """
         req = req.model_copy(update={"environment": self.resolve_environment(req, node_status)})
         requested = self._requested_instruments(req)
@@ -741,7 +788,7 @@ class DeploymentService:
         refused = None if req.flatten_only else kronos.refused_model(json.loads(row["graph_json"]))
         if refused:
             raise DeployError(422, kronos.MODEL_REFUSED_CODE, refused)
-        if reuse_stored:
+        if reuse_stored or req.flatten_only:
             code = row["code"] or ""
             digest = hashlib.sha256(code.encode()).hexdigest()
             if not row["compile_ok"] or not code or digest != row["code_sha256"]:
@@ -816,10 +863,11 @@ class DeploymentService:
                 problems.append(
                     {"code": "bad_market", "instrument_id": coin, "message": str(exc.detail)}
                 )
-        if len(instruments) > 1 and not reuse_stored:
+        if len(instruments) > 1 and not reuse_stored and not req.flatten_only:
             problems.extend(self._registry_problems(instruments))
         self._raise_problems(problems, len(instruments))
-        if not reuse_stored:  # Patch D45c: a flatten / resume publishes what already runs
+        # Patch D45c: a flatten / resume publishes what already runs; an exit is never refused for it
+        if not reuse_stored and not req.flatten_only:
             self._check_feeds(info, instruments, req.environment, node_status)
         bar_type = bar_type_for(instrument_id, info["interval"])
         places_orders = bool(info["places_orders"])
@@ -881,23 +929,25 @@ class DeploymentService:
         # Patch D63: no typed phrase for a mainnet deployment; the node/key gates below (keys, the
         # real-money switch, the size limits above) are what protects it
         self._check_node(req, node_status, orders_enabled, now)
-        if not reuse_stored:
+        if not reuse_stored and not req.flatten_only:
             self._check_node_features(info, node_status)
         second_bars = None
         if is_second_interval(info["interval"]):
             # Patch D73 round 2: a flatten never looks at recording (an emergency flatten is never refused); a
             # fresh deploy and a resume of an order-placing or dry-run deployment look at the SAVED value too
-            check_saved = not reuse_stored or not req.flatten_only
+            check_saved = not req.flatten_only
             for coin in instruments:  # every coin must record the interval (the first refusal wins)
                 checked = self._second_bars(
                     info,
                     coin,
                     node_status,
-                    check_recording=not reuse_stored,
+                    check_recording=not reuse_stored and not req.flatten_only,
                     check_saved=check_saved,
                 )
                 second_bars = second_bars or checked
-        sizing_leverage = self._effective_leverage(req, node_status, reuse_stored=reuse_stored)
+        sizing_leverage = self._effective_leverage(
+            req, node_status, reuse_stored=reuse_stored or req.flatten_only
+        )
         if reuse_stored:
             # flatten / resume publish the stored module with the values it already runs with: never
             # refused by checks of a newer compiler (they are shape-checked by the manifest and checked
@@ -905,7 +955,9 @@ class DeploymentService:
             inputs = dict(req.inputs)
         else:
             inputs, problem = check_input_values(info.get("inputs", []), req.inputs)
-            problem = problem or check_input_combination(json.loads(row["graph_json"]), inputs)
+            if not problem and not req.flatten_only:
+                # today's rules for a new start; the stored module checks its own values again
+                problem = check_input_combination(json.loads(row["graph_json"]), inputs)
             if problem:
                 raise DeployError(422, "bad_inputs", problem)
 
@@ -1551,6 +1603,7 @@ class DeploymentService:
         reuse_stored: bool = False,
         state_id: str | None = None,
         replaces: str | None = None,
+        order: bool = False,
     ) -> dict[str, Any]:
         """
         Publish a deployment manifest (or only validate, with `validate_only`).
@@ -1558,7 +1611,11 @@ class DeploymentService:
         `replaces` (flatten / resume, multi engine) is the active deployment this one takes the place
         of: it is superseded and its manifest removed. Any other deployment on the same instrument
         refuses the request.
+
+        `order` (Flatten): a full disk leaves either the old deployment or the new one, and the audit
+        lines do not stop it.
         """
+        self._finish_rows()
         try:
             plan = self.prepare(
                 req, node_status, reuse_stored=reuse_stored, state_id=state_id, replaces=replaces
@@ -1573,6 +1630,7 @@ class DeploymentService:
                     "code": exc.code,
                     "message": exc.message,
                 },
+                order=order,
             )
             raise
         manifest = plan["manifest"]
@@ -1592,61 +1650,56 @@ class DeploymentService:
                 },
             }
         now = time.time()
-        if self.engine == "multi":
-            sha = manifest_lib.write_deployment(self.dir, manifest)
-            if replaces:
-                # the new manifest is published first, then the old one removed: the node's
-                # Controller sees one slot with two files for a moment and keeps the newer
-                manifest_lib.remove_deployment(self.dir, replaces)
-                self.db.execute(
-                    "UPDATE deployments SET state='superseded', stopped_at=?, stop_reason='replaced "
-                    "by a new deployment' WHERE id=? AND state='active' AND node=?",
-                    (now, replaces, self.node),
-                )
-        else:
-            sha = manifest_lib.write_manifest(self.dir, manifest)
+
+        def insert(sha: str) -> None:
             self.db.execute(
-                "UPDATE deployments SET state='superseded', stopped_at=?, stop_reason='replaced by "
-                "a new deployment' WHERE state='active' AND node=?",
-                (now, self.node),
+                "INSERT INTO deployments (id, strategy_id, strategy_version, strategy_name, code_sha256, "
+                "environment, instrument_id, risk_json, dry_run, places_orders, manifest_sha256, state, "
+                "created_at, flatten_only, sizing_leverage, inputs_json, state_id, instruments_json, label, "
+                "node) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    manifest["deployment_id"],
+                    req.strategy_id,
+                    plan["strategy_version"],
+                    manifest["strategy"]["name"],
+                    manifest["strategy"]["module_sha256"],
+                    req.environment,
+                    manifest["instrument_id"],
+                    # Patch D80: the stored risk is what the user asked for (a resume builds a request from it); the
+                    # market-order maximum is read from the registry again on every deploy and resume
+                    json.dumps(
+                        {k: v for k, v in manifest["risk"].items() if k != "max_market_qty"}
+                    ),
+                    1 if req.dry_run else 0,
+                    1 if plan["places_orders"] else 0,
+                    sha,
+                    "active",
+                    now,
+                    1 if req.flatten_only else 0,
+                    float(manifest["sizing_leverage"]),
+                    json.dumps(manifest["inputs"]) if manifest.get("inputs") else None,
+                    manifest["state_id"],
+                    json.dumps(
+                        [
+                            {k: v for k, v in i.items() if k not in ("bar_type", "max_market_qty")}
+                            for i in manifest["instruments"]
+                        ]
+                    )
+                    if manifest.get("instruments")
+                    else None,
+                    manifest.get("label"),
+                    self.node,
+                ),
             )
-        self.db.execute(
-            "INSERT INTO deployments (id, strategy_id, strategy_version, strategy_name, code_sha256, "
-            "environment, instrument_id, risk_json, dry_run, places_orders, manifest_sha256, state, "
-            "created_at, flatten_only, sizing_leverage, inputs_json, state_id, instruments_json, label, "
-            "node) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (
-                manifest["deployment_id"],
-                req.strategy_id,
-                plan["strategy_version"],
-                manifest["strategy"]["name"],
-                manifest["strategy"]["module_sha256"],
-                req.environment,
-                manifest["instrument_id"],
-                # Patch D80: the stored risk is what the user asked for (a resume builds a request from it); the
-                # market-order maximum is read from the registry again on every deploy and resume
-                json.dumps({k: v for k, v in manifest["risk"].items() if k != "max_market_qty"}),
-                1 if req.dry_run else 0,
-                1 if plan["places_orders"] else 0,
-                sha,
-                "active",
-                now,
-                1 if req.flatten_only else 0,
-                float(manifest["sizing_leverage"]),
-                json.dumps(manifest["inputs"]) if manifest.get("inputs") else None,
-                manifest["state_id"],
-                json.dumps(
-                    [
-                        {k: v for k, v in i.items() if k not in ("bar_type", "max_market_qty")}
-                        for i in manifest["instruments"]
-                    ]
-                )
-                if manifest.get("instruments")
-                else None,
-                manifest.get("label"),
-                self.node,
-            ),
+
+        superseded = (
+            "UPDATE deployments SET state='superseded', stopped_at=?, stop_reason='replaced by a new "
+            "deployment' WHERE state='active' AND node=?"
         )
+        if order:
+            sha = self._publish_order(manifest, insert, replaces, superseded, now)
+        else:
+            sha = self._publish_deploy(manifest, insert, replaces, now)
         self._audit(
             "deploy",
             {
@@ -1676,6 +1729,7 @@ class DeploymentService:
                 "orders_enabled": plan["orders_enabled"],
                 "manifest_sha256": sha,
             },
+            order=True,
         )
         return {
             "validated": True,
@@ -1691,6 +1745,376 @@ class DeploymentService:
             ),
         }
 
+    def _mark_stopped(self, reason: str | None, deployment_id: str | None) -> None:
+        """The active row `deployment_id` (None: every active row of this node) is stopped."""
+        sql = (
+            "UPDATE deployments SET state='stopped', stopped_at=?, stop_reason=? "
+            "WHERE state='active' AND node=?"
+        )
+        params: tuple[Any, ...] = (time.time(), reason or "stopped from the platform", self.node)
+        if deployment_id is not None:
+            sql, params = sql + " AND id=?", (*params, deployment_id)
+        self.db.execute(sql, params)
+
+    def _stage(self, manifest: dict[str, Any]) -> tuple[Path, Path, str]:
+        """
+        Writes a manifest next to its place under a name the node does not read: the space is taken before
+        anything changes, and publishing it is a rename. Returns (staged, target, sha).
+        """
+        payload = json.dumps(manifest_lib.validate_manifest(manifest), indent=2, sort_keys=True)
+        if self.engine == "multi":
+            target = manifest_lib.deployment_path(self.dir, manifest["deployment_id"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            target = manifest_lib.manifest_path(self.dir)
+        staged = target.with_name(f".{target.name}.order")
+        try:
+            staged.write_text(payload)
+        except OSError:
+            with contextlib.suppress(OSError):
+                staged.unlink()
+            raise
+        return staged, target, manifest_lib.sha256_text(payload)
+
+    def _put(self, manifest: dict[str, Any]) -> str:
+        """Writes a manifest to its place (staged, then renamed); returns its sha."""
+        staged, target, sha = self._stage(manifest)
+        try:
+            os.replace(staged, target)
+        finally:
+            with contextlib.suppress(OSError):
+                staged.unlink()
+        return sha
+
+    def _publish_deploy(
+        self,
+        manifest: dict[str, Any],
+        insert: Callable[[str], None],
+        replaces: str | None,
+        now: float,
+    ) -> str:
+        """
+        Deploy and Resume: the manifest staged, the new row written, the manifest renamed into place, and
+        only then the replaced one ended. So the node never runs what the page does not show, and a full
+        disk never ends the strategy that was running. Until the last step two rows can be active.
+        """
+        multi = self.engine == "multi"
+        goes_on = replaces is not None
+        try:
+            before = [r["id"] for r in self.active() if not multi or r["id"] == replaces]
+            goes_on = bool(before)
+            staged, target, sha = self._stage(manifest)
+        except (sqlite3.Error, OSError) as exc:
+            raise _not_started(exc, goes_on) from exc
+        try:
+            try:
+                insert(sha)  # the replaced one keeps its row until its place is taken
+            except (sqlite3.Error, OSError) as exc:
+                raise _not_started(exc, goes_on) from exc
+            try:
+                os.replace(staged, target)
+            except OSError as exc:
+                self._record_stop(NOT_STARTED, [manifest["deployment_id"]])
+                raise _not_started(exc, goes_on) from exc
+        finally:
+            with contextlib.suppress(OSError):
+                staged.unlink()
+        if multi and replaces:
+            try:
+                self._remove_file(replaces)
+            except OSError as exc:  # the node keeps the newer; it is removed at the next check
+                log.error("the replaced manifest could not be removed: %s", exc)
+        self._supersede(before, now)
+        return sha
+
+    def _supersede(self, ids: list[str], now: float | None = None) -> None:
+        """Rows replaced by a new deployment. One that cannot be written is left to `_finish_rows`."""
+        for old in ids:
+            try:
+                self.db.execute(
+                    "UPDATE deployments SET state='superseded', stopped_at=?, stop_reason='replaced by "
+                    "a new deployment' WHERE id=? AND state='active' AND node=?",
+                    (now or time.time(), old, self.node),
+                )
+            except (sqlite3.Error, OSError) as exc:
+                log.error("%s could not be marked as replaced yet: %s", old, exc)
+
+    def _finish_rows(self) -> None:
+        """
+        Rows that could not be written before. Then, of two active rows for one place, the one the node
+        does not run is ended. Never ends a row whose manifest the node runs. Never raises.
+        """
+        for deployment_id, reason in list(self._unrecorded.items()):
+            self._record_stop(reason, [deployment_id])
+        try:
+            multi = self.engine == "multi"
+            rows = {r["id"]: r for r in self.active()}
+            coins = [c for r in rows.values() for c in r["instruments"]]
+            if len(rows) < 2 or (multi and len(coins) == len(set(coins))):
+                return
+            files: dict[str, str | None] = {}  # what the node reads -> what it replaces
+            in_folder = manifest_lib.list_deployment_files(self.dir)
+            # Keep this: at construction the engine of the settings is not known yet, so "single" may be
+            # wrong. Judged by active.json alone, a multi strategy in active/ would be ended though it runs.
+            if not multi and in_folder:
+                return
+            if multi:
+                for path in in_folder:
+                    entry = manifest_lib.read_deployment_file(path, path.stem)
+                    if entry and entry.manifest and path.stem in rows:
+                        files[path.stem] = entry.manifest.get("replaces")
+            legacy = self._legacy_id()
+            if legacy in rows:
+                files.setdefault(legacy, None)
+            runs = [i for i in files if i not in files.values()]
+            for deployment_id, row in rows.items():
+                if deployment_id in runs:
+                    continue
+                for other in runs:
+                    if multi and not set(row["instruments"]) & set(rows[other]["instruments"]):
+                        continue
+                    if row["created_at"] > rows[other]["created_at"]:
+                        self._record_stop(NOT_STARTED, [deployment_id])  # the older one goes on
+                    else:
+                        self._supersede([deployment_id])
+                    break
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            log.error("the replaced deployments could not be read: %s", exc)
+
+    def _finish_publish(self) -> None:
+        """
+        At the start: a staged manifest whose row is active (the API ended before the rename) is put in
+        place, or, when that fails, its row is stopped. Any other staged file is removed. Never raises.
+        """
+        single = manifest_lib.manifest_path(self.dir)
+        multi = sorted(manifest_lib.active_dir(self.dir).glob(".*.json.order"))
+        for staged in [single.with_name(f".{single.name}.order"), *multi]:
+            try:
+                sha = manifest_lib.sha256_text(staged.read_text())
+                row = self.db.one(
+                    "SELECT id FROM deployments WHERE manifest_sha256=? AND state='active' AND node=?",
+                    (sha, self.node),
+                )
+                if row is not None:
+                    try:
+                        os.replace(staged, staged.with_name(staged.name[1 : -len(".order")]))
+                    except OSError:
+                        self._record_stop(NOT_STARTED, [row["id"]])
+                        raise
+                    log.warning("finished publishing the deployment %s", row["id"])
+            except FileNotFoundError:
+                continue
+            except sqlite3.Error as exc:  # kept for the next start
+                log.error("a staged manifest could not be compared with its row: %s", exc)
+                continue
+            except (OSError, ValueError) as exc:
+                log.error("a staged manifest could not be put in place: %s", exc)
+            with contextlib.suppress(OSError):
+                staged.unlink()
+
+    # ---- the manifests of one deployment ----------------------------------------------------
+    def _legacy_id(self) -> str | None:
+        """The deployment in `active.json` (the multi node runs it too until it is migrated)."""
+        try:
+            raw = json.loads(manifest_lib.manifest_path(self.dir).read_text())
+        except (FileNotFoundError, ValueError):
+            return None
+        if not isinstance(raw, dict) or raw.get("action") != "deploy":
+            return None
+        return str(raw.get("deployment_id") or "") or None
+
+    def _remove_file(self, deployment_id: str) -> bool:
+        """
+        Multi engine: removes every manifest of this deployment that the node reads. First those it
+        `replaces` (oldest first): without their successor the node would run them again. If one of them
+        cannot be removed, this raises and the newer ones stay.
+        """
+        chain = [deployment_id]
+        while True:
+            entry = manifest_lib.read_deployment_file(
+                manifest_lib.deployment_path(self.dir, chain[-1]), chain[-1]
+            )
+            older = ((entry and entry.manifest) or {}).get("replaces")
+            if not older or older in chain:  # `in chain`: a circle must end
+                break
+            chain.append(older)
+        for older in reversed(chain[1:]):
+            if self._remove_one(older):
+                log.warning("removed the replaced manifest of %s", older)
+        return self._remove_one(deployment_id)
+
+    def _remove_one(self, deployment_id: str) -> bool:
+        removed = manifest_lib.remove_deployment(self.dir, deployment_id)
+        if self._legacy_id() == deployment_id:
+            manifest_lib.manifest_path(self.dir).unlink(missing_ok=True)
+            removed = True
+        return removed
+
+    def _has_row(self, deployment_id: str) -> bool:
+        row = self.db.one("SELECT id FROM deployments WHERE id=?", (deployment_id,))
+        return row is not None
+
+    def _remove_flatten_leftovers(self, coins: list[str]) -> None:
+        """
+        After a Stop (multi): a flatten-only manifest of these coins that has no row (the API ended while
+        it was published) is removed too. A full strategy without a row is never removed here. Never raises.
+        """
+        for path in manifest_lib.list_deployment_files(self.dir):
+            try:
+                entry = manifest_lib.read_deployment_file(path, path.stem)
+                if entry is None or entry.manifest is None or not entry.manifest["flatten_only"]:
+                    continue
+                its = {i["instrument_id"] for i in manifest_lib.instances_of(entry.manifest)}
+                if not its <= set(coins) or self._has_row(path.stem):
+                    continue
+                manifest_lib.remove_deployment(self.dir, path.stem)
+                log.warning("removed the flatten-only manifest without a row %s", path.stem)
+                self._audit(
+                    "ended_manifest_removed",
+                    {"deployment": path.stem, "state": "no_row"},
+                    order=True,
+                )
+            except (sqlite3.Error, OSError) as exc:
+                log.error("the manifest %s could not be checked: %s", path.stem, exc)
+
+    def unlisted(self, node_status: dict[str, Any] | None) -> list[dict[str, Any]]:
+        """Deployments the node reports as running that have no row at all (for example a restored database)."""
+        age = node_status_age(node_status)
+        if age is None or age > NODE_STATUS_MAX_AGE_SECS:
+            return []
+        if (node_status.get("engine") or "single") == "multi":
+            records = node_status.get("deployments") or []
+            running = ("loading", "loaded", "paused_restart", "kill_incomplete")
+        else:
+            records = [node_status.get("deployment")]
+            running = ("loaded", "paused_restart")
+        found: dict[str, list[str]] = {}
+        for record in records:
+            if not isinstance(record, dict) or record.get("state") not in running:
+                continue
+            deployment_id = str(record.get("id") or "").split(":")[0]
+            if not manifest_lib.DEPLOYMENT_ID_RE.fullmatch(deployment_id):
+                continue
+            if self._has_row(deployment_id):
+                continue
+            coins = found.setdefault(deployment_id, [])
+            if record.get("instrument_id"):
+                coins.append(str(record["instrument_id"]))
+        return [{"id": k, "instrument_ids": v, "node": self.node} for k, v in found.items()]
+
+    def _publish_order(
+        self,
+        manifest: dict[str, Any],
+        insert: Callable[[str], None],
+        replaces: str | None,
+        superseded: str,
+        now: float,
+    ) -> str:
+        """
+        Flatten: the new manifest staged, the rows changed and the manifest put in place inside one
+        transaction, COMMIT last. So the rows never say "replaced" while the node still runs the old one in full.
+        A failure after the rename is undone by file only (that needs no space). An API that ends between
+        the two leaves the old rows and the flatten-only manifest, which enters nothing.
+        """
+        multi = self.engine == "multi"
+        staged, target, sha = self._stage(manifest)
+        kept = target.with_name(f".{target.name}.before")
+        published = False
+        back = False  # single engine: there is an old manifest to go back to
+        try:
+            if not multi:
+                kept.unlink(missing_ok=True)
+                if target.exists():
+                    try:
+                        os.link(target, kept)  # needs no space
+                    except OSError:
+                        kept.write_bytes(target.read_bytes())
+                    back = True
+            before = [r["id"] for r in self.active() if not multi or r["id"] == replaces]
+            with self.db.transaction():
+                for old in before:
+                    self.db.execute(superseded + " AND id=?", (now, self.node, old))
+                insert(sha)
+                os.replace(staged, target)
+                published = True
+        except BaseException:
+            if published:
+                try:
+                    if back:
+                        os.replace(kept, target)
+                    else:
+                        target.unlink()
+                except OSError as exc:
+                    log.error("the flatten-only manifest could not be taken back: %s", exc)
+            raise
+        finally:
+            for path in (staged, kept):
+                with contextlib.suppress(OSError):
+                    path.unlink()
+        if multi and replaces:
+            try:
+                self._remove_file(replaces)
+            except OSError as exc:  # the node keeps the newer; it is removed at the next check
+                log.error("the replaced manifest could not be removed: %s", exc)
+        return sha
+
+    # ---- orders whose row or file could not be finished -------------------------------------
+    def _record_stop(self, reason: str | None, ids: list[str]) -> bool:
+        """
+        Rows of deployments the node no longer runs. One that cannot be written is remembered and tried
+        again at the next check; the page shows it as active until then. True when all are written.
+        """
+        done = True
+        for deployment_id in ids:
+            try:
+                self._mark_stopped(reason, deployment_id)
+                self._unrecorded.pop(deployment_id, None)
+            except (sqlite3.Error, OSError) as exc:
+                log.error("the stop of %s could not be recorded yet: %s", deployment_id, exc)
+                self._unrecorded[deployment_id] = reason
+                done = False
+        return done
+
+    def _remove_ended_files(self) -> None:
+        """
+        Removes each manifest of `active/` whose row on this node says "stopped" or "superseded": it
+        completes an order already given, which the page shows as done. Never a file without a row or
+        whose row cannot be read. Never raises.
+        """
+        multi = self.engine == "multi"
+        ids = [path.stem for path in manifest_lib.list_deployment_files(self.dir)]
+        if multi:
+            try:
+                legacy = self._legacy_id()
+                if legacy and legacy not in ids:
+                    ids.append(legacy)
+            except OSError as exc:
+                log.error("active.json could not be read: %s", exc)
+        for deployment_id in ids:
+            try:
+                row = self.db.one(
+                    "SELECT state FROM deployments WHERE id=? AND node=?",
+                    (deployment_id, self.node),
+                )
+                if row is None or row["state"] not in ("stopped", "superseded"):
+                    continue
+                if multi:
+                    removed = self._remove_file(deployment_id)
+                else:
+                    removed = manifest_lib.remove_deployment(self.dir, deployment_id)
+                if not removed:
+                    continue
+                log.warning(
+                    "removed the manifest of the %s deployment %s", row["state"], deployment_id
+                )
+                self._audit(
+                    "ended_manifest_removed",
+                    {"deployment": deployment_id, "state": row["state"]},
+                    order=True,
+                )
+            except (sqlite3.Error, OSError) as exc:
+                log.error("the ended deployment %s could not be cleaned up: %s", deployment_id, exc)
+
     def resume(
         self,
         deployment_id: str,
@@ -1703,6 +2127,7 @@ class DeploymentService:
         restart; the route stays for a deployment an older node still reports as paused. No phrase.
         All deploy gates run again.
         """
+        self._finish_rows()
         row = self.db.one(
             "SELECT * FROM deployments WHERE id=? AND state='active' AND node=?",
             (deployment_id, self.node),
@@ -1737,6 +2162,7 @@ class DeploymentService:
         self._audit(
             "resume",
             {"resumed_deployment": deployment_id, "new_deployment": result["deployment"]["id"]},
+            order=True,
         )
         return result
 
@@ -1814,10 +2240,13 @@ class DeploymentService:
                 "the node does not report this deployment (it may still be loading): stop it instead",
             )
         wanted = new_id()
-        with self._kill_lock:
-            doc = manifest_lib.write_kill_request(
-                self.dir, deployment_id, wanted, _utc_now(), (reason or "")[:200]
-            )
+        try:
+            with self._kill_lock:
+                doc = manifest_lib.write_kill_request(
+                    self.dir, deployment_id, wanted, _utc_now(), (reason or "")[:200]
+                )
+        except OSError as exc:
+            raise _not_written(exc, FLATTEN_NOT_WRITTEN) from exc  # true for a Kill too
         if doc["kill_id"] == wanted:
             self._audit(
                 "kill_requested",
@@ -1827,6 +2256,7 @@ class DeploymentService:
                     "environment": row["environment"],
                     "reason": reason,
                 },
+                order=True,
             )
         return {
             "kill_id": doc["kill_id"],
@@ -1853,8 +2283,11 @@ class DeploymentService:
         if request is None:
             return self._kill_from_audit(deployment_id)
         if row["state"] != "active":
-            # stopped some other way while the request waited: the request means nothing any more
-            manifest_lib.remove_kill_request(self.dir, deployment_id)
+            # ended. The request goes only after the manifest: a node that starts again with the manifest
+            # alone would run the killed strategy
+            path = manifest_lib.deployment_path(self.dir, deployment_id)
+            if not path.exists() and self._legacy_id() != deployment_id:
+                manifest_lib.remove_kill_request(self.dir, deployment_id)
             return self._kill_from_audit(deployment_id)
         kill_id = request["kill_id"]
         records = self._kill_records(node_status, deployment_id)
@@ -1894,13 +2327,22 @@ class DeploymentService:
                 "SELECT * FROM deployments WHERE id=? AND node=?", (deployment_id, self.node)
             )
             if fresh is not None and fresh["state"] == "active":
-                self.db.execute(
-                    "UPDATE deployments SET state='stopped', stopped_at=?, stop_reason=? "
-                    "WHERE id=? AND state='active' AND node=?",
-                    (time.time(), "killed (emergency stop)", deployment_id, self.node),
-                )
-                self._audit("kill", {"deployment": deployment_id, **report})
-            manifest_lib.remove_deployment(self.dir, deployment_id)
+                try:
+                    self.db.execute(
+                        "UPDATE deployments SET state='stopped', stopped_at=?, stop_reason=? "
+                        "WHERE id=? AND state='active' AND node=?",
+                        (time.time(), "killed (emergency stop)", deployment_id, self.node),
+                    )
+                except (sqlite3.Error, OSError) as exc:
+                    # the kill is done; request and manifest stay, so the row is finished later
+                    log.error("the killed deployment could not be recorded yet: %s", exc)
+                    return {"state": "done", **report}
+                self._audit("kill", {"deployment": deployment_id, **report}, order=True)
+            try:
+                self._remove_file(deployment_id)
+            except OSError as exc:  # the request stays too; removed at the next check
+                log.error("the killed deployment's manifest could not be removed: %s", exc)
+                return {"state": "done", **report}
             manifest_lib.remove_kill_request(self.dir, deployment_id)
         return {"state": "done", **report}
 
@@ -1917,7 +2359,8 @@ class DeploymentService:
         records = self._kill_records(node_status, deployment_id)
         if any((r.get("kill") or {}).get("state") == "incomplete" for r in records):
             report = self._kill_report(deployment_id, request, records)
-            self._audit("kill", {"deployment": deployment_id, **report, "state": "incomplete"})
+            line = {"deployment": deployment_id, **report, "state": "incomplete"}
+            self._audit("kill", line, order=True)
         manifest_lib.remove_kill_request(self.dir, deployment_id)
 
     @staticmethod
@@ -1975,6 +2418,8 @@ class DeploymentService:
         Finalise every kill the node has finished (the client that asked may be gone). Never raises.
         """
         done: list[str] = []
+        self._finish_rows()
+        self._remove_ended_files()
         for request in manifest_lib.list_kill_requests(self.dir):
             try:
                 if self.kill_progress(request["deployment_id"], node_status)["state"] == "done":
@@ -1985,6 +2430,23 @@ class DeploymentService:
                 continue
         return done
 
+    def _unlisted_manifest(self, deployment_id: str) -> dict[str, Any] | None:
+        """
+        The manifest of an id without any row that the node reads (None: the id has a row, or there is
+        no manifest of it). An unreadable one gives an empty document.
+        """
+        if not manifest_lib.DEPLOYMENT_ID_RE.fullmatch(deployment_id):
+            return None
+        if self._has_row(deployment_id):
+            return None
+        path = manifest_lib.deployment_path(self.dir, deployment_id)
+        if path.exists():
+            entry = manifest_lib.read_deployment_file(path, deployment_id)
+            return (entry.manifest if entry else None) or {}
+        if self._legacy_id() != deployment_id:
+            return None
+        return json.loads(manifest_lib.manifest_path(self.dir).read_text())
+
     def _stop_target(self, req: StopRequest, deployment_id: str | None) -> dict[str, Any] | None:
         """
         The deployment a stop / flatten acts on. The single engine has one active deployment. With
@@ -1992,7 +2454,13 @@ class DeploymentService:
         (the old endpoint) and several are refused as ambiguous.
         """
         if self.engine != "multi":
-            return self.current()
+            # with two active rows (a replacement not finished) the one active.json runs
+            runs = self._legacy_id()
+            row = self.db.one(
+                "SELECT * FROM deployments WHERE id=? AND state='active' AND node=?",
+                (runs, self.node),
+            )
+            return self._public(row) if row else self.current()
         if deployment_id is not None:
             row = self.db.one(
                 "SELECT * FROM deployments WHERE id=? AND state='active' AND node=?",
@@ -2025,10 +2493,29 @@ class DeploymentService:
         rows = self.active() if self.engine == "multi" else []
         if not rows:
             return [self.stop(StopRequest(reason=reason), node_status, open_positions)]
-        return [
-            self.stop(StopRequest(reason=reason), node_status, open_positions, row["id"])
-            for row in rows
-        ]
+        results: list[dict[str, Any]] = []
+        failed: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                results.append(
+                    self.stop(StopRequest(reason=reason), node_status, open_positions, row["id"])
+                )
+            except DeployError as exc:
+                if exc.code != "disk_write_failed":
+                    raise
+                failed.append(row)
+        if failed:
+            names = ", ".join(f"{r['label']} ({', '.join(r['instruments'])})" for r in failed)
+            raise DeployError(
+                503,
+                "disk_write_failed",
+                f"{NOT_WRITTEN} Not stopped: {names}.",
+                {
+                    "failed": [r["id"] for r in failed],
+                    "stopped": [r["stop_id"] for r in results],
+                },
+            )
+        return results
 
     def stop(
         self,
@@ -2036,6 +2523,19 @@ class DeploymentService:
         node_status: dict[str, Any] | None = None,
         open_positions: dict[str, Any] | None = None,
         deployment_id: str | None = None,
+    ) -> dict[str, Any]:
+        try:
+            return self._stop(req, node_status, open_positions, deployment_id)
+        except (sqlite3.Error, OSError) as exc:
+            message = FLATTEN_NOT_WRITTEN if req.flatten else STOP_NOT_WRITTEN
+            raise _not_written(exc, message) from exc
+
+    def _stop(
+        self,
+        req: StopRequest,
+        node_status: dict[str, Any] | None,
+        open_positions: dict[str, Any] | None,
+        deployment_id: str | None,
     ) -> dict[str, Any]:
         """
         Stop a deployment: publish a stop manifest (single engine: the node returns to
@@ -2055,16 +2555,29 @@ class DeploymentService:
             )
         if req.all:
             results = self.stop_all(reason, node_status, open_positions)
-            return {"stopped": True, "all": True, "results": results, "count": len(results)}
-        active = self._stop_target(req, deployment_id)
+            out_all = {"stopped": True, "all": True, "results": results, "count": len(results)}
+            if any(r.get("note") == STOPPED_NOT_RECORDED for r in results):
+                out_all["note"] = STOPPED_NOT_RECORDED
+            return out_all
         multi = self.engine == "multi"
+        if req.flatten:
+            self._finish_rows()  # not at a plain Stop: Stop all must find both rows
+        doc = None if deployment_id is None else self._unlisted_manifest(deployment_id)
+        unlisted = doc is not None
+        if deployment_id is not None and not unlisted and not self._has_row(deployment_id):
+            raise DeployError(404, "not_active", "no active deployment with this id")
+        active = None if unlisted else self._stop_target(req, deployment_id)
         positions = open_positions or {}
         warning = None
+        unprotected = (
+            "Stop loss / take profit are checks inside the strategy, not exchange orders: "
+            "after a stop any open position is UNPROTECTED. "
+        )
         if active and active["places_orders"] and not active["dry_run"]:
-            warning = (
-                "Stop loss / take profit are checks inside the strategy, not exchange orders: "
-                "after a stop any open position is UNPROTECTED. Use flatten=true to close it first."
-            )
+            warning = unprotected + "Use flatten=true to close it first."
+        elif unlisted and not doc.get("dry_run"):
+            if (doc.get("strategy") or {}).get("places_orders", True):  # unknown: warn
+                warning = unprotected + "Close it on Bybit."
         if req.flatten:
             if not active or not active["places_orders"] or active["dry_run"]:
                 raise DeployError(
@@ -2092,6 +2605,7 @@ class DeploymentService:
                 node_status,
                 reuse_stored=True,
                 replaces=active["id"] if multi else None,
+                order=True,
             )
             self._audit(
                 "flatten",
@@ -2100,6 +2614,7 @@ class DeploymentService:
                     "new_deployment": result["deployment"]["id"],
                     "open_positions": positions,
                 },
+                order=True,
             )
             return {
                 "stopped": False,
@@ -2116,7 +2631,12 @@ class DeploymentService:
             }
         sha = None
         removed_files: list[str] = []
-        if multi:
+        # (the single engine's own active.json is stopped by a stop manifest, further down)
+        if unlisted and (multi or self._legacy_id() != deployment_id):
+            stop_id = deployment_id
+            self._remove_file(stop_id)
+            recorded = True
+        elif multi:
             if active is None:
                 return {
                     "stopped": True,
@@ -2125,8 +2645,14 @@ class DeploymentService:
                     "open_positions": positions,
                 }
             stop_id = active["id"]
-            self._close_incomplete_kill(stop_id, node_status)
-            manifest_lib.remove_deployment(self.dir, stop_id)
+            # the file first: removing it needs no space, and the page never says "stopped" while the
+            # node still has it
+            self._remove_file(stop_id)
+            recorded = self._record_stop(reason, [stop_id])
+            with contextlib.suppress(OSError):
+                self._close_incomplete_kill(stop_id, node_status)
+            self._remove_ended_files()
+            self._remove_flatten_leftovers(active["instruments"])
         else:
             stop_id = new_id()
             manifest = {
@@ -2137,7 +2663,17 @@ class DeploymentService:
                 "requested_by": "platform-api",
                 "reason": reason or "stopped from the platform",
             }
-            sha = manifest_lib.write_manifest(self.dir, manifest)
+            # the stop manifest first, then the rows
+            before = [r["id"] for r in self.active()]
+            try:
+                sha = self._put(manifest)
+            except OSError as exc:
+                # a full disk: without active.json the node runs no strategy, and removing needs no space
+                log.error("the stop manifest could not be written: %s", exc)
+                manifest_lib.manifest_path(self.dir).unlink(missing_ok=True)
+                with contextlib.suppress(OSError):
+                    sha = self._put(manifest)
+            recorded = self._record_stop(reason, before)
             # a node still running the multi engine (rollback with files left in active/, or only one
             # service recreated) ignores active.json: remove its per-deployment files too
             for path in manifest_lib.list_deployment_files(self.dir):
@@ -2146,28 +2682,18 @@ class DeploymentService:
                     removed_files.append(path.name)
                 except OSError:
                     pass
-        now = time.time()
-        if multi:
-            self.db.execute(
-                "UPDATE deployments SET state='stopped', stopped_at=?, stop_reason=? "
-                "WHERE id=? AND state='active' AND node=?",
-                (now, reason or "stopped from the platform", stop_id, self.node),
-            )
-        else:
-            self.db.execute(
-                "UPDATE deployments SET state='stopped', stopped_at=?, stop_reason=? "
-                "WHERE state='active' AND node=?",
-                (now, reason or "stopped from the platform", self.node),
-            )
         self._audit(
             "stop",
             {
                 "stop_id": stop_id,
-                "stopped_deployment": active["id"] if active else None,
+                "stopped_deployment": active["id"]
+                if active
+                else (deployment_id if unlisted else None),
                 "reason": reason,
                 "open_positions": positions,
                 "manifest_sha256": sha,
             },
+            order=True,
         )
         out: dict[str, Any] = {
             "stopped": True,
@@ -2177,6 +2703,8 @@ class DeploymentService:
         }
         if warning and (positions.get("count") or positions.get("count") is None):
             out["warning"] = warning
+        if not recorded:
+            out["note"] = STOPPED_NOT_RECORDED
         notes = []
         if removed_files:
             notes.append(

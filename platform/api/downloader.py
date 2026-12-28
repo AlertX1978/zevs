@@ -19,7 +19,7 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -30,10 +30,13 @@ import httpx
 
 from .catalog_ops import (
     NS_PER_SEC,
-    consolidate_series,
+    consolidate_small,
+    discard_splits,
     ensure_instrument,
+    joinable_files,
     merge_bars,
     open_catalog,
+    prepare_splits,
     restore_recoveries,
     write_lock,
 )
@@ -53,6 +56,13 @@ CATEGORY = {"SPOT": "spot", "LINEAR": "linear", "INVERSE": "inverse"}
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,20}$")
 MAX_BARS_PER_SYMBOL = 2_000_000
 REQUEST_PAUSE_SECS = 0.12
+# the most candles a download holds in memory: they are written to the catalog in parts, oldest first
+PART_BARS = 100_000
+# rows are turned into candles off the API's loop, this many at a time (Stop, Flatten and Kill are served by it)
+CONVERT_ROWS = 10_000
+CANCEL_POLL_SECS = (
+    0.5  # a Cancel is seen within this, also while waiting for Bybit or before a retry
+)
 RATE_LIMIT_CODES = {10006, 10018, 10016}
 # Patch D64: the candle series the downloader can fetch, and the one-minute interval of the mark price candles
 PRICE_TYPES = ("LAST", "MARK")
@@ -141,12 +151,31 @@ def parse_request(body: dict[str, Any], now_ms: int | None = None) -> DownloadRe
     )
 
 
+async def _unless_cancelled(work: Awaitable[Any], cancelled: Callable[[], bool] | None) -> Any:
+    """
+    `work`, given up as soon as Cancel is pressed.
+    """
+    if cancelled is None:
+        return await work
+    task = asyncio.ensure_future(work)
+    try:
+        while True:
+            if cancelled():
+                raise DownloadError("cancelled")
+            done, _ = await asyncio.wait({task}, timeout=CANCEL_POLL_SECS)
+            if done:
+                return task.result()
+    finally:
+        task.cancel()
+
+
 async def _get_json(
     client: httpx.AsyncClient,
     path: str,
     params: dict[str, Any],
     retries: int = 6,
     sleep_after_last: bool = True,
+    cancelled: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """
     GET a Bybit JSON answer with retries/backoff. `sleep_after_last=False` (opt-in, Patch D22) makes the
@@ -157,18 +186,18 @@ async def _get_json(
     for attempt in range(retries + 1):
         pause = sleep_after_last or attempt < retries
         try:
-            response = await client.get(path, params=params)
+            response = await _unless_cancelled(client.get(path, params=params), cancelled)
         except httpx.TransportError as exc:
             last_error = f"network error: {type(exc).__name__}"
             if pause:
-                await asyncio.sleep(delay)
+                await _unless_cancelled(asyncio.sleep(delay), cancelled)
             delay = min(delay * 2, 30)
             continue
         if response.status_code in (403, 429) or response.status_code >= 500:
             last_error = f"HTTP {response.status_code}"
             wait = float(response.headers.get("Retry-After", delay) or delay)
             if pause:
-                await asyncio.sleep(min(max(wait, delay), 60))
+                await _unless_cancelled(asyncio.sleep(min(max(wait, delay), 60)), cancelled)
             delay = min(delay * 2, 30)
             continue
         if response.status_code != 200:
@@ -180,7 +209,7 @@ async def _get_json(
         if code in RATE_LIMIT_CODES:
             last_error = f"rate limited ({code})"
             if pause:
-                await asyncio.sleep(delay)
+                await _unless_cancelled(asyncio.sleep(delay), cancelled)
             delay = min(delay * 2, 30)
             continue
         raise DownloadError(f"Bybit error {code}: {data.get('retMsg')}")
@@ -205,6 +234,7 @@ async def fetch_klines(
     interval_code = INTERVALS[interval][2]
     rows: dict[int, list[str]] = {}
     cursor_end = end_ms
+    short = 0  # 1: the last answer was short or empty without reaching the start
     while True:
         if cancelled():
             raise DownloadError("cancelled")
@@ -219,16 +249,23 @@ async def fetch_klines(
                 "end": cursor_end,
                 "limit": KLINE_LIMIT,
             },
+            cancelled=cancelled,
         )
         batch = data["result"].get("list") or []
         if not batch:
-            break
+            # one short answer is not the end of the history: only a second one says there is nothing older
+            if short:
+                break
+            short = 1
+            await asyncio.sleep(REQUEST_PAUSE_SECS)
+            continue
         for row in batch:
             rows[int(row[0])] = row
         oldest = min(int(r[0]) for r in batch)
         on_page(oldest)
-        if len(batch) < KLINE_LIMIT or oldest <= start_ms:
+        if oldest <= start_ms:
             break
+        short = int(len(batch) < KLINE_LIMIT)
         cursor_end = oldest - 1
         await asyncio.sleep(REQUEST_PAUSE_SECS)
     return [rows[k] for k in sorted(rows)]
@@ -293,17 +330,26 @@ def write_symbol(
     Patch D71: under the write lock the series is first checked (a damaged file is moved to
     `.broken`, an interrupted rewrite is finished or undone); every new file is forced to disk; the
     consolidation keeps a recovery copy of the series until the combined file is complete on disk.
+    The parts of a big old file that has to be split are written before the write lock is taken.
     """
-    from nautilus_trader.model import NautilusDataType
 
-    with write_lock(catalog_path):
-        catalog = open_catalog(catalog_path)
-        restore_recoveries(catalog_path, catalog, bar_type_str)
-        wrote_instrument = ensure_instrument(catalog, instrument, catalog_path)
-        added = merge_bars(catalog_path, catalog, bar_type_str, bars)
-        files = catalog.list_parquet_files(NautilusDataType.Bar, bar_type_str)
-        if len(files) > 8:
-            consolidate_series(catalog_path, catalog, bar_type_str)
+    ready: dict[str, Any] = {}
+    try:
+        prepare_splits(catalog_path, bar_type_str, bars, ready)
+        with write_lock(catalog_path):
+            try:
+                catalog = open_catalog(catalog_path)
+                restore_recoveries(catalog_path, catalog, bar_type_str)
+                wrote_instrument = ensure_instrument(catalog, instrument, catalog_path)
+                added = merge_bars(catalog_path, catalog, bar_type_str, bars, ready)
+                # (only small files that can be joined: the big ones of a long series stay, however many
+                # there are)
+                if joinable_files(catalog_path, bar_type_str, PART_BARS) > 8:
+                    consolidate_small(catalog_path, catalog, bar_type_str, PART_BARS)
+            finally:
+                discard_splits(ready)  # (under the lock: it may remove `.recovery`)
+    finally:
+        discard_splits(ready)
     return {"instrument_written": wrote_instrument, "bars_added": added}
 
 
@@ -333,10 +379,12 @@ async def run_download(
             def report(frac: float, msg: str, base: float = base) -> None:
                 progress(base + frac / total, msg)
 
-            results[symbol] = await _download_symbol(
-                request, symbol, catalog_path, http, report, cancelled
-            )
+            await _download_symbol(request, symbol, catalog_path, http, report, cancelled, results)
             report(1.0, f"{symbol}: done")
+    except Exception as exc:
+        # what was stored before the failure or the Cancel stays, and the job says so
+        exc.results = results  # type: ignore[attr-defined]
+        raise
     finally:
         if own_client:
             await http.aclose()
@@ -350,9 +398,11 @@ async def _download_symbol(
     http: httpx.AsyncClient,
     report: ProgressFn,
     cancelled: Callable[[], bool],
-) -> dict[str, Any]:
+    results: dict[str, Any],
+) -> None:
     """
-    Plan (what is missing in the catalog), fetch and merge one symbol; returns its result document.
+    Plan (what is missing in the catalog), fetch and merge one symbol; puts its result document into `results`
+    (as soon as there is one, so a download that stops half way still says what it stored).
 
     Default: only the missing ranges are requested from Bybit. `full_refresh`: the whole period is
     requested and merged idempotently (the pre-D1 behaviour); the plan is still computed so the
@@ -419,12 +469,13 @@ async def _download_symbol(
     }
     if request.price_type != "LAST":
         result["price_type"] = request.price_type  # (a LAST result keeps the shape it always had)
+    results[symbol] = result
     if not ranges:
         if plan.expected_bars == 0:
             result["no_closed_bars"] = True  # nothing has closed in the period yet
         else:
             result["already_complete"] = True
-        return result
+        return
 
     if instrument is None:
         report(0.02, f"{symbol}: loading instrument")
@@ -436,14 +487,85 @@ async def _download_symbol(
     result["fetch_windows"] = len(windows)
     total_bars = max(1, sum((w[1] - w[0]) // step_ms + 1 for w in windows))
     done_bars = 0
-    all_bars: list[Any] = []
-    for n, (w_first, w_last) in enumerate(windows):
+    # one byte per candle step of the missing ranges: 1 = missing, 2 = delivered
+    base = plan.missing[0].first_open_ms // step_ms if plan.missing else 0
+    want = bytearray(plan.missing[-1].last_open_ms // step_ms - base + 1 if plan.missing else 0)
+    for r in plan.missing:
+        lo, hi = r.first_open_ms // step_ms - base, r.last_open_ms // step_ms - base + 1
+        want[lo:hi] = b"\x01" * (hi - lo)
+    part: list[Any] = []
+    part_from = 0  # where the part that is not written yet begins
+    part_missing = 0  # of the part's candles, those that were missing
+    stored_missing = 0
+    result["still_missing_bars"] = plan.missing_bars
+    written: dict[str, Any] = {"instrument_written": False, "bars_added": 0}
+    fetched_count = 0
+    first_ns: int | None = None
+    last_ns: int | None = None
+
+    def stop_if_cancelled() -> None:
+        if cancelled():
+            raise DownloadError("cancelled")
+
+    async def write_part(frac: float) -> None:
+        nonlocal part_missing, stored_missing
+        stop_if_cancelled()
+        if not part:
+            return
+        report(frac, f"{symbol}: writing {len(part)} bars to the catalog")
+        out = await asyncio.to_thread(write_symbol, catalog_path, instrument, bar_type_str, part)
+        written["instrument_written"] = written["instrument_written"] or out["instrument_written"]
+        written["bars_added"] += out["bars_added"]
+        part.clear()
+        stored_missing += part_missing
+        part_missing = 0
+        result.update(
+            written,
+            bars_fetched=fetched_count,
+            still_missing_bars=plan.missing_bars - stored_missing,
+        )
+
+    def take(rows: list[list[str]], piece_from: int) -> None:
+        """
+        Candles of the rows, and those to store into the part (blocking; run in a worker thread).
+        """
+        nonlocal fetched_count, first_ns, last_ns, part_from, part_missing
+        bars = rows_to_bars(
+            rows, instrument, bar_type, request.interval, now_ns, request.price_type
+        )
+        fetched_count += len(bars)
+        for bar in bars:
+            ts = int(bar.ts_event)
+            first_ns = ts if first_ns is None else min(first_ns, ts)
+            last_ns = ts if last_ns is None else max(last_ns, ts)
+            i = ts // step_ns - 1 - base
+            missing = 0 <= i < len(want) and want[i] != 0
+            if missing:
+                want[i] = 2
+            # a window may span bars that are already stored between nearby holes: they are not written again
+            if missing or request.full_refresh:
+                if not part:
+                    part_from = piece_from
+                part.append(bar)
+                part_missing += missing
+
+    # no piece is longer than a part
+    pieces = [
+        (a, min(w_last, a + (PART_BARS - 1) * step_ms))
+        for w_first, w_last in windows
+        for a in range(w_first, w_last + 1, PART_BARS * step_ms)
+    ]
+    for n, (p_first, p_last) in enumerate(pieces):
         if n:
             await asyncio.sleep(REQUEST_PAUSE_SECS)
+        # a part never spans more than PART_BARS steps: so it holds no more candles, and adding it to the
+        # catalog reads no more stored ones than lie within that span
+        if part and (p_last - part_from) // step_ms + 1 > PART_BARS:
+            await write_part(0.05 + 0.8 * min(1.0, done_bars / total_bars))
 
-        def on_page(oldest: int, w_last: int = w_last, done: int = done_bars) -> None:
-            part = max(0, (w_last - oldest) // step_ms)
-            frac = min(1.0, (done + part) / total_bars)
+        def on_page(oldest: int, p_last: int = p_last, done: int = done_bars) -> None:
+            got = max(0, (p_last - oldest) // step_ms)
+            frac = min(1.0, (done + got) / total_bars)
             report(0.05 + 0.8 * frac, f"{symbol}: downloading klines")
 
         rows = await fetch_klines(
@@ -451,51 +573,37 @@ async def _download_symbol(
             request.product,
             symbol,
             request.interval,
-            w_first,
-            w_last,
+            p_first,
+            p_last,
             on_page,
             cancelled,
             request.price_type,
         )
-        # a window may span bars that are already stored between nearby holes; they are fetched
-        # again but merge_bars skips them, so nothing is ever written twice
-        all_bars.extend(
-            rows_to_bars(rows, instrument, bar_type, request.interval, now_ns, request.price_type)
-        )
-        done_bars += (w_last - w_first) // step_ms + 1
+        for at in range(0, len(rows), CONVERT_ROWS):
+            await asyncio.to_thread(take, rows[at : at + CONVERT_ROWS], p_first)
+        del rows
+        done_bars += (p_last - p_first) // step_ms + 1
 
-    if all_bars:
-        report(0.9, f"{symbol}: writing {len(all_bars)} bars to the catalog")
-        written = await asyncio.to_thread(
-            write_symbol,
-            catalog_path,
-            instrument,
-            bar_type_str,
-            all_bars,
-        )
-    else:  # Bybit had nothing (exchange gap): leave the catalog untouched
-        written = {"instrument_written": False, "bars_added": 0}
-    fetched = {int(b.ts_event) // step_ns - 1 for b in all_bars}
-    still = [
-        i
-        for r in plan.missing
-        for i in range(r.first_open_ms // step_ms, r.last_open_ms // step_ms + 1)
-        if i not in fetched
-    ]
-    still_ranges = ranges_from_indices(still, step_ms)
-    ordered = sorted(all_bars, key=lambda b: int(b.ts_event))
+    await write_part(0.9)
+    stop_if_cancelled()  # pressed while the last part was written: no backtest may follow
+
+    def unfetched() -> tuple[int, list[dict[str, Any]], int]:
+        still = [base + i for i, state in enumerate(want) if state == 1]
+        ranges = ranges_from_indices(still, step_ms)
+        return len(ranges), describe_ranges(ranges, step_ms), len(still)
+
+    still_count, still_listed, still_bars = await asyncio.to_thread(unfetched)
     result.update(
         {
-            "bars_fetched": len(all_bars),
-            "first": _iso_ns(int(ordered[0].ts_event) - step_ns) if ordered else None,
-            "last": _iso_ns(int(ordered[-1].ts_event)) if ordered else None,
-            "still_missing_ranges": len(still_ranges),
-            "still_missing_bars": len(still),
-            "still_missing": describe_ranges(still_ranges, step_ms),
+            "bars_fetched": fetched_count,
+            "first": _iso_ns(first_ns - step_ns) if first_ns is not None else None,
+            "last": _iso_ns(last_ns) if last_ns is not None else None,
+            "still_missing_ranges": still_count,
+            "still_missing_bars": still_bars,
+            "still_missing": still_listed,
             **written,
         },
     )
-    return result
 
 
 def _fetch_windows(ranges: list[MissingRange], step_ms: int) -> list[tuple[int, int]]:

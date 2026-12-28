@@ -55,7 +55,7 @@ test("the Premium page says what the Premium version adds and links to the site"
   await page.routeWebSocket(/[/]monitor[/]ws$/, () => undefined);
   await page.goto("/premium");
   const body = page.getByTestId("premium-page");
-  await expect(body).toContainText("The Premium version adds four functions that are not part of this free version.");
+  await expect(body).toContainText("Premium adds these four functions.");
   await expect(body).not.toContainText("opens soon");
   for (const name of ["AutoPilot", "Assistant", "Kronos AI-LAB", "MCP"]) await expect(body.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(body.getByRole("link", { name: "https://zevs.app" })).toHaveAttribute("href", "https://zevs.app");

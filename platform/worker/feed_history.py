@@ -258,7 +258,7 @@ def load(
         if instrument is None:
             raise FeedError(
                 f"{who}: instrument {row['instrument_id']} is not in the data catalog; download data "
-                "for that coin first (Data page, or the coverage check of the strategy)"
+                "for that coin first (Run backtest on the Backtest page does it, as the coverage check does)"
             )
         found.sort(key=lambda b: int(b.ts_event))  # in place: no second copy of the series
         data = FeedData(

@@ -238,7 +238,7 @@ class TestGapDownloads(unittest.IsolatedAsyncioTestCase):
         again = await self.run_dl(again_server, self.request(b, b + 99))
         self.assertEqual(
             [(int(r["start"]), int(r["end"])) for r in again_server.requests],
-            [((b + 30) * 60_000, (b + 39) * 60_000)],
+            [((b + 30) * 60_000, (b + 39) * 60_000)] * 2,  # an empty answer is asked once more
         )
         self.assertEqual(
             (again["bars_fetched"], again["bars_added"], again["still_missing_bars"]), (0, 0, 10)

@@ -255,9 +255,10 @@ class TestSizingEndpoints(unittest.TestCase):
         r = self.c.post("/api/backtests", json=self.body(self.sol_sid), headers=self.env.mh)
         self.assertEqual(r.status_code, 202, r.text)
         self.assertEqual(r.json()["state"], "queued")
-        self.assertEqual(codes(r.json()["warnings"]), ["max_position_below_lot"])
+        # (the catalog holds only a few candles of the period, which the answer says too)
+        self.assertEqual(codes(r.json()["warnings"]), ["max_position_below_lot", "candle_holes"])
         clean = self.c.post("/api/backtests", json=self.body(self.ema_sid), headers=self.env.mh)
-        self.assertEqual(clean.json()["warnings"], [])
+        self.assertEqual(codes(clean.json()["warnings"]), ["candle_holes"])
         # the stored job does not carry the transient warnings
         got = self.c.get(f"/api/backtests/{r.json()['id']}").json()
         self.assertNotIn("warnings", got)

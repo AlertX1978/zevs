@@ -20,11 +20,15 @@ RUN groupadd --system --gid 10001 platform \
 
 COPY platform/api/requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt && rm /tmp/requirements.txt
+COPY platform/api/requirements-qr.txt /tmp/requirements-qr.txt
+RUN pip install --require-hashes --no-deps -r /tmp/requirements-qr.txt && rm /tmp/requirements-qr.txt
 
 WORKDIR /srv
 COPY platform/api/ /srv/platform_api/
 # The API shares a few modules of the worker package. It never runs user strategy code itself.
 COPY platform/worker/ /srv/platform_worker/
+# The launcher, the licence service and what they check with; never part of a package
+COPY platform/premium/zevs_premium/ /srv/zevs_premium/
 # One implementation of each module shared with the node: deployment manifest, runtime settings
 # (mode, paper account) and the encrypted key store (see platform_api/_shared.py).
 COPY node/manifest.py /srv/platform_api/_node_manifest.py

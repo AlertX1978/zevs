@@ -23,6 +23,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from zevs_premium.launcher import health_field
 
 from . import (
     backtest_export,
@@ -84,11 +85,15 @@ from .forecast_service import ForecastService, summary_json
 from .funding import FundingService
 from .instruments_routes import register_instrument_routes
 from .nodes import MAINNET as MAINNET_NODE
+from .premium_routes import register_premium_routes
 from .safefs import read_json_nofollow
 from .settings_routes import parse_paper_state, register_settings_routes
 from .settings_service import SettingsService
+from .sign_in import SignIn
+from .sign_in_routes import SignInState, register_sign_in_routes
+from .update_check import Checker, register_update_routes
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 def _engine_version() -> str | None:
@@ -156,11 +161,6 @@ def mutation(request: Request) -> security.Session:
 
 
 # ---- request models ----------------------------------------------------------------------------
-class LoginBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    password: str = Field(max_length=256)
-
-
 class StrategyCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=120)
@@ -376,13 +376,15 @@ def _service_for_node(st: State, node: str | None) -> DeploymentService:
     return st.deployments_mainnet
 
 
-def _service_for_deployment(st: State, deployment_id: str) -> DeploymentService:
+def _service_for_deployment(
+    st: State, deployment_id: str, node: str | None = None
+) -> DeploymentService:
     """
     The node service a deployment belongs to (by its row; an id that is unknown goes to the demo node,
     which answers "not found" as it always did).
     """
     row = st.db.one("SELECT node FROM deployments WHERE id=?", (deployment_id,))
-    return _service_for_node(st, (row or {}).get("node"))
+    return _service_for_node(st, row.get("node") if row else node)
 
 
 def _services(st: State) -> list[DeploymentService]:
@@ -769,6 +771,7 @@ def build(
     redis_client: Any | None = None,
     exchange_transport: httpx.AsyncBaseTransport | None = None,
     public_transport: httpx.AsyncBaseTransport | None = None,
+    update_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     """
     Application factory (`uvicorn --factory platform_api.main:build`).
@@ -778,6 +781,11 @@ def build(
     @asynccontextmanager
     async def lifespan(app: FastAPI):  # type: ignore[no-untyped-def]
         cfg.data_dir.mkdir(parents=True, exist_ok=True)
+        # reading it makes the file of a new or updated installation; a broken one never stops the start
+        store = SignIn(cfg.data_dir, cfg.secrets_keys, cfg.first_link_file)
+        store.link_file.unlink(missing_ok=True)  # a restart ends a one-time link
+        store.record()
+        app.state.sign_in = SignInState(store)
         # before the database is opened: an older version must not touch newer data
         data_version.mark(cfg.data_dir, os.environ.get("ZEVS_VERSION"))
         db = Database(cfg.data_dir / "platform.db")
@@ -883,9 +891,13 @@ def build(
             if cfg.instrument_sync
             else None
         )
+        # the daily question for a new version: it waits some minutes first and nothing waits for it
+        app.state.updates = Checker(cfg.data_dir, VERSION, transport=update_transport)
+        update_task = asyncio.create_task(app.state.updates.run())
         try:
             yield
         finally:
+            update_task.cancel()
             init_task.cancel()
             await app.state.backtest_cleanup.shutdown()
             if sync_task is not None:
@@ -960,7 +972,16 @@ def build(
     register_instrument_routes(app, get_state=_state, auth=auth, mutation=mutation)
     register_coverage_routes(app, get_state=_state, mutation=mutation)
     register_candle_routes(app, get_state=_state, auth=auth, live_kronos_active=_live_kronos_active)
+    register_premium_routes(
+        app,
+        get_state=_state,
+        auth=auth,
+        mutation=mutation,
+        read_node_status=_read_node_status,
+    )
     register_cleanup_routes(app, auth=auth, mutation=mutation)  # Patch D81
+    register_update_routes(app, auth=auth, mutation=mutation)
+    register_sign_in_routes(app, get_state=_state, auth=auth, mutation=mutation)
     layouts.register_layout_routes(app, get_state=_state, auth=auth, mutation=mutation)
     tab_layouts.register_tab_layout_routes(app, get_state=_state, auth=auth, mutation=mutation)
     return app
@@ -990,7 +1011,10 @@ def register_routes(app: FastAPI) -> None:  # noqa: C901 - one flat route table 
             components["backtester"] = {"ok": age < 30, "age_seconds": round(age, 1)}
         except (OSError, ValueError, KeyError):
             components["backtester"] = {"ok": False, "age_seconds": None}
-        node = await _read_node_status(st)
+        try:
+            node = await asyncio.wait_for(_read_node_status(st), 1.0)
+        except TimeoutError:
+            node = None
         age = node_status_age(node)
         components["node"] = {
             "ok": age is not None and age <= NODE_STATUS_MAX_AGE_SECS,
@@ -1013,45 +1037,10 @@ def register_routes(app: FastAPI) -> None:  # noqa: C901 - one flat route table 
                 "mismatch": bool(node_engine and engine and node_engine != engine),
             },
             "components": components,
+            "premium": health_field(__file__),
         }
 
-    # ---------------------------------------------------------------- auth
-    @app.post("/api/auth/login")
-    async def login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
-        st = _state(request)
-        problem = security.origin_allowed(st.config, request)
-        if problem:
-            raise HTTPException(403, detail=error_body("forbidden_origin", problem))
-        key = request.client.host if request.client else "unknown"
-        wait = st.limiter.retry_after(key)
-        if wait > 0:
-            raise HTTPException(
-                429,
-                detail=error_body("rate_limited", "too many failed logins", retry_after=wait),
-                headers={"Retry-After": str(wait)},
-            )
-        if not security.password_matches(body.password, st.config.password):
-            st.limiter.record_failure(key)
-            st.db.audit("anonymous", "login_failed", {"client": key})
-            raise HTTPException(401, detail=error_body("invalid_credentials", "invalid password"))
-        st.limiter.reset(key)
-        session, cookie = security.issue_session(st.config)
-        response.set_cookie(
-            security.SESSION_COOKIE,
-            cookie,
-            max_age=st.config.session_hours * 3600,
-            httponly=True,
-            samesite="strict",
-            secure=st.config.cookie_secure,
-            path="/",
-        )
-        st.db.audit("user", "login", {"client": key})
-        return {
-            "authenticated": True,
-            "csrf_token": session.csrf_token(st.config.secret_key),
-            "expires_at": session.expires,
-        }
-
+    # ---------------------------------------------------------------- auth (sign-in: sign_in_routes.py)
     @app.post("/api/auth/logout")
     async def logout(request: Request, response: Response) -> dict[str, Any]:
         st = _state(request)
@@ -1368,6 +1357,17 @@ def register_routes(app: FastAPI) -> None:  # noqa: C901 - one flat route table 
                 "persisted": False,
                 "persist_note": "this version was deployed: its stored module is kept unchanged "
                 "(save the graph as a new version to use the new compiler output)",
+            }
+        # a version made with a Kronos fork: this compiler cannot build it, which says nothing about the module
+        # that is stored (and may be running). The refusal is answered, never stored over it.
+        if any(i.code == kronos.MODEL_REFUSED_CODE for i in result.issues):
+            return {
+                "strategy_id": sid,
+                "version": version,
+                **result.to_json(),
+                "persisted": False,
+                "persist_note": "this version uses a trained model, which this version of Zevs cannot compile: "
+                "what is stored for it stays as it is",
             }
         # persist the (deterministic) compile result on that version
         st.db.execute(
@@ -1973,8 +1973,6 @@ def register_routes(app: FastAPI) -> None:  # noqa: C901 - one flat route table 
             problem = backtest_prep.realistic_problem(instrument_id, start_ms, end_ms, now_ms)
             if problem:
                 raise BacktestError(422, error_body("realistic_not_possible", problem))
-        if info is None and not realistic:
-            return None
         try:
             plan = await asyncio.to_thread(
                 backtest_prep.make_plan,
@@ -2158,6 +2156,11 @@ def register_routes(app: FastAPI) -> None:  # noqa: C901 - one flat route table 
                 422,
                 error_body(fb.CODE_BARS, over["message"], bars=over["bars"], limit=over["limit"]),
             )
+        delisted = {
+            str(f["instrument_id"])
+            for f in info.get("feeds") or []
+            if (st.db.instrument_get(str(f["instrument_id"])) or {}).get("delisted")
+        }
         problems = await asyncio.to_thread(
             fb.data_problems,
             st.config.catalog_dir,
@@ -2167,6 +2170,7 @@ def register_routes(app: FastAPI) -> None:  # noqa: C901 - one flat route table 
             now_ms,
             instrument_id,
             interval,
+            delisted,
         )
         edges = (
             []
@@ -2231,7 +2235,7 @@ def register_routes(app: FastAPI) -> None:  # noqa: C901 - one flat route table 
                 422,
                 error_body(
                     "no_data",
-                    f"no data for {bar_type} in the catalog; download it first (POST /api/data/download)",
+                    f"no data for {bar_type} in the catalog; press Run backtest on the Backtest page: it downloads it first",
                 ),
             )
 
@@ -2436,7 +2440,12 @@ def register_routes(app: FastAPI) -> None:  # noqa: C901 - one flat route table 
                 "error": st.mainnet_error,
             },
         }
+        unlisted = st.deployments.unlisted(status)
+        if mainnet_service is not None:
+            unlisted += mainnet_service.unlisted(mainnet_status)
         return {
+            # only when there is one: strategies the node runs that are in no list
+            **({"unlisted": unlisted} if unlisted else {}),
             "engine": st.deployments.engine,
             # compatibility with the single-deployment UI/API: the newest active deployment
             "current": active[0] if active else None,
@@ -2680,7 +2689,8 @@ def register_routes(app: FastAPI) -> None:  # noqa: C901 - one flat route table 
         """
         st = _state(request)
         try:
-            service = _service_for_deployment(st, deployment_id)
+            # `node` matters only for an id without a row (a strategy the node runs, not listed)
+            service = _service_for_deployment(st, deployment_id, body.node)
             positions = await _open_positions(st, service.node)
             return service.stop(
                 body.model_copy(update={"all": False, "node": None}),

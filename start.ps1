@@ -90,8 +90,12 @@ function Invoke-Start {
         Invoke-Step @("compose", "up", "-d", "--no-build", "--pull", "never")
         Write-Host ""
         Write-Host "Zevs is running: http://127.0.0.1:$(Get-WebPort)"
-        Write-Host "Your login password is the PLATFORM_PASSWORD line in the file .env"
-        if (Test-Returned) { 0 } else { 1 }
+        $returned = Test-Returned
+        # the browser opens only while no own password was chosen
+        $port = Get-WebPort
+        for ($waited = 0; $waited -lt $script:WebWaitSeconds -and -not (Test-WebUp $port); $waited += 5) { Wait-Seconds 5 }
+        $null = Show-FirstPage $port
+        if ($returned) { 0 } else { 1 }
     }
 }
 

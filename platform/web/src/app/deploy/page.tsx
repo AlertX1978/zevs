@@ -15,7 +15,7 @@ import { collectInputs, initialInputTexts, inputText, keepInputs, resetNotice } 
 import { afterRecompile, compileFailure, compiledNoteText, offersButton, olderCompiler, onRefusal, saveWouldDelete, stopText, type CompiledNote, type Mismatch, type Step, type StopReason } from "@/lib/recompile";
 import { engineBadge } from "@/lib/engine-switch";
 import { canCompare, compareHref } from "@/lib/comparison";
-import { againSeed, defaultLabel, deploymentLabel, deploymentPnl, groupByStrategy, pnlText, promoteSeed, sameStrategyDeployed, type AgainSeed } from "@/lib/deployments";
+import { againSeed, defaultLabel, deploymentLabel, deploymentPnl, groupByStrategy, pnlText, promoteSeed, sameStrategyDeployed, shortCoin, type AgainSeed } from "@/lib/deployments";
 import { deploymentsOfNode, historyAll, nodeOf, nodeView, stopAllLabel, twoNodeState, type TwoNodeState } from "@/lib/two-nodes";
 import { InputParams } from "@/components/InputParams";
 import { KillDialog, StopAllDialog, StopDialog, isPaused, resumeDeployment } from "@/components/DeploymentDialogs";
@@ -42,7 +42,7 @@ import type {
   SizingSummary,
   SizingWarning,
   Strategy,
-  StopResponse,
+  StopResponse, UnlistedDeployment,
   Version,
   VersionRow,
 } from "@/lib/types";
@@ -1261,7 +1261,7 @@ function Wizard({ settings, strategies, catalog, current, active: activeDemo, ac
             {!multi && <button type="button" className="btn sm" onClick={() => setBrowse(true)}>Browse instruments…</button>}
             {catalog && noCatalog.length > 0 && (
               <span className="dim" data-testid="no-catalog-note" style={{ fontSize: 12 }}>
-                <b>{noCatalog.join(", ")}</b> {noCatalog.length > 1 ? "have" : "has"} no data in the catalog: {noCatalog.length > 1 ? "they cannot" : "it cannot"} be backtested yet, and the pre-run checks use the synced Bybit limits. Download its history in Data, or record it in Settings, Market data.
+                <b>{noCatalog.join(", ")}</b> {noCatalog.length > 1 ? "have" : "has"} no data in the catalog yet: Run backtest on the Backtest page downloads it first. Until then the pre-run checks use the synced Bybit limits.
               </span>
             )}
           </div>
@@ -1750,6 +1750,14 @@ export default function DeployPage() {
   const active = dep.data?.active ?? (cur ? [cur] : []);
   const activeMainnet = deploymentsOfNode(dep.data, "mainnet");
   const multi = dep.data?.engine === "multi";
+  const stopUnlisted = async (u: UnlistedDeployment) => {
+    try {
+      setLastStop(await api.post<StopResponse>(`/deployments/${seg(u.id)}/stop`, { node: u.node }));
+      afterChange();
+    } catch (e) {
+      toast.error(e, "Stop failed");
+    }
+  };
   const promote = (d: Deployment) => setAgain(promoteSeed(d, Date.now()));
   const again2 = (d: Deployment) => setAgain({ ...againSeed(d, Date.now()), ...(nodeOf(d) === "mainnet" ? { target: "mainnet" as const } : {}) });
   const cardActions = {
@@ -1782,6 +1790,17 @@ export default function DeployPage() {
           <Alert kind="warn"><span data-testid="migration-note"><b>Deployment engine:</b> {dep.data.migration_note}</span></Alert>
         </div>
       )}
+
+      {dep.data?.unlisted?.map((u) => (
+        <div key={`${u.node}:${u.id}`} style={{ marginBottom: 14 }}>
+          <Alert kind="bad">
+            <span data-testid="unlisted-deployment">
+              The trading node runs a strategy that is not in this list: <span className="mono">{u.id}</span>, {u.instrument_ids.map(shortCoin).join(", ")}.
+            </span>{" "}
+            <button className="btn sm danger" onClick={() => void stopUnlisted(u)}>Stop</button>
+          </Alert>
+        </div>
+      ))}
 
       {lastStop && (
         <div className="col" style={{ marginBottom: 14 }}>

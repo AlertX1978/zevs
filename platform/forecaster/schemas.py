@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from datetime import datetime, timezone
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -67,8 +67,9 @@ class ForecastRequest(BaseModel):
     top_p: Annotated[float, Field(gt=0.0, le=1.0)] = 0.9
     top_k: Annotated[int, Field(ge=0, le=1024)] = 0
     seed: Annotated[int, Field(ge=0, le=MAX_SEED)]
-    # this version serves the base model only: any other name is refused (a 422)
-    model: Literal["base"] | None = None
+    # Patch K2: absent (or "base") = the base model, exactly as before; a Kronos fork is named by
+    # "<fork id>:<first 16 hex of its weights sha256>" (checked in forks.parse_ref, never used as a path)
+    model: Annotated[str | None, Field(max_length=64)] = None
 
 
 class PreparedInput:
@@ -167,6 +168,14 @@ class BatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: Annotated[list[dict[str, Any]], Field(min_length=1, max_length=1024)]
+
+
+class ForksRequest(BaseModel):
+    """PUT /settings/forks-in-memory (Patch D73): how many Kronos forks the forecaster keeps in memory."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    count: Annotated[int, Field(strict=True)]
 
 
 class PredictedCandle(BaseModel):

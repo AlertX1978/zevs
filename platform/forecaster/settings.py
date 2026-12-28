@@ -23,6 +23,45 @@ def _engine(value: str) -> str:
     return value
 
 
+# Patch D73: how many Kronos forks the forecaster may keep in memory, decided from measurements, not from a
+# guess. The numbers are megabytes of the whole container
+# (the main process and its batch workers together; every process holds its own copy of a fork).
+BASE_MB = 2_555  # the base model with its 6 workers and nothing else (measured: 2,553 and 2,544)
+FORK_MB = (
+    790  # what one more fork in memory adds over all seven processes (measured: 786 on average)
+)
+SAFETY_MB = 300  # kept free on top of the heaviest batch
+ROW_MB = 0.08  # one batch row (about 80 KB), see `max_batch_rows`
+DEFAULT_MEM_LIMIT_MB = (
+    6144  # FORECASTER_MEM of the compose file (6g) when the container limit cannot be read
+)
+HARD_MAX_FORKS = 8  # the old range of FORECASTER_FORKS_IN_MEMORY: never more, whatever the memory
+
+
+def forks_ceiling(mem_limit_mb: float | None, max_batch_rows: int = 20_000) -> int:
+    """
+    The most forks that fit in memory with a safe margin: what is left of the container's memory limit after
+    the base model, the heaviest batch (`max_batch_rows` rows) and a safety margin, divided by what one fork
+    costs. At least 1 (the old default), at most `HARD_MAX_FORKS`. With the 6 GB limit and the default batch
+    size it is 2.
+    """
+    limit = mem_limit_mb if mem_limit_mb and mem_limit_mb > 0 else DEFAULT_MEM_LIMIT_MB
+    free = limit - BASE_MB - max_batch_rows * ROW_MB - SAFETY_MB
+    return max(1, min(HARD_MAX_FORKS, int(free // FORK_MB)))
+
+
+def container_mem_limit_mb() -> float | None:
+    """The memory limit of this container in megabytes (cgroup v2 or v1), or None when there is none."""
+    for name in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            raw = open(name, encoding="ascii").read().strip()  # noqa: SIM115
+        except OSError:
+            continue
+        if raw.isdigit() and int(raw) < 1 << 50:
+            return int(raw) / 1048576.0
+    return None
+
+
 @dataclass(frozen=True)
 class Settings:
     model_dir: str = "/models"
@@ -50,11 +89,24 @@ class Settings:
     max_batch_rows: int = 20_000
     batch_timeout_s: float = 300.0  # one batch request: items not finished by then answer 504
     max_batch_body_bytes: int = 6_000_000
+    # Patch K2: where the volume of the trained forks is mounted (read-only), and how many forks one process keeps
+    # in memory (the base model is never counted and never evicted)
+    lab_dir: str = "/lab"
+    forks_in_memory: int = (
+        1  # measured: each fork in memory adds about 0.75 GB over the 7 processes
+    )
+    # Patch D73: the most forks `forks_in_memory` may be set to (at start and at run time). `from_env` works it
+    # out from the container's memory limit; the default is the value for the 6 GB limit.
+    forks_ceiling: int = 2
+    # memory (MB) that must be free in the container before one more fork is loaded in a process: about 115 MB for
+    # the fork in each of the three processes of a small computer, and room for the forecast that runs meanwhile
+    fork_free_mb: int = 330
 
     @classmethod
     def from_env(cls) -> Settings:
         d = cls()
         batch_rows = max(8_192, _int("FORECASTER_MAX_BATCH_ROWS", d.max_batch_rows))
+        ceiling = forks_ceiling(container_mem_limit_mb(), batch_rows)
         return cls(
             model_dir=os.environ.get("FORECASTER_MODEL_DIR", d.model_dir),
             threads=max(1, _int("FORECASTER_THREADS", d.threads)),
@@ -77,4 +129,10 @@ class Settings:
             max_batch_rows=batch_rows,
             batch_timeout_s=_float("FORECASTER_BATCH_TIMEOUT_S", d.batch_timeout_s),
             max_batch_body_bytes=_int("FORECASTER_MAX_BATCH_BODY_BYTES", d.max_batch_body_bytes),
+            lab_dir=os.environ.get("FORECASTER_LAB_DIR", d.lab_dir),
+            forks_in_memory=max(
+                1, min(ceiling, _int("FORECASTER_FORKS_IN_MEMORY", d.forks_in_memory))
+            ),
+            forks_ceiling=ceiling,
+            fork_free_mb=max(0, _int("FORECASTER_FORK_FREE_MB", d.fork_free_mb)),
         )

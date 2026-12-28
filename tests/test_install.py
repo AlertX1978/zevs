@@ -22,6 +22,8 @@ FILES = (
     "install.sh",
     "start.ps1",
     "start.sh",
+    "reset-password.ps1",
+    "reset-password.sh",
     "uninstall.ps1",
     "uninstall.sh",
     ".env.example",
@@ -60,7 +62,10 @@ NORMAL = {
     "arm": "no",
     "pull": "0",  # exit code of the download
     "build_answer": "yes",
-    "script": "install",  # install | start | uninstall
+    "script": "install",  # install | start | uninstall | reset-password
+    "real_start": "no",  # yes: reset runs the start script of the folder
+    "first_link": "",  # yes: the API gives a one-time link (no own password yet)
+    "browser": "yes",  # no: no browser can be opened
     "volumes": "",  # the volumes of an earlier installation
     "old_folder": "",  # the folder its containers name; HERE = the folder of the run
     "keys_answer": "",
@@ -71,7 +76,7 @@ NORMAL = {
     "mainnet": "0",
     "after_paper": "",  # loaded after the update; "" = as before, "gone" = no container
     "after_mainnet": "",
-    "report": "ok",  # ok | fail
+    "report": "ok",  # ok | fail | short (one strategy line fewer than wanted)
     "compose": "yes",
     "config": "ok",
     "images": "missing",  # missing | present
@@ -90,6 +95,7 @@ NORMAL = {
     "onedrive": "no",
     "icacls": "ok",  # ok | fail
     "short_write": "no",  # the new copy of .env comes out incomplete
+    "chown": "ok",  # fail: the folder exports cannot be given to the API (shell only)
     # WSL (Windows only)
     "wsl": "3.0.5",  # its version; "" = not installed
     "vmp": "1",  # Virtual Machine Platform: 1 on, 2 off; "" = Windows does not say
@@ -105,9 +111,19 @@ NORMAL = {
     "update_wsl_answer": "yes",
     "profile": "",  # the person's own user folder; "" = the real one, which holds the folders of the tests
     "folder_outside_answer": "yes",
+    "agreed": "",  # ZEVS_UPDATE_AGREED, what "Update Zevs" asked about (Windows only)
 }
 
-PS_STUBS = r"""
+FIRST_LINK = "compose exec -T platform-api python -m platform_api.sign_in first-link"
+LINK_VALUE = "Zq7_" + "a1B-" * 9 + "xyz"
+WELCOME = f"http://127.0.0.1:3400/welcome#once={LINK_VALUE}"
+RESET = (
+    "docker run --rm --network none --pull never -v zevs_free_platform_data:/d --entrypoint python"
+    f" {API_IMAGE} -m platform_api.sign_in reset /d"
+)
+
+PS_STUBS = (
+    r"""
 . (Join-Path $PSScriptRoot "%(script)s.ps1") -LoadOnly
 $script:docker = "%(docker)s"; $script:running = "%(running)s"; $script:started = $false; $script:up = $false
 function Call([string]$text) { Add-Content -LiteralPath (Join-Path $PSScriptRoot "calls.txt") -Value $text -Encoding UTF8 }
@@ -131,7 +147,10 @@ function Start-DockerDesktop { Call "start docker"; $script:started = $true; $tr
 function Invoke-Docker([string[]]$Arguments) {
     $t = $Arguments -join " "; Call "docker $t"
     $script:DockerOutput = @("%(fail_output)s")
-    if ($t -like "compose up*") { $script:up = $true }
+    if ($t -like "compose up*") {
+        $script:up = $true
+        if (Test-Path -LiteralPath (Join-Path $PSScriptRoot "exports") -PathType Container) { Call "exports are there before the start" }
+    }
     if ($t -eq "%(fail_step)s") { 17 } else { 0 }
 }
 function Node-Image {
@@ -149,10 +168,12 @@ function Node-Report([string]$prefix, [int]$wanted, [string]$spec) {
         $state = if ($on) { "loaded" } else { "missing" }
         $lines += "$state dep-$prefix$i $prefix strategy $i"
     }
+    if ("%(report)s" -eq "short" -and $lines.Count) { $lines = @($lines | Select-Object -Skip 1) }
     $lines + "report wanted=$wanted loaded=$loaded"
 }
 function Read-Docker([string[]]$Arguments) {
     $t = $Arguments -join " "
+    if ($t -eq "FIRST_LINK") { if ("%(first_link)s" -eq "yes") { return , @("LINK_VALUE") } else { return $null } }
     $here = $PSScriptRoot
     $old = "%(old_folder)s".Replace("HERE", $here)
     if ($t -like "volume ls*" -and "%(volumes_fail)s" -eq "yes") { return $null }
@@ -180,7 +201,7 @@ function Read-Docker([string[]]$Arguments) {
     }
     if ($t -like "inspect *Config.Image*") { return , @(Node-Image) }
     if ($t -like "exec *") {
-        if ("%(report)s" -ne "ok") { return $null }
+        if ("%(report)s" -eq "fail") { return $null }
         if ($script:up -and "%(report_after)s" -ne "ok") { return $null }
         if (-not $script:up -and "%(report_before)s" -ne "ok") { return $null }
         $main = $t -like "exec n2 *"
@@ -214,7 +235,7 @@ function Read-Docker([string[]]$Arguments) {
     if ($t -like "compose ps *") { if ("%(own_stack)s" -eq "yes") { return , @("0123abcd") } else { return , @() } }
     Call "unexpected question: $t"; return $null
 }
-function Open-Page([string]$Url) { Call "open $Url" }
+function Open-Page([string]$Url) { if ("%(browser)s" -eq "no") { throw "no browser" }; Call "open $Url" }
 function Read-Answer([string]$Question) {
     Call "ask $Question"
     if ($Question -like "Build here*") { "%(build_answer)s" }
@@ -227,6 +248,7 @@ function Read-Answer([string]$Question) {
     else { "%(answer)s" }
 }
 function Wait-Seconds([int]$Seconds) { }
+$env:ZEVS_UPDATE_AGREED = "%(agreed)s"
 # WSL and Windows itself: nothing here looks at this computer or asks for administrator rights
 $script:wsl = "%(wsl)s"
 function Get-WslVersion { if ($script:wsl) { [version]$script:wsl } else { $null } }
@@ -247,13 +269,20 @@ function Invoke-Elevated([string]$Script) {
 # the wait for the nodes is a loop around stand-ins here: a few rounds are enough
 $script:NodeWaitSeconds = 15
 function Test-WebUp([int]$Port) { "%(web)s" -eq "up" }
-switch ("%(script)s") { "install" { exit (Invoke-Install) } "start" { exit (Invoke-Start) } "uninstall" { exit (Invoke-Uninstall) } }
-""".replace("NODE_IMAGE", NODE_IMAGE).replace("API_IMAGE", API_IMAGE)
+if ("%(real_start)s" -ne "yes") { function Start-Zevs { Call "start zevs" } }
+switch ("%(script)s") { "install" { exit (Invoke-Install) } "start" { exit (Invoke-Start) } "uninstall" { exit (Invoke-Uninstall) } "reset-password" { exit (Invoke-Reset) } }
+""".replace("NODE_IMAGE", NODE_IMAGE)
+    .replace("API_IMAGE", API_IMAGE)
+    .replace("FIRST_LINK", FIRST_LINK)
+    .replace("LINK_VALUE", LINK_VALUE)
+)
 
-SH_STUBS = r"""
+SH_STUBS = (
+    r"""
 ZEVS_INSTALL_LOAD_ONLY=1
 ZEVS_START_LOAD_ONLY=1
 ZEVS_UNINSTALL_LOAD_ONLY=1
+ZEVS_RESET_LOAD_ONLY=1
 ZEVS_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$ZEVS_ROOT/%(script)s.sh"
 docker_state="%(docker)s"; running="%(running)s"; started=no; up=no
@@ -307,6 +336,7 @@ ask_docker() {
   old="%(old_folder)s"
   [ "$old" != HERE ] || old=$ROOT
   case "$*" in
+    "FIRST_LINK") [ "%(first_link)s" = yes ] && echo LINK_VALUE ;;
     "volume ls"*)
       [ "%(volumes_fail)s" != yes ] || return 1
       for v in %(volumes)s; do echo "$v"; done
@@ -378,10 +408,17 @@ run_docker() {
   call "docker $*"
   DOCKER_OUTPUT="$ROOT/.docker-output"
   printf '%%s\n' "%(fail_output)s" >"$DOCKER_OUTPUT"
-  case "$*" in "compose up"*) up=yes ;; esac
+  case "$*" in
+    "compose up"*)
+      up=yes
+      [ ! -d "$ROOT/exports" ] || call "exports are there before the start"
+      ;;
+    *" -c chown 10001:"*) [ "%(chown)s" = ok ] || return 17 ;;
+  esac
   [ "$*" != "%(fail_step)s" ] || return 17
 }
-open_page() { call "open $1"; }
+open_page() { [ "%(browser)s" = yes ] || return 1; call "open $1"; }
+[ "%(real_start)s" = yes ] || start_zevs_again() { call "start zevs"; }
 read_answer() {
   call "ask $1"
   case "$1" in
@@ -397,8 +434,12 @@ wait_seconds() { :; }
 # the wait for the nodes is a loop around stand-ins here: a few rounds are enough
 NODE_WAIT_SECONDS=15
 web_up() { [ "%(web)s" = up ]; }
-case "%(script)s" in install) main ;; start) start_zevs ;; uninstall) uninstall ;; esac
-""".replace("NODE_IMAGE", NODE_IMAGE).replace("API_IMAGE", API_IMAGE)
+case "%(script)s" in install) main ;; start) start_zevs ;; uninstall) uninstall ;; reset-password) reset_password ;; esac
+""".replace("NODE_IMAGE", NODE_IMAGE)
+    .replace("API_IMAGE", API_IMAGE)
+    .replace("FIRST_LINK", FIRST_LINK)
+    .replace("LINK_VALUE", LINK_VALUE)
+)
 
 PULL = "docker compose --profile forecast pull"
 BUILD = ["docker compose --profile build build node-base", "docker compose build"]
@@ -482,6 +523,109 @@ class Installer:
         self.assertIn("open http://127.0.0.1:3400", calls)
         self.assertTrue((folder / ".env").exists())
         self.assertFalse([c for c in calls if c.startswith("ask")])
+
+    def log_of(self, folder: Path) -> str:
+        log = folder / "zevs-install.log"
+        return log.read_text(encoding="utf-8-sig", errors="replace") if log.exists() else ""
+
+    def pages(self, calls: list[str]) -> list[str]:
+        return [c for c in calls if c.startswith("open http://127.0.0.1")]
+
+    def test_without_an_own_password_a_one_time_link_opens(self) -> None:
+        self.assertEqual(len(LINK_VALUE), 43)
+        folder = self.folder()
+        code, out, calls = self.run_case(folder, first_link="yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.pages(calls), [f"open {WELCOME}"])
+        self.assertNotIn(LINK_VALUE, out + self.log_of(folder), "not on screen, not in the log")
+        self.assertNotIn("PLATFORM_PASSWORD", out)
+
+    def test_without_a_browser_the_link_is_shown_but_not_logged(self) -> None:
+        folder = self.folder()
+        code, out, _calls = self.run_case(folder, first_link="yes", browser="no")
+        self.assertEqual(code, 0, out)
+        self.assertIn(WELCOME, out)
+        self.assertNotIn(LINK_VALUE, self.log_of(folder))
+
+    def test_start_opens_the_browser_only_without_an_own_password(self) -> None:
+        folder = self.folder()
+        self.assertEqual(self.run_case(folder)[0], 0)
+        for first, pages in (("yes", [f"open {WELCOME}"]), ("", [])):
+            code, out, calls = self.run_case(folder, script="start", first_link=first)
+            self.assertEqual(code, 0, out)
+            self.assertEqual(self.pages(calls), pages)
+            self.assertNotIn(LINK_VALUE, out + self.log_of(folder))
+
+    def reset(self, **changes: str):
+        folder = self.folder()
+        self.assertEqual(self.run_case(folder)[0], 0)
+        kept = (folder / ".env").read_bytes()
+        changes = {"script": "reset-password", "volumes": VOLUMES, "answer": "yes"} | changes
+        code, out, calls = self.run_case(folder, **changes)
+        self.assertEqual((folder / ".env").read_bytes(), kept, "the keys stay")
+        return code, out, calls
+
+    def test_reset_removes_the_password_and_opens_a_first_link(self) -> None:
+        code, out, calls = self.reset(first_link="yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.docker_calls(calls), [RESET])
+        self.assertEqual(self.pages(calls), [f"open {WELCOME}"])
+        self.assertTrue(calls[0].startswith("ask "), "asked before anything")
+        self.assertNotIn("start zevs", calls)
+
+    def test_reset_starts_zevs_when_it_does_not_answer(self) -> None:
+        code, out, calls = self.reset(web="down")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.docker_calls(calls), [RESET])
+        self.assertIn("start zevs", calls)
+
+    def test_reset_changes_nothing_without_a_yes(self) -> None:
+        for answer in ("no", "", "maybe"):
+            code, out, calls = self.reset(answer=answer)
+            self.assertEqual(code, 0, out)
+            self.assertIn("Nothing was changed.", out)
+            self.assertEqual(self.docker_calls(calls), [])
+            self.assertEqual(self.pages(calls), [])
+
+    def test_reset_starts_docker_or_says_so(self) -> None:
+        code, out, calls = self.reset(running="after-start")
+        self.assertEqual(code, 0, out)
+        self.assertIn("start docker", calls)
+        code, out, calls = self.reset(running="never")
+        self.assertEqual(code, 1, out)
+        self.assertIn("Docker did not start", out)
+        self.assertEqual(self.docker_calls(calls), [])
+
+    def test_reset_without_stored_data_or_when_it_fails(self) -> None:
+        code, out, calls = self.reset(volumes="")
+        self.assertEqual((code, self.docker_calls(calls)), (0, []), out)
+        self.assertIn("nothing to reset", out)
+        code, out, calls = self.reset(fail_step=RESET.removeprefix("docker "))
+        self.assertEqual(code, 1, out)
+        self.assertIn("could not be removed", out)
+        self.assertIn("free space", out)
+        self.assertEqual(self.pages(calls), [])
+
+    def test_reset_without_a_link_names_start_zevs(self) -> None:
+        code, out, calls = self.reset(first_link="")
+        self.assertEqual(code, 0, out)
+        self.assertIn("it opens the page where you choose a password", out)
+        self.assertNotIn("choose a password there", out)
+
+    def test_reset_passes_on_a_start_that_fails(self) -> None:
+        folder = self.folder()
+        self.assertEqual(self.run_case(folder)[0], 0)
+        for name, text in (("start.ps1", "exit 1\r\n"), ("start.sh", "exit 1\n")):
+            (folder / name).write_bytes(text.encode())
+        code, out, calls = self.run_case(
+            folder,
+            script="reset-password",
+            volumes=VOLUMES,
+            answer="yes",
+            web="down",
+            real_start="yes",
+        )
+        self.assertEqual(code, 1, out)
 
     def test_second_run_keeps_the_keys_and_ignores_the_disk_need(self) -> None:
         folder = self.folder()
@@ -1267,6 +1411,29 @@ class Installer:
         self.assertIn("forecast model could not be downloaded", out)
         self.assertEqual(self.docker_calls(calls), DOWNLOADED)
 
+    def test_the_folder_exports_is_made_before_the_start_and_keeps_its_files(self) -> None:
+        folder = self.folder()
+        code, out, calls = self.run_case(folder)
+        self.assertEqual(code, 0, out)
+        self.assertIn("exports are there before the start", calls)
+        (folder / "exports" / "mine.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(self.run_case(folder)[0], 0)
+        self.assertTrue((folder / "exports" / "mine.json").is_file())
+
+    def test_an_update_stopped_by_exports_keeps_the_old_digests(self) -> None:
+        folder = self.folder(**{"images.lock.yml": lock("1.0.0", "a")})
+        self.assertEqual(self.run_case(folder)[0], 0)
+        shutil.rmtree(folder / "exports")
+        (folder / "exports").write_text("a file where the folder belongs", encoding="utf-8")
+        (folder / "images.lock.yml").write_text(lock("1.0.0", "b"), encoding="utf-8")
+        (folder / "zevs-install.state").write_text("installed 0.9.0\n", encoding="ascii")
+        code, out, calls = self.run_case(folder)
+        self.assertEqual(code, 1, out)
+        self.assertIn("The folder exports could not be created.", out)
+        self.assertFalse([c for c in calls if c.startswith("docker compose up")], calls)
+        pins = (folder / "docker-compose.images.yml").read_text(encoding="utf-8")
+        self.assertEqual(pins, lock("1.0.0", "a"))
+
     # ------------------------------------------------------------ the computer (M4, M5, M11, low)
     def test_few_processors_lower_what_the_containers_ask_for(self) -> None:
         folder = self.folder()
@@ -1337,6 +1504,34 @@ class Installer:
         code, out, _calls = self.run_case(folder, volumes=VOLUMES, data_version="1.0.0")
         self.assertEqual(code, 0, out)
 
+    def test_the_premium_lab_gets_limits_that_fit_the_memory_of_docker(self) -> None:
+        folder = self.folder()
+        for memory, limit in (
+            ("4", "1g"),
+            ("6.9", "1g"),
+            ("7.7", "2048m"),
+            ("9.5", "3584m"),  # PowerShell must not round the difference to a whole number
+            ("10.7", "4812m"),
+            ("12", "6144m"),
+            ("32", "6144m"),
+        ):
+            with self.subTest(memory=memory):
+                code, out, _calls = self.run_case(folder, docker_memory=memory)
+                self.assertEqual(code, 0, out)
+                values = env_values(folder)
+                self.assertEqual(values.get("PREMIUM_LAB_MEM"), limit)
+                self.assertNotIn("PREMIUM_LAB_CPUS", values)
+        self.assertEqual(self.run_case(folder, docker_memory="12", processors="1")[0], 0)
+        self.assertEqual(env_values(folder).get("PREMIUM_LAB_CPUS"), "1")
+        # changed by the person after the installer had set it: theirs from then on
+        env = folder / ".env"
+        text = env.read_text(encoding="utf-8")
+        self.assertIn("\nPREMIUM_LAB_MEM=6144m", text)
+        text = text.replace("\nPREMIUM_LAB_MEM=6144m", "\nPREMIUM_LAB_MEM=3g")
+        env.write_text(text, encoding="utf-8", newline="")
+        self.assertEqual(self.run_case(folder, docker_memory="4")[0], 0)
+        self.assertEqual(env_values(folder)["PREMIUM_LAB_MEM"], "3g")
+
     # ------------------------------------------------------------ the keys and uninstall (M10)
     def test_every_install_gets_its_own_random_keys(self) -> None:
         first, second = self.folder(), self.folder()
@@ -1358,6 +1553,7 @@ class Installer:
             self.assertEqual(code, 0, out)
             self.assertEqual(self.docker_calls(calls), [DOWN])
             self.assertIn("Keep the file .env", out)
+            self.assertIn("stored keys and Premium can be kept", out)
             self.assertTrue((folder / "zevs-install.state").exists())
         code, out, calls = self.run_case(folder, script="uninstall", delete_answer="DELETE")
         self.assertEqual(code, 0, out)
@@ -1416,6 +1612,42 @@ class TestWindowsInstaller(Installer, unittest.TestCase):
             stdin=subprocess.DEVNULL,
             timeout=120,
         )
+
+    def agreed(self, agreed: str, **changes: str) -> tuple[bool, str]:
+        """Whether the installer asked, when "Update Zevs" had asked about `agreed`."""
+        case = dict(nodes="old", paper="2", mainnet="1", update_answer="no") | changes
+        _folder, _before, (code, out, calls) = self.update(agreed=agreed, **case)
+        asked = self.asked(calls)
+        # a question that was not answered with yes stops; a question left out goes on
+        self.assertEqual(code, 1 if asked else 0, out)
+        self.assertEqual(bool(self.docker_calls(calls)), not asked, calls)
+        return asked, out
+
+    ALL = "node-mainnet:dep-real1,node:dep-paper1,node:dep-paper2"
+
+    def test_what_was_agreed_to_in_update_zevs_is_not_asked_again(self) -> None:
+        for agreed in (self.ALL, self.ALL + ",node:stopped-since"):
+            asked, out = self.agreed(agreed)
+            self.assertFalse(asked, agreed)
+            self.assertIn("You agreed to this in 'Update Zevs'.", out)
+            self.assertIn("REAL-MONEY", out)
+        self.assertFalse(self.agreed("none", paper="0", mainnet="0")[0])
+
+    def test_one_more_strategy_or_an_answer_that_does_not_count_is_asked_about(self) -> None:
+        one_less = "node:dep-paper1,node:dep-paper2"
+        other_node = "node:dep-real1,node:dep-paper1,node:dep-paper2"
+        damaged = (self.ALL + ",", "all", self.ALL.replace(",", " "), self.ALL.upper(), "none,x")
+        for agreed in (one_less, other_node, "none", "unknown", "", *damaged):
+            with self.subTest(agreed=agreed):
+                self.assertTrue(self.agreed(agreed)[0])
+
+    def test_an_agreement_does_not_count_when_something_cannot_be_read(self) -> None:
+        for changes in (dict(report="fail"), dict(nodes="unreadable"), dict(hash="fail")):
+            with self.subTest(**changes):
+                self.assertTrue(self.agreed(self.ALL, **changes)[0])
+        # wanted=2, one strategy named, and the agreement holds exactly that one
+        short = dict(report="short", paper="2", mainnet="0")
+        self.assertTrue(self.agreed("node:dep-paper2", **short)[0])
 
     def test_the_real_winget_step_shows_an_unfinished_question_and_accepts_nothing(self) -> None:
         folder = self.folder()
@@ -2187,6 +2419,36 @@ class TestShellInstaller(Installer, unittest.TestCase):
         )
         return done.returncode, (done.stdout + done.stderr).decode("utf-8", "replace")
 
+    def test_on_linux_the_folder_exports_goes_to_the_api_and_the_person(self) -> None:
+        code, out, calls = self.run_case(os="Linux")
+        self.assertEqual(code, 0, out)
+        found = [c for c in self.docker_calls(calls) if "chown" in c]
+        self.assertEqual(len(found), 1, calls)
+        self.assertRegex(
+            found[0],
+            r"^docker run --rm --pull never --network none --user 0:0 --cap-drop ALL --cap-add CHOWN"
+            r" --cap-add FOWNER --cap-add FSETID -v .+/exports:/exports --entrypoint sh "
+            + re.escape(API_IMAGE)
+            + r" -c chown 10001:\d+ /exports && chmod 2770 /exports$",
+        )
+        self.assertLess(calls.index(found[0]), calls.index("docker compose up -d --no-build"))
+        # Docker Desktop on macOS shares the folder as the person: nothing to change there
+        _code, _out, calls = self.run_case()
+        self.assertFalse([c for c in calls if "chown" in c], calls)
+
+    def test_exports_that_cannot_be_prepared_is_said_and_does_not_stop(self) -> None:
+        code, out, calls = self.run_case(os="Linux", chown="fail")
+        self.assertEqual(code, 0, out)
+        self.assertIn("the folder exports could not be prepared", out)
+        self.assertIn("docker compose up -d --no-build", calls)
+
+    def test_an_exports_that_cannot_be_made_stops_before_the_start(self) -> None:
+        folder = self.folder(exports="a file where the folder belongs")
+        code, out, calls = self.run_case(folder)
+        self.assertEqual(code, 1, out)
+        self.assertIn("The folder exports could not be created.", out)
+        self.assertNotIn("docker compose up -d --no-build", calls)
+
     def test_a_user_without_rights_to_docker_is_told_at_once(self) -> None:
         code, out, calls = self.run_case(running="denied", os="Linux")
         self.assertEqual(code, 1, out)
@@ -2252,7 +2514,12 @@ class TestShellInstaller(Installer, unittest.TestCase):
 
 
 class TestTheDoubleClickFiles(unittest.TestCase):
-    CMD = ("Install Zevs.cmd", "Start Zevs.cmd", "Uninstall Zevs.cmd")
+    CMD = (
+        "Install Zevs.cmd",
+        "Start Zevs.cmd",
+        "Uninstall Zevs.cmd",
+        "Reset Zevs password.cmd",
+    )
 
     def test_each_names_the_full_path_of_powershell_and_checks_it_was_unpacked(self) -> None:
         for name in self.CMD:

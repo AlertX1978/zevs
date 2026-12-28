@@ -107,7 +107,9 @@ publisher's image).
 | Package | Licence |
 |---|---|
 | Next.js | MIT |
-| React, React DOM | MIT |
+| React, React DOM, and React's server-components client (`react-server-dom-webpack`, shipped inside Next.js) | MIT |
+| core-js 3.38.1 (shipped inside Next.js), Copyright (c) 2014-2024 Denis Pushkarev | MIT |
+| whatwg-fetch (shipped inside Next.js), Copyright (c) 2014-2023 GitHub, Inc. | MIT |
 | React Flow (`@xyflow/react`) | MIT |
 | React-Grid-Layout | MIT |
 | Bricolage Grotesque, Hanken Grotesk, IBM Plex Mono fonts (via Fontsource) | SIL Open Font License 1.1 |
@@ -122,6 +124,7 @@ publisher's image).
 | cryptography | Apache 2.0 or BSD 3-Clause |
 | redis-py | MIT |
 | websockets | BSD 3-Clause |
+| segno (QR picture of two-step sign-in) | BSD 3-Clause |
 | PyTorch (CPU) | BSD 3-Clause |
 | NumPy, pandas | BSD 3-Clause |
 | einops | MIT |

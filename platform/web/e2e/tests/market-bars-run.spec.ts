@@ -123,7 +123,8 @@ async function mockRun(page: Page, script: Script): Promise<Seen> {
     if (method === "POST" && path === "/compile") return ok(route, { ok: true, errors: [], warnings: [], info: version.info });
     if (method === "POST" && path === "/coverage/check") {
       seen.log.push("check");
-      const r = script.coverage ? script.coverage() : { status: 500, body: { error: "catalog_unavailable", message: "x" } };
+      // (after a download nothing is missing any more; a script without coverage has everything)
+      const r: { status?: number; body: unknown } = seen.downloads.length || !script.coverage ? { body: report(true) } : script.coverage();
       return ok(route, r.body, r.status ?? 200);
     }
     if (method === "POST" && path === "/coverage/download") {
@@ -170,7 +171,7 @@ test("the data check lists the other coin's series with its symbol and message, 
   await runButton(page).click();
   const panel = page.getByTestId("missing-data");
   await expect(panel).toBeVisible();
-  await expect(page.getByTestId("missing-lines").locator("li")).toHaveText(["BTCUSDT 1m (other coin): 2026-10-01 → 2026-10-02, ~1,440 klines"]);
+  await expect(page.getByTestId("missing-lines").locator("li")).toHaveText(["BTCUSDT 1-minute candles (other coin): 2026-10-01 → 2026-10-02, about 1,440"]);
   await expect(page.getByTestId("missing-coin-messages")).toContainText(BTC_MESSAGE);
   await expect(panel).toContainText("The strategy also reads other coins (Market bars blocks)");
   expect(seen.runs).toHaveLength(0);
@@ -332,4 +333,17 @@ test("a finished run lists the other coins it read and warns about gaps with the
   await expect(page.getByTestId("feed-gaps-warning")).toContainText("the other coins' data has gaps: BTCUSDT: 3 bar(s) missing");
   await expect(page.getByTestId("feed-gaps-counters")).toHaveText(" (deferred 5 · timeouts 2 · ignored 0 · holes 3 · late 1)");
   await expect(page.getByTestId("feeds-detail").locator("li")).toHaveText([`BTC (${BTC}, block btc): 43,200 bars, 25 of history, 3 holes, 1 late`]);
+});
+
+test("the other coin still lacks more than 2 % after the download: listed again as not delivered, no run", async ({ page }) => {
+  const seen = await mockRun(page, { coverage: () => ({ body: report() }) });
+  // the check after the download says the same as the one before it
+  await page.route("**/api/coverage/check", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(report()) }));
+  await runButton(page).click();
+  await page.getByTestId("download-missing").click();
+  await expect(page.getByTestId("missing-data")).toContainText("Bybit did not deliver these candles");
+  await expect(page.getByTestId("missing-coin-messages")).toContainText(BTC_MESSAGE);
+  await expect(page.getByTestId("download-missing")).toHaveText("Try the download again");
+  expect(seen.downloads).toHaveLength(1);
+  expect(seen.runs).toHaveLength(0);
 });

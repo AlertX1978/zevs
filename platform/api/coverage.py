@@ -20,14 +20,17 @@ existing Data download job (`downloader.parse_request`, public Bybit klines only
 fetches only the gaps. Nothing here writes to the catalog.
 
 Auto-download threshold: a run whose missing data is at most `AUTO_DOWNLOAD_MAX_KLINES` klines in total
-(two public requests, a few seconds) downloads it without asking; anything above is listed and waits
-for the user's click. The web client reads the number from the response, it is not duplicated there.
+(more than a year of 1-minute candles) downloads it without asking; anything above is listed, with about how
+long it takes, and waits for the user's click. The web client reads both numbers from the response.
+
+`listed` (instrument id -> listing time in ms, from the instrument registry) keeps the windows from reaching
+back before a coin existed: Bybit has no candles there, so they are neither counted nor asked for.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -35,8 +38,13 @@ from typing import Any
 from . import gaps
 from .compiler.registry import bar_type_for, interval_seconds, is_second_interval
 
-AUTO_DOWNLOAD_MAX_KLINES = 2000
+AUTO_DOWNLOAD_MAX_KLINES = 600_000
 KLINES_PER_REQUEST = 1000
+JOB_MAX_KLINES = 500_000  # one download job; a longer series is fetched by several
+# "about how long" for the question above. Measured on a fake Bybit that answers after 0.2 s: a year of
+# 1-minute candles (525,600, 526 requests) takes 188 s, of it about 2 s to store; 86 s with no answer time
+SECONDS_PER_REQUEST = 0.36
+SECONDS_PER_KLINE = 0.000005
 SAFETY_MS = 2000  # the newest kline must have closed this long ago (as the node's live fetch)
 PURPOSES = ("backtest", "deploy")
 OTHER_COIN_ROLES = ("feed",)  # Patch D45b
@@ -203,18 +211,42 @@ def check(
     start_ms: int | None,
     end_ms: int | None,
     now_ms: int,
+    *,
+    listed: dict[str, int] | None = None,
+    delisted: set[str] | None = None,
+    marks: bool = False,
 ) -> dict[str, Any]:
     """
     Compare the windows with the catalog (blocking; run in a worker thread). The answer lists every
     series with its missing ranges and a kline count, and says whether the amount is small enough to
-    download without asking.
+    download without asking. `marks`: a Realistic backtest, so the 1-minute mark price candles of the traded
+    coin are listed too. The candles of a `delisted` coin are listed but never downloaded; history of another coin
+    from before its listing blocks the run (`blocked`, in words for the user).
     """
     instrument_id = info["instrument_id"]
     series: list[dict[str, Any]] = []
-    for req in requirements(info, purpose, start_ms, end_ms, now_ms):
+    blocked: list[str] = []
+    wanted = [(r, "LAST") for r in requirements(info, purpose, start_ms, end_ms, now_ms)]
+    if marks and purpose == "backtest" and start_ms is not None and end_ms is not None:
+        wanted += [(r, "MARK") for r in mark_requirements(info, start_ms, min(end_ms, now_ms))]
+    for req, price_type in wanted:
         step_secs = interval_seconds(req.interval)
         series_instrument = req.instrument_id or instrument_id
+        floor = (listed or {}).get(series_instrument)
+        if floor:
+            floor = floor // (step_secs * 1000) * (step_secs * 1000)
+            margin = FEED_HISTORY_MARGIN * step_secs * 1000
+            if req.role == "feed" and floor > req.start_ms + margin:
+                # (the history before the start is what is missing: the earliest start has all of it after `floor`)
+                blocked.append(
+                    listing_message(series_instrument, floor, floor + start_ms - req.start_ms)
+                )
+            if floor >= req.end_ms:
+                continue
+            req = replace(req, start_ms=max(req.start_ms, floor))
         bar_type = bar_type_for(series_instrument, req.interval)
+        if price_type == "MARK":
+            bar_type = bar_type.replace("-LAST-", "-MARK-")
         plan, _ = gaps.plan_gaps(
             catalog_dir,
             bar_type,
@@ -241,8 +273,20 @@ def check(
             entry["instrument_id"] = req.instrument_id
             entry["node_id"] = req.node_id
             entry["message"] = coin_message(entry, req)
+        if price_type == "MARK":
+            entry["price_type"] = "MARK"
+        if plan.missing:
+            step_ms = step_secs * 1000
+            # (the listed ranges are cut at 100; these two cover all of them)
+            entry["complete_from"] = iso(plan.missing[-1].last_open_ms + step_ms)
+            entry["longest_hole"] = max(r.bars for r in plan.missing)
+            if delisted and series_instrument in delisted:
+                entry["delisted"] = True
         series.append(entry)
-    total = sum(s["missing_bars"] for s in series)
+    wanted_series = [s for s in series if s["missing_bars"] and not s.get("delisted")]
+    total = sum(s["missing_bars"] for s in wanted_series)
+    requests = sum(math.ceil(s["missing_bars"] / KLINES_PER_REQUEST) for s in wanted_series)
+    gone = sorted({s["symbol"] for s in series if s.get("delisted")})
     feeds = [s for s in series if s["role"] in OTHER_COIN_ROLES or s.get("instrument_id")]
     return {
         "purpose": purpose,
@@ -251,15 +295,36 @@ def check(
         "native_warmup": bool(native_slots(info)),
         "series": series,
         "missing_total_bars": total,
-        "missing_series": sum(1 for s in series if s["missing_bars"]),
-        "estimated_requests": sum(
-            math.ceil(s["missing_bars"] / KLINES_PER_REQUEST) for s in series if s["missing_bars"]
-        ),
+        "missing_series": len(wanted_series),
+        "estimated_requests": requests,
         "auto_download": 0 < total <= AUTO_DOWNLOAD_MAX_KLINES,
         "auto_download_max_klines": AUTO_DOWNLOAD_MAX_KLINES,
         "complete": total == 0,
+        # "about how long", only where the question comes
+        **(
+            {
+                "estimated_seconds": math.ceil(
+                    requests * SECONDS_PER_REQUEST + total * SECONDS_PER_KLINE
+                )
+            }
+            if total > AUTO_DOWNLOAD_MAX_KLINES
+            else {}
+        ),
         **({"other_coins": sorted({s["symbol"] for s in feeds})} if feeds else {}),
+        **({"delisted": gone} if gone else {}),
+        **({"blocked": blocked} if blocked else {}),
     }
+
+
+def mark_requirements(info: dict[str, Any], start_ms: int, end_ms: int) -> list[Requirement]:
+    """
+    The mark price candles of a Realistic backtest: the window `backtest_prep` asks for (from the open of the
+    bar before the start). Spot has no mark price.
+    """
+    if info["instrument_id"].split("-")[-1].split(".")[0] not in ("LINEAR", "INVERSE"):
+        return []
+    first = (start_ms - interval_seconds(info["interval"]) * 1000) // 60_000 * 60_000
+    return [Requirement("mark", 0, "1-MINUTE", first, end_ms)] if first < end_ms else []
 
 
 def coin_message(entry: dict[str, Any], req: Requirement) -> str:
@@ -267,12 +332,23 @@ def coin_message(entry: dict[str, Any], req: Requirement) -> str:
     The per-coin line of the coverage check for a Market bars block's series (Patch D45b).
     """
     where = f"Market bars block '{req.node_id}'" if req.node_id else "a Market bars block"
-    what = "bars before the start (its history)" if req.role == "feed" else "candles for Kronos"
+    what = "candles before the start (its history)" if req.role == "feed" else "candles for Kronos"
+    interval = entry["interval"].lower()  # "1-minute candles"
     if not entry["missing_bars"]:
-        return f"{entry['symbol']} ({where}): all {entry['interval']} bars are in the catalog"
+        return f"{entry['symbol']} ({where}): all {interval} candles are in the catalog"
     return (
         f"{entry['symbol']} ({where}): {entry['missing_bars']} of {entry['expected_bars']} "
-        f"{entry['interval']} bars are missing from the catalog ({what} and the run)"
+        f"{interval} candles are missing from the catalog ({what} and the run)"
+    )
+
+
+def listing_message(instrument_id: str, listed_ms: int, earliest_ms: int) -> str:
+    def day(ms: int) -> str:
+        return datetime.fromtimestamp(ms / 1000, tz=UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+    return (
+        f"{instrument_id.split('-')[0]} is listed on Bybit since {day(listed_ms)}: "
+        f"choose a start from {day(earliest_ms)}."
     )
 
 
@@ -289,22 +365,37 @@ def body_instrument(report: dict[str, Any], body: dict[str, Any]) -> str:
 
 def download_bodies(report: dict[str, Any]) -> list[dict[str, Any]]:
     """
-    Bodies for `POST /api/data/download` (one per series with something missing), built from a
-    server-side `check` report, never from client-supplied windows.
+    Bodies for `POST /api/data/download`, built from a server-side `check` report, never from client-supplied
+    windows: from the first to the last missing candle of each series, in pieces of at most `JOB_MAX_KLINES`
+    (oldest first). Nothing for a coin Bybit no longer lists. `series` numbers the series with something missing.
     """
     product = report["instrument_id"].split("-")[-1].split(".")[0]
     bodies = []
+    number = -1
     for s in report["series"]:
         if not s["missing_bars"]:
             continue
-        bodies.append(
-            {
-                "symbols": [s["symbol"]],
-                "product": product,
-                "interval": s["interval"],
-                "start": s["start"],
-                "end": s["end"],
-                "full_refresh": False,
-            }
-        )
+        number += 1
+        if s.get("delisted"):
+            continue
+        step = interval_seconds(s["interval"]) * 1000
+        first = parse_iso_ms(s["missing"][0]["start"])
+        last = parse_iso_ms(s["complete_from"])  # (the downloader's end is inclusive)
+        for begin in range(first, last, JOB_MAX_KLINES * step):
+            bodies.append(
+                {
+                    "series": number,
+                    "symbols": [s["symbol"]],
+                    "product": product,
+                    "interval": s["interval"],
+                    "start": iso(begin),
+                    "end": iso(
+                        last
+                        if last - begin <= JOB_MAX_KLINES * step
+                        else begin + (JOB_MAX_KLINES - 1) * step
+                    ),
+                    "full_refresh": False,
+                    **({"price_type": s["price_type"]} if s.get("price_type") else {}),
+                }
+            )
     return bodies

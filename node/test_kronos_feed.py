@@ -939,38 +939,6 @@ class TestTimeframeBlocks(HubCase):
         self.assertEqual(feed.series_bar_type(3), MIN_TYPE)  # the subscribed series keeps its name
         self.assertEqual(feed.series[2]["trigger_ns"], BAR_NS)
 
-    def test_a_stored_module_that_names_another_model_gets_no_value_and_an_alert(self) -> None:
-        class Double:
-            def kronos_plan(self) -> dict:
-                return {
-                    "bar_ns": BAR_NS,
-                    "blocks": {2: (16, 10, 1, 42, 0), 3: (16, 10, 1, 42, 0)},
-                    "models": {3: "another-model"},
-                }
-
-            def kronos_set(self, feed: Any, every: dict) -> None:
-                self.every = every
-
-        with tempfile.TemporaryDirectory() as tmp:
-            hub, _server, _ = self.make_hub()
-            dep = {"instrument_id": "I", "bar_type": "B", "deployment_id": "x"}
-            with self.assertLogs("kronos_feed", "ERROR") as logs:
-                feed = kronos_feed.attach(Double(), dep, hub=hub, deploy_dir=tmp)
-        assert feed is not None
-        self.assertIn("ALERT", " ".join(logs.output))
-        self.assertEqual(feed.blocked, {3})
-        from unittest import mock
-
-        with mock.patch.object(hub, "enqueue") as enqueue:
-            feed.submit(3, 0, 16, 10, 1, 42, BAR_NS, [])
-            enqueue.assert_not_called()
-            feed.submit(2, 0, 16, 10, 1, 42, BAR_NS, [])
-            enqueue.assert_called_once()
-        self.assertIsNone(feed.get(3, 10 * BAR_NS))
-        status = feed.status()
-        self.assertEqual(status["state"], "unavailable")
-        self.assertIn("base model", status["message"])
-
     def test_attach_to_an_old_style_plan_is_what_it_was(self) -> None:
         class Double:
             def kronos_plan(self) -> dict:

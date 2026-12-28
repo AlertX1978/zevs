@@ -89,7 +89,7 @@ def build_payload(
         if len(run) < need:
             return None, (
                 f"{name}: {len(run)} contiguous klines up to {cut // NS} (epoch s), {need} needed; "
-                "download them (Data page or the coverage check)"
+                "download them (Run backtest on the Backtest page does it, as the coverage check does)"
             )
         slots[slot] = {"cut_ns": cut, "bars": run}
         notes.append(f"{name} x{len(run)}")

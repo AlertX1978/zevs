@@ -103,6 +103,65 @@ class TestReleaseWithFixedImages(unittest.TestCase):
         self.assertRegex(sums, r"^[0-9a-f]{64}  zevs-1\.0\.0\.zip\n$")
 
 
+class TestWhatIsRefused(unittest.TestCase):
+    """main() again: a commit without fixed images, and from 1.1.0 on images of another version."""
+
+    def release(self, version: str, images: str, locked: bool, *arguments: str) -> list[str]:
+        """The files main() wrote into dist/."""
+        with tempfile.TemporaryDirectory() as folder:
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                if locked:
+                    archive.writestr(release.LOCK, "services: {}\n")
+                archive.writestr("IMAGES_VERSION", images + "\n")
+            built = (f"zevs-{version}.zip", buffer.getvalue())
+            asked: list[tuple] = []
+            with (
+                mock.patch.object(release, "build", lambda *a: asked.append(a) or built),
+                mock.patch.object(release, "ROOT", Path(folder)),
+                mock.patch.object(release, "git", lambda *a: b""),
+                mock.patch.object(sys, "argv", ["release.py", *arguments]),
+                mock.patch("builtins.print"),
+            ):
+                dist = Path(folder, "dist")
+                dist.mkdir()
+                (dist / f"zevs-sources-{version}.tar").write_bytes(b"sources")
+                try:
+                    release.main()
+                finally:
+                    self.assertEqual(asked, [tuple(a for a in arguments if a != "--test")])
+                    self.written = sorted(p.name for p in dist.iterdir() if p.suffix != ".tar")
+            return self.written
+
+    def test_a_commit_without_fixed_images_needs_the_word_test(self) -> None:
+        for arguments in ((), ("HEAD",)):
+            with self.assertRaisesRegex(SystemExit, "no images.lock.yml"):
+                self.release("1.1.0", "1.1.0", False, *arguments)
+            self.assertEqual(self.written, [])
+        for arguments in (("--test",), ("--test", "HEAD"), ("HEAD", "--test")):
+            written = self.release("1.1.0", "1.1.0", False, *arguments)
+            self.assertEqual(written, ["SHA256SUMS", "zevs-1.1.0.zip"])
+        self.assertEqual(self.release("1.1.0", "1.1.0", True), ["SHA256SUMS", "zevs-1.1.0.zip"])
+
+    def test_from_1_1_0_on_the_images_are_of_the_release(self) -> None:
+        for version, images in (("1.1.0", "1.0.0"), ("1.1.1", "1.1.0"), ("2.0.0", "1.1.0")):
+            for arguments in ((), ("--test",)):
+                with self.assertRaisesRegex(SystemExit, "have to be the same"):
+                    self.release(version, images, True, *arguments)
+                self.assertEqual(self.written, [])
+        # before that a release could keep the images of an earlier one (1.0.1)
+        self.assertEqual(self.release("1.0.1", "1.0.0", True), ["SHA256SUMS", "zevs-1.0.1.zip"])
+
+
+class TestVersions(unittest.TestCase):
+    def test_the_programs_say_the_version_of_the_file(self) -> None:
+        # the notice and "Update now" compare them
+        version = (ROOT / "VERSION").read_text(encoding="ascii").strip()
+        self.assertEqual((ROOT / "IMAGES_VERSION").read_text(encoding="ascii").strip(), version)
+        main = (ROOT / "platform" / "api" / "main.py").read_text(encoding="utf-8")
+        self.assertIn(f'\nVERSION = "{version}"\n', main)
+
+
 class TestReleaseWithImagesOfAnEarlierVersion(TestReleaseWithFixedImages):
     """A release that changes the installer only: its images and their sources are published already."""
 

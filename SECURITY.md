@@ -10,11 +10,25 @@ repository. Do not open a public issue for it. Do not include real API keys or p
 - The only published port is the web page, bound to 127.0.0.1 (this computer). Do not put it on the internet and do
   not forward the port.
 - There are no default passwords or keys. The first start creates random secrets in `.env`.
+- You choose your own password, kept only as a slow, salted hash (scrypt). The starting password `PLATFORM_PASSWORD`
+  of `.env` then stops working, also after **Reset Zevs password**. Two-step sign-in (TOTP) is optional; its secret is
+  stored encrypted with `PLATFORM_SECRETS_KEY`, its recovery codes only as hashes. Closing positions, Stop and Kill
+  never ask for a password or a code.
+- Known limits: whoever may use Docker on the computer can reset the password. A restored copy of the data volume
+  brings back the old password and recovery codes already used. The page is plain HTTP for this computer only: a port
+  opened to a network sends the password unencrypted.
 - Exchange API keys are stored encrypted with `PLATFORM_SECRETS_KEY` from your `.env`. Anyone who has both your `.env`
   and your Docker volumes can read them.
 - Create Bybit keys without withdrawal permission and, if possible, limited to your IP address.
 - Real-money trading is off until you switch it on. Deployments need limits, and there is a kill switch.
 - Back up `.env`. Never commit or share it.
+
+## The question for a new version
+
+Once a day Zevs asks `https://zevs.app/download/latest.json` for the newest version, unless you switched that off in
+**Settings**. It sends no version, identifier or cookie. The answer is used only when its manifest is signed with a
+release key that is part of the program. The addresses behind **What changed** and **Download** are built in the
+program from the checked version number. The containers of Zevs download and install nothing.
 
 ## The files you download
 
@@ -24,10 +38,23 @@ may show "Windows protected your PC". Before you choose **More info**, **Run any
 (`Get-FileHash` in PowerShell) with its line in `SHA256SUMS`. The sum shows that the file arrived unchanged; it does not
 replace a signature, so the place you take both from matters.
 
-The setup file asks for no administrator rights, sends nothing and downloads nothing itself. The installer
+The setup file asks for no administrator rights. Before anything else it asks `https://zevs.app/download/latest.json`
+whether there is a newer version; the request holds nothing about you or your computer. A newer setup file is taken
+only from `https://zevs.app`, without redirects: the answer must be signed with a release key that is built into the
+setup file (checked by its own Ed25519 code, which handles no secret), and the file must have the signed size and
+SHA-256, checked on a handle that lets nobody change it until it has run. Somebody who controls the connection to
+zevs.app can hide a newer version, but can never make setup install a file we did not sign. The installer
 `install.ps1` installs Docker Desktop and the Windows part WSL only after you say yes, and Windows then asks for
 permission. For WSL it runs only Windows' own `wsl.exe` (`--install --no-distribution` or `--update`) with
 administrator rights.
+
+**Update now** (Windows) is a link of the type `zevs-update:` that any web page could open. It carries nothing and the
+program it starts, `update.ps1`, reads no argument, never asks for administrator rights and changes nothing before you
+click in its own window. Zevs itself gets no control over Docker or Windows. The program asks `zevs.app` inside a
+container of the installed API image (`--read-only`, no capabilities, no volume, key or setting), which checks the
+signature with the release keys in the image. It downloads only from `https://zevs.app`, without redirects, checks size
+and SHA-256 on an open handle that lets nobody change the file, and then starts it. Windows normally shows no
+SmartScreen question for this file, because no browser downloaded it. Zevs has checked our signature instead.
 
 ## Supported versions
 

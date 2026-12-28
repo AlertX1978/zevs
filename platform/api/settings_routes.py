@@ -32,6 +32,7 @@ from . import runtime_settings, security
 from .deployments import DeployError
 from .market_data import MarketDataService
 from .settings_service import ENGINE_CONFIRM_WORD, MAINNET_PHRASE, SettingsService
+from .sign_in_routes import reauthenticate
 
 KEY_PATTERN = r"^[A-Za-z0-9_\-]+$"
 
@@ -131,31 +132,6 @@ def client_of(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def reauthenticate(st: Any, request: Request, password: str | None) -> None:
-    """
-    Re-enter the platform password: constant-time compare, per-client failure limit, audit.
-    Raises 403 `invalid_password` (never 401, which would sign the user out) or 429.
-    """
-    key = f"reauth:{client_of(request)}"
-    wait = st.reauth_limiter.retry_after(key)
-    if wait > 0:
-        raise HTTPException(
-            429,
-            detail=error_body(
-                "rate_limited", "too many wrong passwords; try again later", retry_after=wait
-            ),
-            headers={"Retry-After": str(wait)},
-        )
-    if not password or not security.password_matches(password, st.config.password):
-        st.reauth_limiter.record_failure(key)
-        st.db.audit("user", "settings_reauth_failed", {"client": client_of(request)})
-        raise HTTPException(
-            403,
-            detail=error_body("invalid_password", "the password is not correct"),
-        )
-    st.reauth_limiter.reset(key)
-
-
 def require_phrase(phrase: str | None) -> None:
     """
     The typed mainnet confirmation phrase.
@@ -242,7 +218,7 @@ def register_settings_routes(
         except DeployError as exc:
             raise failing(exc) from None
         if body.mode == "mainnet" or need["password_required"]:
-            reauthenticate(st, request, body.password)
+            await reauthenticate(st, request, body.password)
         if body.mode == "mainnet":
             require_phrase(body.confirm_phrase)
         try:
@@ -272,7 +248,7 @@ def register_settings_routes(
         except DeployError as exc:
             raise failing(exc) from None
         if need["password_required"]:
-            reauthenticate(st, request, body.password)
+            await reauthenticate(st, request, body.password)
             if body.confirm_word != ENGINE_CONFIRM_WORD:
                 raise HTTPException(
                     403,
@@ -297,7 +273,7 @@ def register_settings_routes(
         Replace an unreadable settings.json by the Demo defaults (password re-entry).
         """
         st = get_state(request)
-        reauthenticate(st, request, body.password)
+        await reauthenticate(st, request, body.password)
         async with st.settings_lock:
             return st.settings.repair(actor_client=client_of(request))
 
@@ -355,7 +331,7 @@ def register_settings_routes(
             raise failing(exc) from None
         verified = False
         if need["password_required"]:
-            reauthenticate(st, request, body.password)
+            await reauthenticate(st, request, body.password)
             verified = True
         try:
             async with st.settings_lock:
@@ -437,7 +413,7 @@ def register_settings_routes(
         _: security.Session = Depends(mutation),
     ) -> dict[str, Any]:
         env_of(environment)
-        reauthenticate(get_state(request), request, body.password)
+        await reauthenticate(get_state(request), request, body.password)
         if environment == "mainnet":
             require_phrase(body.confirm_phrase)
         st = get_state(request)
@@ -457,7 +433,7 @@ def register_settings_routes(
         _: security.Session = Depends(mutation),
     ) -> dict[str, Any]:
         env_of(environment)
-        reauthenticate(get_state(request), request, body.password)
+        await reauthenticate(get_state(request), request, body.password)
         if environment == "mainnet":
             require_phrase(body.confirm_phrase)
         st = get_state(request)

@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import coverage, feeds_backtest, security
 from .compiler import compile_graph
+from .compiler import registry as compiler_registry
 from .compiler.registry import STRATEGY_INTERVALS, bar_type_for
 from .downloader import DownloadError, parse_request
 
@@ -35,12 +36,28 @@ def error_body(code: str, message: str, **extra: Any) -> dict[str, Any]:
 class CoverageRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     purpose: Literal["backtest", "deploy"] = "backtest"
-    strategy_id: str
+    # None: custom code, which reads nothing but its own series (`instrument_id` and `interval`)
+    strategy_id: str | None = None
     version: int | None = Field(default=None, ge=1)
     instrument_id: str | None = None
     interval: str | None = None
     start: str | None = None
     end: str | None = None
+    mode: Literal["fast", "realistic"] | None = None  # "realistic": mark price candles too
+
+
+def covers(params: dict[str, Any], raw: dict[str, Any], created_at: float) -> bool:
+    """
+    Whether a queued or running download job fetches the whole window `raw` asks for.
+    An end after the job was made fetches only up to then.
+    """
+    try:
+        end = min(coverage.parse_iso_ms(params["end"]), int(created_at * 1000) - 60_000)
+        return coverage.parse_iso_ms(params["start"]) <= coverage.parse_iso_ms(
+            raw["start"]
+        ) and end >= coverage.parse_iso_ms(raw["end"])
+    except (KeyError, ValueError):
+        return False
 
 
 def register_coverage_routes(
@@ -49,7 +66,7 @@ def register_coverage_routes(
     get_state: Callable[[Request], Any],
     mutation: Callable[..., security.Session],
 ) -> None:
-    async def report_for(st: Any, body: CoverageRequest) -> dict[str, Any]:
+    def strategy_info(st: Any, body: CoverageRequest) -> dict[str, Any]:
         row = st.db.get_strategy(body.strategy_id)
         if row is None:
             raise HTTPException(404, detail=error_body("not_found", "strategy not found"))
@@ -75,6 +92,25 @@ def register_coverage_routes(
                     422, detail=error_body("bad_request", "interval is not a supported interval")
                 )
             info["interval"] = body.interval
+        return info
+
+    async def report_for(st: Any, body: CoverageRequest) -> dict[str, Any]:
+        if body.strategy_id is not None:
+            info = strategy_info(st, body)
+        else:
+            if (
+                body.purpose != "backtest"
+                or not body.instrument_id
+                or not compiler_registry.INSTRUMENT_ID_RE.fullmatch(body.instrument_id)
+                or body.interval not in STRATEGY_INTERVALS
+            ):
+                raise HTTPException(
+                    422,
+                    detail=error_body(
+                        "bad_request", "without a strategy, instrument_id and interval are required"
+                    ),
+                )
+            info = {"instrument_id": body.instrument_id, "interval": body.interval}
         start_ms = end_ms = None
         if body.purpose == "backtest":
             try:
@@ -87,9 +123,27 @@ def register_coverage_routes(
             except ValueError as exc:
                 raise HTTPException(422, detail=error_body("bad_request", str(exc))) from None
         now_ms = int(time.time() * 1000)
+        coins = [info["instrument_id"]]
+        coins += [str(f["instrument_id"]) for f in info.get("feeds") or []]
+        listed, delisted = {}, set()
+        for coin in coins:
+            found = st.db.instrument_get(coin)
+            if found and found.get("delisted"):
+                delisted.add(coin)
+            if found and found.get("launch_ms"):
+                listed[coin] = int(found["launch_ms"])
         try:
             return await asyncio.to_thread(
-                coverage.check, st.config.catalog_dir, info, body.purpose, start_ms, end_ms, now_ms
+                coverage.check,
+                st.config.catalog_dir,
+                info,
+                body.purpose,
+                start_ms,
+                end_ms,
+                now_ms,
+                listed=listed,
+                delisted=delisted,
+                marks=body.mode == "realistic",
             )
         except Exception:
             raise HTTPException(
@@ -108,19 +162,41 @@ def register_coverage_routes(
     ) -> dict[str, Any]:
         st = get_state(request)
         report = await report_for(st, body)
-        jobs = []
-        for raw in coverage.download_bodies(report):
-            bar_type = bar_type_for(coverage.body_instrument(report, raw), raw["interval"])
-            running = st.data_jobs.active_for(bar_type)
-            if running:  # a double click, or another run already fetching this series
-                jobs.append({"id": running[0], "interval": raw["interval"], "reused": True})
-                continue
+        bodies = coverage.download_bodies(report)
+        parsed_all = []
+        for raw in bodies:  # all of them are checked before the first job is made
             try:
-                parsed = parse_request(raw)
+                parsed_all.append(parse_request({k: v for k, v in raw.items() if k != "series"}))
             except DownloadError as exc:
                 raise HTTPException(422, detail=error_body("bad_request", str(exc))) from None
-            job = st.data_jobs.create(parsed, raw)
-            jobs.append({"id": job["id"], "interval": raw["interval"], "reused": False})
+        jobs = []
+        for raw, parsed in zip(bodies, parsed_all, strict=True):
+            series = raw.pop("series")
+            bar_type = bar_type_for(coverage.body_instrument(report, raw), raw["interval"])
+            if raw.get("price_type") == "MARK":
+                bar_type = bar_type.replace("-LAST-", "-MARK-")
+            # a double click, or another run already fetching this series; one that fetches another period of
+            # it does not count (ours is queued behind it and fetches only what is still missing)
+            running = [
+                job["id"]
+                for job in (st.data_jobs.get(i) for i in st.data_jobs.active_for(bar_type))
+                if job and covers(job["params"], raw, job["created_at"])
+            ]
+            if running:
+                jobs.append(
+                    {
+                        "id": running[0],
+                        "interval": raw["interval"],
+                        "reused": True,
+                        "series": series,
+                    }
+                )
+                continue
+            # (the Backtest page shows its own downloads again when the user comes back to it)
+            job = st.data_jobs.create(parsed, {**raw, "requested_by": body.purpose})
+            jobs.append(
+                {"id": job["id"], "interval": raw["interval"], "reused": False, "series": series}
+            )
         st.db.audit(
             "user",
             "coverage_download",

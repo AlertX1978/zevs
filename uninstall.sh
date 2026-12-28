@@ -19,7 +19,7 @@ uninstall() {
     echo "Nothing was changed."
     exit 0
   }
-  echo "Your strategies, downloaded data, backtests and stored keys can be kept for a later install."
+  echo "Your strategies, downloaded data, backtests, stored keys and Premium can be kept for a later install."
   read_answer "To delete them too, for good, type DELETE. To keep them, press Enter:"
   delete=$answer
   set -- compose --profile forecast --profile build down

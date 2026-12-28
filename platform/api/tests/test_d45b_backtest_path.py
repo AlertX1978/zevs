@@ -347,7 +347,7 @@ class TestRefusals(FeedBase):
         self.assertIn("BTCUSDT (Market bars block 'btc')", body["message"])
         self.assertIn("history", body["message"])
         self.assertIn(
-            "download it first (POST /api/data/download", body["message"]
+            "press Run backtest on the Backtest page", body["message"]
         )  # the main series' hint
         self.assertTrue(feed["missing"])  # the missing range is named
         self.assertEqual((feed["needed"], feed["present"]), (25, 10))
@@ -1112,6 +1112,62 @@ class TestTheFirstMainOpenHasNoHorizon(FeedBase):
             interval="1-MINUTE",
         )
         self.assertEqual(problems, [])
+
+
+class TestDelistedSentences(FeedBase):
+    def said(self, eth: tuple[int, int] | None) -> tuple[str, str]:
+        """
+        (reason, message) for ETH when Bybit no longer lists it and it has `eth` = (first, count) stored.
+        """
+        from platform_api import catalog_ops
+
+        cat_dir = self.env.config.catalog_dir
+        catalog_ops.delete_series(cat_dir, f"{ETH}-5-MINUTE-LAST-EXTERNAL")
+        if eth:
+            self.catalog.write_bars(
+                fixtures.make_bars(
+                    fixtures.make_instrument("ETHUSDT"),
+                    eth[1],
+                    interval="5-MINUTE",
+                    start_ns=eth[0],
+                    seed=9,
+                )
+            )
+        problems = feeds_backtest.data_problems(
+            cat_dir,
+            compile_graph(probe_graph()).info,
+            START // 1_000_000,
+            (START + 2000 * MIN) // 1_000_000,
+            int(time.time() * 1000),
+            instrument_id=SOL,
+            interval="1-MINUTE",
+            delisted={ETH},
+        )
+        (mine,) = [p for p in problems if p["instrument_id"] == ETH]
+        return mine["reason"], mine["message"]
+
+    def test_the_sentence_says_how_much_of_the_history_is_stored(self) -> None:
+        part = (
+            "Bybit no longer lists ETHUSDT and only a part of its history is stored: "
+            "choose another coin in the block or a later start"
+        )
+        ended = (
+            "Bybit no longer lists ETHUSDT and its stored candles end before this period: "
+            "choose another coin in the block or an earlier period"
+        )
+        none = (
+            "Bybit no longer lists ETHUSDT and its history is not stored: "
+            "choose another coin in the block"
+        )
+        for eth, reason, sentence in (
+            ((START - 2000 * MIN, 400), "range", ended),  # history only, nothing of the run
+            ((START - 10 * MIN, 500), "history", part),  # the run, too little before it
+            (None, "absent", none),
+        ):
+            with self.subTest(reason=reason):
+                got = self.said(eth)
+                self.assertEqual(got[0], reason)
+                self.assertIn(sentence, got[1])
 
 
 class TestEdgeWarningsAndTheSmallerCap(FeedBase):

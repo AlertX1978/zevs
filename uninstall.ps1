@@ -20,7 +20,7 @@ function Invoke-Uninstall {
             Write-Host "Nothing was changed."
             return 0
         }
-        Write-Host "Your strategies, downloaded data, backtests and stored keys can be kept for a later install."
+        Write-Host "Your strategies, downloaded data, backtests, stored keys and Premium can be kept for a later install."
         $delete = "$(Read-Answer 'To delete them too, for good, type DELETE. To keep them, press Enter')" -ceq "DELETE"
         $arguments = @("compose", "--profile", "forecast", "--profile", "build", "down")
         if ($delete) { $arguments += @("--volumes", "--rmi", "all") }

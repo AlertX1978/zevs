@@ -13,9 +13,12 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .catalog_ops import DiskFull, is_disk_full
 from .db import Database, new_id
 from .downloader import DownloadError, DownloadRequest, run_download
 from .gaps import summarize_symbol
+
+DISK_FULL = "the disk is full: free some space and start again; what was downloaded is kept"
 
 
 class DataJobService:
@@ -67,6 +70,12 @@ class DataJobService:
                     progress,
                     lambda: job_id in self._cancel,
                 )
+                if (
+                    job_id in self._cancel
+                ):  # "cancelling" was answered: it ends cancelled, not completed
+                    error = DownloadError("cancelled")
+                    error.results = results  # type: ignore[attr-defined]
+                    raise error
             self._set(
                 job_id,
                 state="completed",
@@ -78,17 +87,30 @@ class DataJobService:
             )
         except DownloadError as exc:
             state = "cancelled" if str(exc) == "cancelled" else "failed"
-            self._set(job_id, state=state, message=str(exc), finished_at=time.time())
+            self._end(job_id, state, str(exc), exc)
         except Exception as exc:  # unexpected: surface it, keep the service alive
-            self._set(
-                job_id,
-                state="failed",
-                message=f"{type(exc).__name__}: {exc}"[:300],
-                finished_at=time.time(),
-            )
+            if isinstance(exc, DiskFull):  # says how much is needed, or what to do
+                message = str(exc)
+            elif is_disk_full(exc):
+                message = DISK_FULL
+            else:
+                message = f"{type(exc).__name__}: {exc}"[:300]
+            self._end(job_id, "failed", message, exc)
         finally:
             self._cancel.discard(job_id)
             self._tasks.pop(job_id, None)
+
+    def _end(self, job_id: str, state: str, message: str, exc: BaseException) -> None:
+        """
+        A job that did not finish: its result says what was stored before and what is still missing.
+        """
+        self._set(
+            job_id,
+            state=state,
+            message=message,
+            detail_json=json.dumps(getattr(exc, "results", {})),
+            finished_at=time.time(),
+        )
 
     def _public(self, row: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -140,6 +162,13 @@ class DataJobService:
         if job is None or job["state"] not in ("queued", "running"):
             return False
         self._cancel.add(job_id)
+        task = self._tasks.get(job_id)
+        if job["state"] == "queued" and task is not None:
+            # it waits behind another download: it ends now, not when its turn comes
+            self._set(job_id, state="cancelled", message="cancelled", finished_at=time.time())
+            task.cancel()
+            self._tasks.pop(job_id, None)
+            self._cancel.discard(job_id)
         return True
 
     async def shutdown(self) -> None:

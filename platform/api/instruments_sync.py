@@ -133,6 +133,8 @@ def parse_instrument(product: str, item: dict[str, Any]) -> dict[str, Any] | Non
         # linear: minNotionalValue; spot: minOrderAmt
         "min_notional": _number(lot.get("minNotionalValue") or lot.get("minOrderAmt")),
         "max_leverage": _number(leverage.get("maxLeverage")),
+        # linear / inverse: when the contract was listed, in ms (spot has none)
+        "launch_ms": int(_number(item.get("launchTime")) or 0) or None,
     }
 
 
@@ -389,6 +391,7 @@ def public_row(row: dict[str, Any], favorite_ids: set[str] | None = None) -> dic
         "max_mkt_qty": row.get("max_mkt_qty"),
         "min_notional": row["min_notional"],
         "max_leverage": row["max_leverage"],
+        "launch_ms": row.get("launch_ms"),
         "last_price": row["last_price"],
         "turnover_24h": row["turnover_24h"],
         "synced_at": row["synced_at"],

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "@/lib/api";
@@ -19,7 +18,7 @@ import {
   pnlClass,
   splitInstrument,
 } from "@/lib/format";
-import type { BacktestJob, BacktestResult, BySide, Catalog, CatalogBarType, CompileResult, EquityPoint, ForecastInfo, Graph, InputSpec, PreflightOtherCoins, SizingWarning, Strategy, Summary, Version, VersionRow } from "@/lib/types";
+import type { BacktestJob, BacktestResult, BySide, Catalog, CatalogBarType, CompileResult, EquityPoint, ForecastInfo, Graph, InputSpec, PreflightOtherCoins, RegistryInstrument, SizingWarning, Strategy, Summary, Version, VersionRow } from "@/lib/types";
 import { deadBlocks, pruneBlocks, pruneNote, warmupChange, type DeadBlock } from "@/lib/deadblocks";
 import { collectInputs, initialInputTexts } from "@/lib/inputs";
 import { TRACE_DEFAULT_BARS, TRACE_MAX_BARS, parseSnapshotBars, traceBody } from "@/lib/exportfile";
@@ -36,7 +35,10 @@ import { measuredNote } from "@/lib/comparison";
 import { actionableWarnings, forecastRefusal, forecastingLabel, isForecastInfo, type ForecastRefusal } from "@/lib/forecast";
 import { DeadBlocksDialog } from "@/components/backtest/DeadBlocksDialog";
 import { DownloadProgressBar, MissingDataPanel, coverageDeps, type DownloadProgress } from "@/components/backtest/MissingData";
-import { downloadAndWait, shouldAutoDownload, type CoverageBody, type CoverageReport } from "@/lib/coverage";
+import { EarlierDownload, InstrumentListNotice, loadPending, savePending, useInstrumentListFill } from "@/components/backtest/DataPrep";
+import { InstrumentPickerDialog } from "@/components/InstrumentPicker";
+import { DEFAULT_COIN, DOWNLOAD_INTERVALS, UNANSWERED_TEXT, bybitHasNothing, completeStart, defaultRange, downloadCancelledText, downloadFailedText, holesText, missingWhat, nothingToTest, stillLacking, tooManyCandles, tooMuchMissing } from "@/lib/backtest-data";
+import { downloadAndWait, shouldAutoDownload, type CoverageBody, type CoverageReport, isDone } from "@/lib/coverage";
 import { CompareChart, type CompareSeries } from "@/components/charts";
 import { ResizablePanel, useElementWidth, useResizablePanel } from "@/components/ResizablePanel";
 import { isBacktestSeries, isSecondInterval } from "@/lib/seconds";
@@ -111,17 +113,16 @@ function ceilMinute(iso: string): string {
 }
 
 function initForm(catalog: Catalog, initial: Partial<FormState>): FormState {
-  const base: FormState = { ...DEFAULTS, ...initial };
-  const linear = catalog.bar_types.filter((b) => splitInstrument(b.instrument_id)[1] === "LINEAR" && isBacktestSeries(b));
-  const insts = [...new Set(linear.map((b) => b.instrument_id))].sort();
-  if (insts.length === 0) return base;
-  const first = insts.includes("BTCUSDT-LINEAR.BYBIT") ? "BTCUSDT-LINEAR.BYBIT" : insts[0];
-  const opts = linear.filter((b) => b.instrument_id === first);
-  const bt = opts.find((b) => b.interval === "1-MINUTE") ?? opts[0];
-  return { ...base, instrument: first, interval: bt.interval, start: ceilMinute(bt.start), end: isoToLocalInput(bt.end) };
+  // the start values: BTCUSDT on 1-minute candles (a chosen strategy brings its own), what is stored, else the last 30 days
+  const stored = catalog.bar_types.filter(isBacktestSeries);
+  const instrument = initial.instrument || DEFAULT_COIN;
+  const own = stored.filter((b) => b.instrument_id === instrument);
+  const interval = initial.interval || (own.find((b) => b.interval === "1-MINUTE") ?? own[0])?.interval || "1-MINUTE";
+  const range = defaultRange(own.find((b) => b.interval === interval), null, Date.now());
+  return { ...DEFAULTS, ...initial, instrument, interval, start: initial.start || ceilMinute(range.start), end: initial.end || isoToLocalInput(range.end) };
 }
 
-function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog; strategies: Strategy[]; initial: Partial<FormState>; onSubmitted: (job: BacktestJob) => void }) {
+function Form({ catalog, strategies, initial, restored, onSubmitted, onDataChanged }: { catalog: Catalog; strategies: Strategy[]; initial: Partial<FormState>; restored: boolean; onSubmitted: (job: BacktestJob) => void; onDataChanged: () => void }) {
   const toast = useToast();
   const [f, setF] = useState<FormState>(() => initForm(catalog, initial));
   const [versions, setVersions] = useState<VersionRow[]>([]);
@@ -143,7 +144,31 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
   const deadHandled = useRef(""); // "strategy:version" the user already decided about for this run
   // Patch 2.4d-2: series the catalog lacks (waiting for the user's decision) and the running download
   const [missing, setMissing] = useState<CoverageReport | null>(null);
-  const [dl, setDl] = useState<{ report: CoverageReport; progress: DownloadProgress } | null>(null);
+  const [dl, setDl] = useState<{ report: CoverageReport; progress: DownloadProgress; jobs: string[] } | null>(null);
+  // why no backtest was started, in one sentence
+  const [failure, setFailure] = useState<{ text: string; retry?: boolean } | null>(null);
+  // what the started run lacks (stays on the page until the next press)
+  const [notes, setNotes] = useState<string[]>([]);
+  // Cancel was pressed: whatever the jobs end as, no backtest follows
+  const cancelled = useRef(false);
+  const ownJobs = useRef<string[]>([]);
+  const [cancelling, setCancelling] = useState(false);
+  const [earlierGone, setEarlierGone] = useState(false);
+  const [cancelFailed, setCancelFailed] = useState(false);
+  // the missing-data panel after a finished download: Bybit did not deliver what it lists
+  const [undelivered, setUndelivered] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  // dates the user chose himself stay when he changes the coin; a restored form keeps everything
+  const datesTouched = useRef(restored);
+  const keepMarket = useRef(restored);
+  const [picking, setPicking] = useState(false);
+  const fill = useInstrumentListFill();
   // Patch 2.1: the strategy's input parameters (declared by the compiled version) and what the user typed
   const [inputSpecs, setInputSpecs] = useState<InputSpec[]>([]);
   const [inputTexts, setInputTexts] = useState<Record<string, string>>({});
@@ -157,6 +182,7 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
     setRefusal(null);
     setFeedRef(null);
     setMissing(null);
+    setFailure(null);
     setF((cur) => ({ ...cur, ...p }));
   };
 
@@ -165,25 +191,38 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
 
   // downloaded (EXTERNAL) series plus the recorded 5/10/15/30-second candles (Patch 1.1b); other INTERNAL series stay hidden
   const linear = useMemo(() => catalog.bar_types.filter((b) => splitInstrument(b.instrument_id)[1] === "LINEAR" && isBacktestSeries(b)), [catalog]);
-  const instruments = useMemo(() => [...new Set(linear.map((b) => b.instrument_id))].sort(), [linear]);
+  const stored = useMemo(() => [...new Set(linear.map((b) => b.instrument_id))].sort(), [linear]);
   const intervalsFor = (inst: string) => linear.filter((b) => b.instrument_id === inst);
-  const coverage: CatalogBarType | undefined = linear.find((b) => b.instrument_id === f.instrument && b.interval === f.interval);
+  const seriesOf = (inst: string, interval: string) => linear.find((b) => b.instrument_id === inst && b.interval === interval);
+  const coverage: CatalogBarType | undefined = seriesOf(f.instrument, f.interval);
+  // every downloadable candle length, and the second candles that were recorded for this coin
+  const intervals = useMemo(() => {
+    const recorded = linear.filter((b) => b.instrument_id === f.instrument && isSecondInterval(b.interval)).map((b) => b.interval);
+    const all = [...new Set([...recorded, ...DOWNLOAD_INTERVALS])];
+    return f.interval && !all.includes(f.interval) ? [f.interval, ...all] : all;
+  }, [linear, f.instrument, f.interval]);
+  // when Bybit listed the coin (unknown until the instrument list is there)
+  const listing = usePoll<RegistryInstrument>((signal) => api.get(`/instruments/${seg(f.instrument)}`, { signal }), null, `${f.instrument}:${fill.round}`);
+  const listedMs = listing.data?.instrument_id === f.instrument ? (listing.data.launch_ms ?? null) : null;
+  useEffect(() => {
+    if (listedMs === null || datesTouched.current || coverage) return;
+    const range = defaultRange(undefined, listedMs, Date.now());
+    setF((cur) => ({ ...cur, start: ceilMinute(range.start), end: isoToLocalInput(range.end) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listedMs, f.instrument, f.interval]);
   // list every strategy: the current draft may not compile while older versions do
   const compiled = strategies;
   const latestStrategy = useRef(initial.strategyId ?? "");
 
-  function pickMarket(inst: string, interval?: string, keepRange = false) {
-    const opts = intervalsFor(inst);
-    const bt = opts.find((b) => b.interval === interval) ?? opts[0];
-    if (!bt) {
-      set({ instrument: inst, interval: interval ?? "" });
-      return;
-    }
-    set({
-      instrument: inst,
-      interval: bt.interval,
-      ...(keepRange ? {} : { start: ceilMinute(bt.start), end: isoToLocalInput(bt.end) }),
-    });
+  function pickMarket(inst: string, interval?: string) {
+    const next = interval || f.interval || "1-MINUTE";
+    const range = defaultRange(seriesOf(inst, next), null, Date.now());
+    set({ instrument: inst, interval: next, ...(datesTouched.current ? {} : { start: ceilMinute(range.start), end: isoToLocalInput(range.end) }) });
+  }
+
+  function setDates(p: { start?: string; end?: string }) {
+    datesTouched.current = true;
+    set(p);
   }
 
   function pickStrategy(id: string, version?: string) {
@@ -219,12 +258,13 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
       setOtherCoins(feedsOf(ver.info?.feeds).map((x) => x.instrument_id));
       setInputTexts(initialInputTexts(specs));
       const inst = ver.info?.instrument_id;
-      if (inst && instruments.includes(inst)) {
+      if (keepMarket.current) keepMarket.current = false;
+      else if (inst && splitInstrument(inst)[1] === "LINEAR") {
         pickMarket(inst, ver.info?.interval);
         const wanted = ver.info?.interval;
         if (isSecondInterval(wanted) && !intervalsFor(inst).some((b) => b.interval === wanted))
-          toast.info(`No recorded ${wanted} candles for ${inst}: second candles are recorded by the node (Settings → Market data), not downloaded. Pick a recorded bar type below.`);
-      } else if (inst) toast.info(`${inst} has no downloadable LINEAR data in the catalog — pick another instrument below or download it first.`);
+          toast.info(`No recorded ${wanted} candles for ${inst}: second candles are recorded by the node (Settings → Market data), not downloaded. Pick another candle length below.`);
+      } else if (inst) toast.info(`${inst} is not a LINEAR perpetual — pick a coin below.`);
     } catch {
       /* optional */
     }
@@ -243,11 +283,24 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
   if (f.source === "strategy" && f.strategyId && !f.version) problems.push("This strategy has no compiled version.");
   if (f.source === "custom" && f.code.trim().length < 20) problems.push("Paste the strategy code.");
   if (f.source === "strategy" && liveOnly) problems.push(PRECISE_POC_MESSAGE);
-  if (!coverage) problems.push("Pick an instrument and bar type that exist in the catalog.");
-  if (coverage && startIso && endIso) {
+  const second = isSecondInterval(f.interval);
+  const symbol = f.instrument.split("-")[0];
+  // the earliest moment a test can start: the listing, or older data that is stored
+  const firstMs = listedMs === null ? null : Math.min(listedMs, coverage ? Date.parse(coverage.start) : listedMs);
+  if (second && !coverage) problems.push(`No recorded ${f.interval} candles for ${symbol}: second candles are recorded by the node and cannot be downloaded.`);
+  const tooMany = startIso && endIso ? tooManyCandles(f.interval, startIso, endIso) : null;
+  if (tooMany) problems.push(tooMany);
+  if (!startIso || !endIso) problems.push("Choose a start and an end.");
+  else {
     if (new Date(startIso) >= new Date(endIso)) problems.push("Start must be before end.");
-    if (new Date(startIso) < new Date(coverage.start)) problems.push(`Start is before the catalog coverage (${fmtUtc(coverage.start)}).`);
-    if (new Date(endIso) > new Date(coverage.end)) problems.push(`End is after the catalog coverage (${fmtUtc(coverage.end)}).`);
+    if (second && coverage) {
+      if (new Date(startIso) < new Date(coverage.start)) problems.push(`Start is before the recorded candles (${fmtUtc(coverage.start)}).`);
+      if (new Date(endIso) > new Date(coverage.end)) problems.push(`End is after the recorded candles (${fmtUtc(coverage.end)}).`);
+    } else if (!second) {
+      if (new Date(endIso).getTime() > Date.now() + 60_000) problems.push("End is in the future.");
+      if (firstMs !== null && new Date(startIso).getTime() < Math.floor(firstMs / 60_000) * 60_000)
+        problems.push(`${symbol} is listed on Bybit since ${fmtUtc(new Date(firstMs).toISOString())}: choose a start from then.`);
+    }
   }
   const inputsNow = f.source === "strategy" ? collectInputs(inputSpecs, inputTexts) : { values: {}, errors: {} };
   if (inputsNow.values === null) problems.push("Fix the input parameters (red fields).");
@@ -265,13 +318,86 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
     if (!(v >= 0 && v <= 0.01)) problems.push(`${label} must be between 0 and 0.01 (1 %).`);
   }
 
-  async function fetchMissing(cov: CoverageReport, body: CoverageBody) {
-    setDl({ report: cov, progress: { fraction: 0, text: "starting" } });
+  // only the jobs this press started are cancelled: a reused one belongs to another window, the Data page or a run elsewhere
+  async function cancelDownload() {
+    cancelled.current = true;
+    setCancelling(true);
+    setCancelFailed(false);
+    const answers = await Promise.all(
+      ownJobs.current.map((id) =>
+        api.post(`/data/jobs/${seg(id)}/cancel`).then(
+          () => true,
+          (e: unknown) => e instanceof ApiError && e.status === 409, // it has ended already
+        ),
+      ),
+    );
+    if (alive.current && answers.includes(false)) {
+      setCancelling(false);
+      setCancelFailed(true);
+    }
+  }
+
+  /** Downloads what the report lacks. False: no backtest may start (it failed, was cancelled, too much is still missing, or the user left). */
+  async function fetchMissing(cov: CoverageReport, body: CoverageBody): Promise<boolean> {
+    cancelled.current = false;
+    ownJobs.current = [];
+    setCancelling(false);
+    setCancelFailed(false);
+    setEarlierGone(true);
+    setDl({ report: cov, progress: { fraction: 0, text: "starting" }, jobs: [] });
+    let jobs: string[] = [];
+    const checkAgain = () => api.post<CoverageReport>("/coverage/check", body).catch(() => null);
     try {
-      const out = await downloadAndWait(coverageDeps, body, (fraction, text) => setDl({ report: cov, progress: { fraction, text } }));
-      if (!out.ok) toast.info(`Download did not finish (${out.message}); running with the data that exists.`);
+      const out = await downloadAndWait(coverageDeps, body, (fraction, text) => setDl({ report: cov, progress: { fraction, text }, jobs }), {
+        onStart: (ids, own) => {
+          jobs = ids;
+          ownJobs.current = own;
+          savePending({ form: { ...f }, jobs: own });
+          setDl({ report: cov, progress: { fraction: 0, text: "starting" }, jobs: ids });
+        },
+        // after Cancel only its own downloads are waited for: they end; another window's goes on
+        stopped: (states) => !alive.current || (cancelled.current && ownJobs.current.every((id) => states?.some((j) => j.id === id && isDone(j.state)))),
+      });
+      if (!alive.current) return false;
+      if (out.unanswered) {
+        setFailure({ text: UNANSWERED_TEXT, retry: true });
+        return false;
+      }
+      savePending(null);
+      onDataChanged();
+      const rest = await checkAgain();
+      if (!alive.current) return false;
+      if (cancelled.current || !out.ok) {
+        // the finished parts are saved: what is really still missing
+        const byUser = cancelled.current;
+        const stopped = byUser || out.cancelled;
+        // (a cancel that came at the very end may find everything stored)
+        const lack = rest && (rest.missing_total_bars > 0 || stopped) ? rest : stillLacking(cov, out.jobs, out.series);
+        setFailure({ text: stopped ? downloadCancelledText(lack, !byUser, lack === rest) : downloadFailedText(lack, out.message) });
+        return false;
+      }
+      if (bybitHasNothing(cov, out.jobs, out.series)) {
+        setFailure({ text: `No backtest was started, because Bybit has no ${missingWhat(cov)}: choose a later start.` });
+        return false;
+      }
+      if (!rest) {
+        setFailure({ text: "No backtest was started, because Zevs could not check what was downloaded.", retry: true });
+        return false;
+      }
+      if (tooMuchMissing(rest).length > 0) {
+        setUndelivered(true);
+        setMissing(rest);
+        return false;
+      }
+      const holes = holesText(rest);
+      if (holes) setNotes((n) => [...n, holes]);
+      return true;
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      setFailure({ text: downloadFailedText(cov, reason) });
+      return false;
     } finally {
-      setDl(null);
+      if (alive.current) setDl(null);
     }
   }
 
@@ -283,6 +409,10 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
     setRefusal(null);
     setFeedRef(null);
     setMissing(null);
+    setUndelivered(false);
+    setFailure(null);
+    setEarlierGone(true);
+    if (!skipCoverage) setNotes([]);
     try {
       if (f.source === "strategy" && f.strategyId && version && deadHandled.current !== `${f.strategyId}:${version}`) {
         // Patch 6.1b: blocks that feed no action are ignored by the run: say so first. A failing lookup never blocks.
@@ -327,25 +457,36 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
       if (f.maxNotional.trim()) options.max_order_notional = num(f.maxNotional);
       if (f.maxQty.trim()) options.max_position_qty = num(f.maxQty);
       if (Object.keys(options).length) body.options = options;
-      if (!skipCoverage && f.source === "strategy") {
-        // Patch 2.4d-2: the series this run needs (the base interval for the range, the longer timeframes'
-        // warm-up klines). A failing check never blocks the run; a small gap is downloaded first, a large one asks.
-        const covBody: CoverageBody = {
-          purpose: "backtest",
-          strategy_id: f.strategyId,
-          version: Number(version),
-          instrument_id: f.instrument,
-          interval: f.interval,
-          start: startIso,
-          end: endIso,
-        };
-        const cov = await api.post<CoverageReport>("/coverage/check", covBody).catch(() => null);
-        if (cov && cov.missing_total_bars > 0) {
+      if (!skipCoverage) {
+        // what the run needs and the catalog lacks is downloaded first (a very large amount asks); if that does
+        // not work, no backtest starts
+        const covBody = coverageBody(version);
+        const cov = await api.post<CoverageReport>("/coverage/check", covBody).catch((e: unknown) => {
+          if (e instanceof ApiError && e.status === 422) throw e;
+          return null;
+        });
+        if (!cov) {
+          setFailure({ text: "No backtest was started, because Zevs could not check which data is stored.", retry: true });
+          return;
+        }
+        if (cov.blocked?.length) {
+          setFailure({ text: `No backtest was started. ${cov.blocked.join(" ")}` });
+          return;
+        }
+        if (cov.delisted?.length) {
+          const gone = cov.delisted.join(", ");
+          if (nothingToTest(cov) && cov.delisted.includes(cov.instrument_id.split("-")[0])) {
+            setFailure({ text: `No backtest was started, because Bybit no longer lists ${gone} and nothing of it is stored: choose another coin.` });
+            return;
+          }
+          setNotes((n) => [...n, `Bybit no longer lists ${gone}; the test uses what is stored.`]);
+        }
+        if (cov.missing_total_bars > 0) {
           if (!shouldAutoDownload(cov)) {
             setMissing(cov);
             return;
           }
-          await fetchMissing(cov, covBody);
+          if (!(await fetchMissing(cov, covBody))) return;
         }
       }
       if (f.source === "strategy" && snapBars !== null) {
@@ -379,6 +520,7 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
         }
       }
       const job = await api.post<BacktestJob>("/backtests", body);
+      savePending(null);
       deadHandled.current = "";
       onSubmitted(job);
     } catch (e) {
@@ -390,6 +532,18 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
     } finally {
       setBusy(false);
     }
+  }
+
+  function coverageBody(version: string): CoverageBody {
+    return {
+      purpose: "backtest",
+      ...(f.source === "strategy" ? { strategy_id: f.strategyId, version: Number(version) } : {}),
+      instrument_id: f.instrument,
+      interval: f.interval,
+      start: startIso,
+      end: endIso,
+      mode: f.mode,
+    };
   }
 
   // Patch 6.1b: "Run anyway" is today's behaviour
@@ -430,18 +584,27 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
     }
   }
 
-  const presets = coverage
-    ? [
-        { label: "Full range", from: coverage.start, to: coverage.end },
-        { label: "Last 7 d", from: new Date(new Date(coverage.end).getTime() - 7 * 86400e3).toISOString(), to: coverage.end },
-        { label: "Last 24 h", from: new Date(new Date(coverage.end).getTime() - 86400e3).toISOString(), to: coverage.end },
-        ...(f.mode === "realistic" ? [{ label: `Last ${MAX_REALISTIC_DAYS} days`, from: lastDaysStart(coverage.end, MAX_REALISTIC_DAYS, coverage.start), to: coverage.end }] : []),
-      ]
-    : [];
+  const now = new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString();
+  const ago = (to: string, days: number) => new Date(Math.max(new Date(to).getTime() - days * 86400e3, coverage ? Date.parse(coverage.start) : (listedMs ?? 0))).toISOString();
+  const last = coverage?.end ?? now;
+  const presets = [
+    ...(coverage ? [{ label: "Full range", from: coverage.start, to: coverage.end }] : []),
+    ...(second && !coverage
+      ? []
+      : [
+          { label: "Last 7 d", from: ago(last, 7), to: last },
+          { label: "Last 24 h", from: ago(last, 1), to: last },
+          ...(second ? [] : [{ label: "Last 30 d up to now", from: new Date(Math.max(Date.now() - 30 * 86400e3, listedMs ?? 0)).toISOString(), to: now }]),
+          ...(f.mode === "realistic" ? [{ label: `Last ${MAX_REALISTIC_DAYS} days`, from: lastDaysStart(last, MAX_REALISTIC_DAYS, coverage?.start ?? new Date(listedMs ?? 0).toISOString()), to: last }] : []),
+        ]),
+  ];
+  const others = stored.includes(f.instrument) ? [] : [f.instrument];
+  const outside = !!coverage && !!startIso && !!endIso && (new Date(startIso) < new Date(coverage.start) || new Date(endIso) > new Date(coverage.end));
 
   return (
     <Panel title="New backtest">
       <div className="col gap-12">
+        <fieldset className="col gap-12" disabled={busy || !!dl} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <div className="seg" role="group" aria-label="Source">
           <button className={f.source === "strategy" ? "on" : ""} onClick={() => set({ source: "strategy" })}>
             Strategy graph
@@ -505,38 +668,63 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
         )}
 
         <div className="grid fit" style={{ ["--min" as string]: "170px" }}>
-          <Field label="Instrument (LINEAR in catalog)">
-            <select className="select" value={f.instrument} onChange={(e) => pickMarket(e.target.value, f.interval)}>
-              {instruments.length === 0 && <option value="">— catalog is empty —</option>}
-              {instruments.map((i) => (
-                <option key={i} value={i}>
-                  {i}
-                </option>
-              ))}
+          <Field label="Instrument (LINEAR perpetual)">
+            <select className="select" aria-label="Instrument" value={f.instrument} onChange={(e) => pickMarket(e.target.value)}>
+              {stored.length > 0 && (
+                <optgroup label="★ Stored data">
+                  {stored.map((i) => (
+                    <option key={i} value={i}>
+                      {i}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {others.length > 0 && (
+                <optgroup label="Not stored yet">
+                  {others.map((i) => (
+                    <option key={i} value={i}>
+                      {i}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </Field>
           <Field label="Bar type">
             <select className="select" value={f.interval} onChange={(e) => pickMarket(f.instrument, e.target.value)}>
-              {intervalsFor(f.instrument).map((b) => (
-                <option key={b.bar_type} value={b.interval}>
-                  {b.interval} · {fmtInt(b.rows)} bars
-                </option>
-              ))}
+              {intervals.map((i) => {
+                const b = seriesOf(f.instrument, i);
+                return (
+                  <option key={i} value={i}>
+                    {b ? `${i} · ${fmtInt(b.rows)} bars` : i}
+                  </option>
+                );
+              })}
             </select>
           </Field>
         </div>
+        <button type="button" className="btn sm" style={{ alignSelf: "flex-start" }} data-testid="all-coins" onClick={() => setPicking(true)}>
+          Search all coins…
+        </button>
+        {picking && (
+          <InstrumentPickerDialog
+            key={fill.round}
+            title="Choose a coin"
+            mode="single"
+            lockProduct="LINEAR"
+            pinned={stored}
+            value={[f.instrument]}
+            onChange={(ids) => ids[0] && pickMarket(ids[0])}
+            onClose={() => setPicking(false)}
+          />
+        )}
+        <InstrumentListNotice state={fill.state} onRetry={fill.retry} />
         {f.source === "strategy" && overrideNote(otherCoins) && (
           <span className="hint dim" style={{ fontSize: 11.5 }} data-testid="override-note">
             {overrideNote(otherCoins)}
           </span>
         )}
-        {instruments.length === 0 && (
-          <Alert kind="warn">
-            No LINEAR data in the catalog yet. <Link href="/data">Download bars first</Link>.
-          </Alert>
-        )}
-        {f.strategyId && coverage === undefined && f.instrument && <Alert kind="warn">No bars for this strategy&apos;s bar type — download them on the Data page.</Alert>}
-        {coverage && isSecondInterval(coverage.interval) && (
+        {second && coverage && (
           <Alert kind="info">
             <span data-testid="second-series-note">
               {coverage.interval} candles are recorded live by the node (built from trades) and kept for a limited time, so a backtest can only use the range below. They cannot be downloaded.
@@ -546,27 +734,32 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
 
         <div className="grid fit" style={{ ["--min" as string]: "190px" }}>
           <Field label="Start (UTC)">
-            <input className="input mono" type="datetime-local" value={f.start} min={coverage ? ceilMinute(coverage.start) : undefined} max={coverage ? isoToLocalInput(coverage.end) : undefined} onChange={(e) => set({ start: e.target.value })} />
+            <input className="input mono" type="datetime-local" value={f.start} min={second && coverage ? ceilMinute(coverage.start) : firstMs !== null ? ceilMinute(new Date(firstMs).toISOString()) : undefined} max={isoToLocalInput(second && coverage ? coverage.end : now)} onChange={(e) => setDates({ start: e.target.value })} />
           </Field>
           <Field label="End (UTC)">
-            <input className="input mono" type="datetime-local" value={f.end} min={coverage ? ceilMinute(coverage.start) : undefined} max={coverage ? isoToLocalInput(coverage.end) : undefined} onChange={(e) => set({ end: e.target.value })} />
+            <input className="input mono" type="datetime-local" value={f.end} min={second && coverage ? ceilMinute(coverage.start) : firstMs !== null ? ceilMinute(new Date(firstMs).toISOString()) : undefined} max={isoToLocalInput(second && coverage ? coverage.end : now)} onChange={(e) => setDates({ end: e.target.value })} />
           </Field>
         </div>
-        {coverage && (
-          <div className="col" style={{ gap: 4 }}>
-            <div className="row wrap">
-              {presets.map((p) => (
-                <button key={p.label} className="btn sm" onClick={() => set({ start: ceilMinute(p.from), end: isoToLocalInput(p.to) })}>
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <span className="hint dim" style={{ fontSize: 11.5 }}>
-              Catalog covers {fmtUtc(coverage.start)} → {fmtUtc(coverage.end)} UTC
-              {coverage.segments.length > 1 && <b className="neg"> · {coverage.segments.length} segments (gaps inside)</b>}
-            </span>
+        <div className="col" style={{ gap: 4 }}>
+          <div className="row wrap">
+            {presets.map((p) => (
+              <button key={p.label} className="btn sm" onClick={() => setDates({ start: ceilMinute(p.from), end: isoToLocalInput(p.to) })}>
+                {p.label}
+              </button>
+            ))}
           </div>
-        )}
+          <span className="hint dim" style={{ fontSize: 11.5 }} data-testid="data-line">
+            {coverage ? (
+              <>
+                Catalog covers {fmtUtc(coverage.start)} → {fmtUtc(coverage.end)} UTC
+                {coverage.segments.length > 1 && <b className="neg"> · {coverage.segments.length} segments (gaps inside)</b>}
+                {outside && !second && " · Run backtest downloads the rest"}
+              </>
+            ) : second ? null : (
+              "Nothing stored yet for this coin and candle length: Run backtest downloads it."
+            )}
+          </span>
+        </div>
 
         <RealisticOptions
           label="Fill mode"
@@ -652,6 +845,8 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
           </fieldset>
         )}
 
+        </fieldset>
+
         {problems.length > 0 && (
           <ul className="dim" style={{ margin: 0, paddingLeft: 18, fontSize: 12 }}>
             {problems.map((p) => (
@@ -663,26 +858,54 @@ function Form({ catalog, strategies, initial, onSubmitted }: { catalog: Catalog;
         {pending && <SizingWarnings warnings={pending} forecast={pendingForecast} otherCoins={pendingCoins} busy={busy} onRunAnyway={() => submit(true, true)} onCancel={() => { setPending(null); setPendingForecast(null); setPendingCoins(null); }} />}
         {refusal && <ForecastRefusalPanel refusal={refusal} onDismiss={() => setRefusal(null)} />}
         {feedRef && <FeedRefusalPanel refusal={feedRef} onDismiss={() => setFeedRef(null)} />}
-        {dl && <DownloadProgressBar report={dl.report} progress={dl.progress} />}
+        {!earlierGone && <EarlierDownload onFinished={onDataChanged} />}
+        {dl && <DownloadProgressBar report={dl.report} progress={dl.progress} cancelling={cancelling} cancelFailed={cancelFailed} onCancel={dl.jobs.length ? () => void cancelDownload() : undefined} />}
+        {failure && (
+          <Alert kind="bad">
+            <div data-testid="download-failed">
+              {failure.text}
+              {failure.retry && (
+                <div style={{ marginTop: 8 }}>
+                  <button className="btn sm" data-testid="try-again" disabled={busy} onClick={() => void submit()}>
+                    Try again
+                  </button>
+                </div>
+              )}
+            </div>
+          </Alert>
+        )}
+        {notes.length > 0 && (
+          <Alert kind="warn">
+            <div data-testid="data-notes">
+              {notes.map((n) => (
+                <div key={n}>{n}</div>
+              ))}
+            </div>
+          </Alert>
+        )}
         {missing && (
           <MissingDataPanel
             report={missing}
             busy={busy}
+            completeFrom={completeStart(missing, startIso, endIso)}
+            onStartFrom={(iso) => setDates({ start: ceilMinute(iso) })}
+            canSkip={!nothingToTest(missing)}
+            undelivered={undelivered}
             onDownload={() => {
-              const body: CoverageBody = {
-                purpose: "backtest",
-                strategy_id: f.strategyId,
-                version: Number(f.version),
-                instrument_id: f.instrument,
-                interval: f.interval,
-                start: startIso,
-                end: endIso,
-              };
+              const body = coverageBody(f.version);
               setMissing(null);
+              setNotes([]);
               setBusy(true);
-              void fetchMissing(missing, body).then(() => submit(false, true), () => setBusy(false));
+              void fetchMissing(missing, body).then(
+                (ok) => (ok ? void submit(false, true) : setBusy(false)),
+                () => setBusy(false),
+              );
             }}
-            onSkip={() => void submit(false, true)}
+            onSkip={() => {
+              const holes = holesText(missing);
+              setNotes(holes ? [holes] : []);
+              void submit(false, true);
+            }}
             onCancel={() => setMissing(null)}
           />
         )}
@@ -932,16 +1155,16 @@ function BacktestView() {
   const result = usePoll<BacktestResult>((signal) => api.get(`/backtests/${seg(activeId ?? "")}/result`, { signal }), null, `${activeId}:${completed}`, !!activeId && completed);
   const res = result.data && result.data.job.id === activeId ? result.data : null;
 
-  const initial = useMemo<Partial<FormState>>(() => {
+  const [initial] = useState<{ form: Partial<FormState>; restored: boolean }>(() => {
     const o: Partial<FormState> = {};
     const s = uuidParam(sp.get("strategy"));
     if (s) o.strategyId = s;
     const v = versionParam(sp.get("version"));
     if (v) o.version = String(v);
-    return o;
-    // the URL params only seed the form once
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // coming back while (or after) data was downloaded for a backtest: the form as it was
+    const pending = typeof window === "undefined" || s ? null : loadPending();
+    return pending ? { form: pending.form as Partial<FormState>, restored: true } : { form: o, restored: false };
+  });
 
   const open = (id: string) => router.replace(id ? `/backtest?id=${id}` : "/backtest");
 
@@ -955,7 +1178,9 @@ function BacktestView() {
             <Form
               catalog={cat.data}
               strategies={strategies.data.strategies}
-              initial={initial}
+              initial={initial.form}
+              restored={initial.restored}
+              onDataChanged={cat.reload}
               onSubmitted={(j) => {
                 toast.success("Backtest queued");
                 router.replace(`/backtest?id=${j.id}`);

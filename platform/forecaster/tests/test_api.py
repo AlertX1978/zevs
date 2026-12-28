@@ -67,16 +67,6 @@ def test_optional_volume_and_iso_ts(make_client):
     assert c.post("/forecast", json=body(candles=cs)).status_code == 200
 
 
-# --------------------------------------------------------------------- the model
-def test_only_the_base_model_is_served(make_client):
-    c = make_client()
-    plain = c.post("/forecast", json=body()).json()
-    named = c.post("/forecast", json=body(model="base")).json()
-    assert named["predicted"] == plain["predicted"]
-    r = c.post("/forecast", json=body(model="fk-1a2b3c4d:0123456789abcdef"))
-    assert r.status_code == 422 and "base" in r.text
-
-
 # --------------------------------------------------------------------- validation
 def _drop_seed(b):
     b.pop("seed")

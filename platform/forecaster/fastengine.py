@@ -291,7 +291,7 @@ _REAL_SAMPLE: list = []  # [engine._sample as it was before the dispatcher was i
 
 def _dispatching_sample(logits, temperature, top_k, top_p, gen):
     """Installed in place of `engine._sample`: records only in the thread that opened a recorder, and
-    passes every other thread straight through."""
+    passes every other thread (a live forecast next to a fork's fingerprint, Patch K2) straight through."""
     rec = getattr(_REC_LOCAL, "rec", None)
     if rec is None:
         return _REAL_SAMPLE[0](logits, temperature, top_k, top_p, gen)
@@ -308,8 +308,10 @@ def _install_dispatcher() -> None:
 class SamplingRecorder:
     """
     Records the input of every sampling call (the raw logits) of both engines: they all sample through
-    `engine._sample`. A context manager. It records only the calls of the thread that entered it
-    (the first use puts one dispatcher in place of `engine._sample`, which stays). `digest` chains SHA-256 over every call's logits bytes; with `keep=True` the logits
+    `engine._sample`. A context manager. Patch K2: it records only the calls of the thread that entered it
+    (the first use puts one dispatcher in place of `engine._sample`, which stays), so a fork's fingerprint
+    can be computed while another forecast runs in the same process, and the recorded digest is the same
+    as before. `digest` chains SHA-256 over every call's logits bytes; with `keep=True` the logits
     themselves are kept too (`calls`), with `tokens=True` the sampled token ids (`tokens`).
     """
 

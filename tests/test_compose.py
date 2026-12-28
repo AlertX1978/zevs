@@ -145,14 +145,22 @@ class TestTwoNodeCompose(unittest.TestCase):
         self.assertEqual(api, ["platform_deployments_mainnet:/deployments_mainnet"])
 
     def test_no_service_runs_code_mounted_from_the_program_folder(self) -> None:
-        """Unpacking a new version must not change a running container: only the log folders are mounted."""
+        """Unpacking a new version must not change a running container: only folders of data are mounted."""
         mounted = {
-            str(volume).split(":")[0]
-            for service in self.services.values()
+            (name, str(volume))
+            for name, service in self.services.items()
             for volume in service.get("volumes", [])
-            if str(volume).startswith((".", "/"))
+            if not re.match(r"[a-z]", str(volume))
         }
-        self.assertEqual(mounted, {"./logs", "./logs-mainnet"})
+        # exports: the strategy files the API writes and reads for Premium (spec 5.1), no code
+        self.assertEqual(
+            mounted,
+            {
+                ("node", "./logs:/app_logs"),
+                ("node-mainnet", "./logs-mainnet:/app_logs"),
+                ("platform-api", "./exports:/exports"),
+            },
+        )
         dockerfile = (COMPOSE.parent / "docker" / "node.Dockerfile").read_text(encoding="utf-8")
         self.assertIn("COPY node/ /app/", dockerfile)
 
@@ -194,7 +202,7 @@ class TestTwoNodeCompose(unittest.TestCase):
         self.assertIn("MAINNET_TRADER_ID", env["TRADER_ID"])
         self.assertEqual(env["DASHBOARD_PAPER_JOURNAL"], "false")
         self.assertEqual(
-            self.services["dashboard-mainnet"]["image"], "ghcr.io/alertx1978/zevs-dashboard:1.0.0"
+            self.services["dashboard-mainnet"]["image"], self.services["dashboard"]["image"]
         )
 
     def test_the_recorder_and_the_demo_dashboard_keep_the_demo_trader_id(self) -> None:

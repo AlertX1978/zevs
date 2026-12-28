@@ -57,6 +57,10 @@ namespace ZevsSetup
             if (!key.StartsWith("Software\\ZevsSetupTest\\")) throw new InvalidOperationException("not a test key");
             entries.UninstallKey = key + "\\Uninstall";
             entries.RunOnceKey = key + "\\RunOnce";
+            string type = Value("protocolkey", key + "\\Classes\\zevs-update");
+            if (!type.StartsWith(key + "\\") && !type.StartsWith("Software\\Classes\\zevs-update-test-"))
+                throw new InvalidOperationException("not a test link type");
+            entries.ProtocolKey = type;
             entries.StartMenu = values["startmenu"];
             entries.Desktop = values["desktop"];
             entries.Icon = Program.Resource("zevs.ico");
@@ -71,6 +75,7 @@ namespace ZevsSetup
             flow.Payload = new Payload(Program.Resource("payload.zip"), BuildInfo.Sha256, BuildInfo.Version);
             flow.Machine = Computer();
             flow.Log = new Log();
+            flow.Update = Value("update", "no") == "yes";
             flow.Say = delegate(string text) { Console.WriteLine("say " + text); };
             flow.AskGoOnAfterRestart = delegate
             {
@@ -83,6 +88,126 @@ namespace ZevsSetup
                 return Value("outside", "no") == "yes";
             };
             return flow;
+        }
+
+        static byte[] Bytes(string hex)
+        {
+            byte[] bytes = new byte[hex == "-" ? 0 : hex.Length / 2];
+            for (int i = 0; i < bytes.Length; i++) bytes[i] = Convert.ToByte(hex.Substring(2 * i, 2), 16);
+            return bytes;
+        }
+
+        static byte[][] Keys(string texts)
+        {
+            List<byte[]> keys = new List<byte[]>();
+            foreach (string text in texts.Split(';')) keys.Add(Convert.FromBase64String(text));
+            return keys.ToArray();
+        }
+
+        static void Pump(Func<bool> until)
+        {
+            for (int i = 0; i < 1200 && !until(); i++)
+            {
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(25);
+            }
+        }
+
+        // the window before setup, against a stand-in for zevs.app on this computer
+        static void RunNewest()
+        {
+            Application.EnableVisualStyles();
+            Newest newest = new Newest();
+            newest.Shop = values["shop"];
+            newest.Own = values["own"];
+            newest.Keys = Keys(values["keys"]);
+            newest.Temp = values["fetch"];
+            newest.AnswerSeconds = Int32.Parse(Value("seconds", "10"));
+            newest.StallSeconds = Int32.Parse(Value("stall", "60"));
+            if (Value("disk", "") == "full")
+                newest.WritePart = delegate(Stream to, byte[] buffer, int count) { throw new IOException("There is not enough space on the disk."); };
+            if (values.ContainsKey("hold"))
+                newest.Written = delegate(string file)
+                {
+                    // as a virus scanner does with a new file
+                    FileStream held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+                    System.Threading.Thread release = new System.Threading.Thread(delegate()
+                    {
+                        System.Threading.Thread.Sleep(Int32.Parse(values["hold"]));
+                        held.Dispose();
+                    });
+                    release.IsBackground = true;
+                    release.Start();
+                };
+            Options options = Options.Parse(values["commandline"].Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries));
+            using (OnePlace one = new OnePlace(values["mutex"]))
+            using (NewestForm form = new NewestForm(newest, Newest.Arguments(options), one, 96))
+            {
+                Console.WriteLine("place " + one.Take());
+                Console.WriteLine("second " + new OnePlace(values["mutex"]).Take());
+                form.ShowInTaskbar = false;
+                form.StartPosition = FormStartPosition.Manual;
+                form.Location = new Point(-4000, -4000);
+                bool closed = false;
+                form.FormClosed += delegate { closed = true; };
+                form.BeforeStart = delegate(Fetched fetched)
+                {
+                    Console.WriteLine("held " + fetched.File);
+                    if (values.ContainsKey("beside")) File.WriteAllText(fetched.File + ".config", "<configuration/>");
+                    if (!values.ContainsKey("tamper")) return;
+                    Try("write", delegate { using (new FileStream(fetched.File, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) { } });
+                    Try("delete", delegate { File.Delete(fetched.File); });
+                    Try("rename", delegate { File.Move(fetched.File, fetched.File + ".old"); });
+                    Try("folder", delegate { Directory.Move(fetched.Folder, fetched.Folder + "x"); });
+                };
+                Console.WriteLine("status " + form.Status.Text);
+                form.Show();
+                string clicks = Value("clicks", "");
+                int clicked = 0;
+                while (!closed)
+                {
+                    Pump(delegate { return closed || form.Retry.Visible || (form.Progress.Visible && clicks.StartsWith("cancel")); });
+                    if (closed) break;
+                    Console.WriteLine("status " + form.Status.Text.Replace("\n", " "));
+                    string[] list = clicks.Split(',');
+                    string next = clicked < list.Length ? list[clicked++] : "";
+                    if (next == "cancel")
+                    {
+                        // some of the file has arrived
+                        Pump(delegate { return form.Progress.Value > 0; });
+                        Console.WriteLine("folders " + Directory.GetDirectories(newest.Temp).Length);
+                        form.Stop.PerformClick();
+                    }
+                    else if (next == "retry")
+                    {
+                        Console.WriteLine("click " + form.Retry.Text);
+                        Console.WriteLine("bar " + form.Progress.Value);
+                        form.Retry.PerformClick();
+                        Console.WriteLine("bar " + form.Progress.Value);
+                        Pump(delegate { return !form.Retry.Visible || closed; });
+                    }
+                    else if (next == "own")
+                    {
+                        Console.WriteLine("click " + form.Own.Text);
+                        form.Own.PerformClick();
+                    }
+                    else form.Close();
+                }
+                Console.WriteLine("choice " + form.Choice);
+                if (form.Choice == Choice.HandedOver) Console.WriteLine("exit " + form.Wait());
+                Console.WriteLine("folders " + Directory.GetDirectories(newest.Temp).Length);
+            }
+        }
+
+        static void Try(string name, Action what)
+        {
+            try
+            {
+                what();
+                Console.WriteLine(name + " done");
+            }
+            catch (IOException) { Console.WriteLine(name + " refused"); }
+            catch (UnauthorizedAccessException) { Console.WriteLine(name + " refused"); }
         }
 
         [STAThread]
@@ -152,6 +277,119 @@ namespace ZevsSetup
                     Console.WriteLine("exit " + form.ExitCode);
                 }
             }
+            else if (command == "auto")
+            {
+                // the window of /update: nothing is clicked
+                Application.EnableVisualStyles();
+                Flow flow = NewFlow();
+                FakeInstaller installer = new FakeInstaller();
+                flow.Installer = installer;
+                flow.Entries = Entries();
+                using (SetupForm form = new SetupForm(flow, values["folder"], 96))
+                {
+                    form.ShowInTaskbar = false;
+                    form.StartPosition = FormStartPosition.Manual;
+                    form.Location = new Point(-4000, -4000);
+                    Console.WriteLine("button " + form.Install.Text);
+                    form.Show();
+                    // without /update nothing happens: a short wait says so
+                    int rounds = flow.Update ? 600 : 40;
+                    for (int i = 0; i < rounds && !(form.Install.Enabled && form.Status.Text.Length > 0); i++)
+                    {
+                        Application.DoEvents();
+                        System.Threading.Thread.Sleep(50);
+                    }
+                    Console.WriteLine("button " + form.Install.Text);
+                    Console.WriteLine("status " + form.Status.Text.Replace("\n", " "));
+                    Console.WriteLine("exit " + form.ExitCode);
+                    Console.WriteLine("folder {0} {1} {2}", form.Folder.Enabled, form.Change.Enabled, form.DesktopIcon.Visible);
+                }
+            }
+            else if (command == "verify")
+            {
+                foreach (string line in File.ReadAllLines(values["file"]))
+                {
+                    string[] part = line.Split(' ');
+                    Console.WriteLine(Ed25519.Verify(Bytes(part[0]), Bytes(part[1]), Bytes(part[2])) ? "1" : "0");
+                }
+            }
+            else if (command == "usable")
+            {
+                foreach (string hex in values["keys"].Split(' '))
+                    Console.WriteLine(Ed25519.UsableKey(Bytes(hex)));
+            }
+            else if (command == "answer")
+            {
+                try
+                {
+                    Release release = Newest.Read(Convert.FromBase64String(values["body"]), Keys(values["keys"]));
+                    Console.WriteLine("release {0} {1}", release.Version, release.Setup != null);
+                    Console.WriteLine("newer " + (Newest.Compare(release.Version, values["own"]) > 0));
+                    Offer offer = Newest.Offered(release);
+                    Console.WriteLine("offer {0} {1} {2}", offer.Version, offer.Size, offer.Sha256);
+                }
+                catch (Unaccepted refused) { Console.WriteLine("refused " + refused.Reason); }
+            }
+            else if (command == "looks")
+            {
+                Options options = Options.Parse(values["commandline"].Split(new char[] { '\n' }, StringSplitOptions.RemoveEmptyEntries));
+                Console.WriteLine(Program.Looks(options));
+            }
+            else if (command == "newest") RunNewest();
+            else if (command == "newest-fits")
+            {
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Newest newest = new Newest();
+                newest.Own = "10000.10000.10000";
+                foreach (int dpi in new int[] { 96, 120, 144, 192 })
+                    using (NewestForm form = new NewestForm(newest, "", null, dpi))
+                    {
+                        form.StartPosition = FormStartPosition.Manual;
+                        form.Location = new Point(-4000, -4000);
+                        form.ShowInTaskbar = false;
+                        form.CreateControl();
+                        Console.WriteLine("title " + form.Text);
+                        foreach (string message in values["messages"].Split('|'))
+                            foreach (string state in new string[] { "looking", "downloading", "failed" })
+                            {
+                                form.Display(state == "failed" ? NewestForm.Failed + "\n\n" + message : message,
+                                    state == "downloading", state == "failed");
+                                Size needed = TextRenderer.MeasureText(form.Status.Text, form.Status.Font,
+                                    new Size(form.Status.Width, 0), TextFormatFlags.WordBreak);
+                                if (needed.Height > form.Status.Height) Console.WriteLine("cut status " + dpi);
+                                foreach (Button button in new Button[] { form.Retry, form.Own, form.Stop })
+                                {
+                                    if (button.Parent == null) continue;
+                                    bool shown = state == "failed" ? button != form.Stop : button == form.Stop;
+                                    if (!shown) continue;
+                                    Size text = TextRenderer.MeasureText(button.Text, button.Font);
+                                    if (text.Width > button.Width || text.Height > button.Height) Console.WriteLine("cut button " + dpi);
+                                    if (button.Right > form.ClientSize.Width || button.Bottom > form.ClientSize.Height)
+                                        Console.WriteLine("outside " + dpi);
+                                }
+                                Console.WriteLine("measured {0} {1}", dpi, state);
+                            }
+                    }
+                // moved to a screen with another scaling: the message Windows sends then
+                using (NewestForm form = new NewestForm(newest, "", null, 96))
+                {
+                    form.StartPosition = FormStartPosition.Manual;
+                    form.Location = new Point(-4000, -4000);
+                    form.ShowInTaskbar = false;
+                    form.CreateControl();
+                    form.Display(NewestForm.Failed, false, true);
+                    Console.WriteLine("before {0} {1}", form.ClientSize.Width, form.Retry.Width);
+                    IntPtr rect = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
+                    int[] sides = { -4000, -4000, -3000, -3400 };
+                    System.Runtime.InteropServices.Marshal.Copy(sides, 0, rect, 4);
+                    object[] sent = { Message.Create(form.Handle, 0x02E0, new IntPtr(144 | (144 << 16)), rect) };
+                    typeof(NewestForm).GetMethod("WndProc", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(form, sent);
+                    System.Runtime.InteropServices.Marshal.FreeHGlobal(rect);
+                    Console.WriteLine("moved {0} {1}", form.ClientSize.Width, form.Retry.Width);
+                }
+            }
+            else if (command == "arguments") Console.WriteLine(Shortcut.Arguments(values["link"]));
             else if (command == "console")
             {
                 ConsoleInstaller installer = new ConsoleInstaller();
@@ -256,6 +494,7 @@ namespace ZevsSetup
                     form.Location = new Point(-4000, -4000);
                     form.ShowInTaskbar = false;
                     form.Show();
+                    Console.WriteLine("title " + form.Text);
                     if (values.ContainsKey("outcome"))
                     {
                         Outcome outcome = new Outcome();

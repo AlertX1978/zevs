@@ -33,7 +33,7 @@ NODE_WAIT_SECONDS=180
 SERVICES="node node-mainnet"
 OVERRIDE_NAMES="compose.override.yml compose.override.yaml docker-compose.override.yml docker-compose.override.yaml"
 # Values the installer works out from what Docker has; it marks the ones it set, so that it can change them again.
-SIZED_NAMES="FORECASTER_BATCH_WORKERS FORECASTER_CPUS BACKTESTER_CPUS BACKTESTER_MEM FORECASTER_MEM"
+SIZED_NAMES="FORECASTER_BATCH_WORKERS FORECASTER_CPUS BACKTESTER_CPUS BACKTESTER_MEM FORECASTER_MEM PREMIUM_LAB_CPUS PREMIUM_LAB_MEM"
 MARKER="# installer-set "
 pins_saved=no
 up_begun=no
@@ -128,8 +128,20 @@ open_page() {
     open "$1" >/dev/null 2>&1
   elif have xdg-open; then
     xdg-open "$1" >/dev/null 2>&1
+  else
+    return 1
   fi
-  return 0
+}
+# Opens the page with a one-time link while no own password was chosen; fails when there is none to give. The link
+# never goes into the log, and it is shown only when no browser can be opened.
+show_first_page() {
+  value=$(ask_docker compose exec -T platform-api python -m platform_api.sign_in first-link) || return 1
+  value=$(printf '%s' "$value" | tr -d '\r')
+  case "$value" in *[!A-Za-z0-9_-]*) return 1 ;; esac
+  [ "${#value}" -eq 43 ] || return 1
+  link="http://127.0.0.1:$1/welcome#once=$value"
+  say "   Choose your own password on the page that opens. The link works once, for 10 minutes."
+  open_page "$link" || echo "No browser could be opened. Open this address yourself: $link"
 }
 read_answer() {
   printf '%s ' "$1"
@@ -282,6 +294,12 @@ planned_value() {
     if (name == "BACKTESTER_CPUS" && $2 == 1) print 1
     if (name == "BACKTESTER_MEM" && small) print "1536m"
     if (name == "FORECASTER_MEM" && small) print "2560m"
+    if (name == "PREMIUM_LAB_CPUS" && $2 == 1) print 1
+    if (name == "PREMIUM_LAB_MEM") {
+      gb = $1 / 1073741824
+      mb = int((gb - 6) * 1024); if (mb < 2048) mb = 2048; if (mb > 6144) mb = 6144
+      print (gb < 7 ? "1g" : mb "m")
+    }
   }'
 }
 # A value the person wrote is left alone.
@@ -794,6 +812,15 @@ check_stored_data() {
   fi
 }
 
+# Strategy files of Premium: the API (uid 10001) writes here, and the person must be able to use them too.
+prepare_exports() {
+  mkdir -p "$ROOT/exports" || stop_install "The folder exports could not be created." "Check that you may write in this folder, then run the installer again."
+  [ "$(os_name)" != Darwin ] || return 0
+  api=$(image_names | grep '/zevs-api:' | head -n 1)
+  run_docker run --rm --pull never --network none --user 0:0 --cap-drop ALL --cap-add CHOWN --cap-add FOWNER --cap-add FSETID -v "$ROOT/exports:/exports" --entrypoint sh "$api" -c "chown 10001:$(id -g) /exports && chmod 2770 /exports" ||
+    say "   Note: the folder exports could not be prepared. Saving strategy files into it may not work."
+}
+
 build_and_start() {
   check_tools
   initialize_env >>"$LOG" || stop_install "The settings file .env could not be created." "Check that you may write in this folder."
@@ -807,6 +834,7 @@ build_and_start() {
   check_stored_data
   say "   Getting the forecast model (about 115 MB, once) and starting Zevs."
   run_docker compose --profile forecast run --rm forecaster-download || say "   Note: the forecast model could not be downloaded. Zevs runs without it; run the installer again later to get it."
+  prepare_exports
   # from here on the new images are in use
   keep_pins
   up_begun=yes
@@ -827,9 +855,8 @@ wait_web() {
         say "Note: zevs-install.state could not be written; sh start.sh needs it. Free some disk space and run the installer again."
       fi
       say "Zevs is running: http://127.0.0.1:$port"
-      echo "Your login password is the PLATFORM_PASSWORD line in the file .env in this folder."
-      echo "Keep that file: without it the stored exchange keys cannot be read."
-      open_page "http://127.0.0.1:$port"
+      echo "Keep the file .env in this folder: without it the stored exchange keys cannot be read."
+      show_first_page "$port" || open_page "http://127.0.0.1:$port" || :
       return 0
     fi
     wait_seconds 5

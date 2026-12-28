@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import sqlite3
 import threading
 import time
@@ -116,6 +117,7 @@ CREATE TABLE IF NOT EXISTS instruments (
     max_mkt_qty TEXT,
     min_notional REAL,
     max_leverage REAL,
+    launch_ms INTEGER,
     last_price REAL,
     turnover_24h REAL NOT NULL DEFAULT 0,
     delisted INTEGER NOT NULL DEFAULT 0,
@@ -147,6 +149,8 @@ CREATE TABLE IF NOT EXISTS monitor_tab_layouts (
 """
 
 MAX_VERSIONS_PER_STRATEGY = 200
+
+log = logging.getLogger("platform")
 
 
 def new_id() -> str:
@@ -181,6 +185,10 @@ class Database:
                 pass  # column already exists
             try:  # migration (Patch D80): Bybit's largest market order (NULL = not known yet; the next sync fills it)
                 self._conn.execute("ALTER TABLE instruments ADD COLUMN max_mkt_qty TEXT")
+            except sqlite3.OperationalError:
+                pass  # column already exists
+            try:  # migration: listing time of a registry created before it (the next sync fills it)
+                self._conn.execute("ALTER TABLE instruments ADD COLUMN launch_ms INTEGER")
             except sqlite3.OperationalError:
                 pass  # column already exists
             try:  # migration (Patch D4): leverage that scales percent-of-equity sizing
@@ -243,11 +251,12 @@ class Database:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
                 yield
-            except BaseException:
-                self._conn.execute("ROLLBACK")
-                raise
-            else:
                 self._conn.execute("COMMIT")
+            except BaseException:
+                # also after a failed COMMIT (full disk): nothing may stay open. SQLite may have rolled back itself
+                if self._conn.in_transaction:
+                    self._conn.execute("ROLLBACK")
+                raise
 
     def one(self, sql: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
         with self._lock:
@@ -407,6 +416,7 @@ class Database:
             "max_mkt_qty",
             "min_notional",
             "max_leverage",
+            "launch_ms",
         )
         with self._lock:
             known = {
@@ -428,9 +438,9 @@ class Database:
                     self._conn.execute(
                         "INSERT INTO instruments (instrument_id, symbol, product, status, "
                         "base_coin, quote_coin, contract_type, tick_size, lot_step, min_qty, max_qty, "
-                        "max_mkt_qty, min_notional, max_leverage, last_price, turnover_24h, "
+                        "max_mkt_qty, min_notional, max_leverage, launch_ms, last_price, turnover_24h, "
                         "delisted, first_seen, last_seen, synced_at) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,0),0,?,?,?) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,0),0,?,?,?) "
                         "ON CONFLICT(instrument_id) DO UPDATE SET symbol=excluded.symbol, "
                         "status=excluded.status, base_coin=excluded.base_coin, "
                         "quote_coin=excluded.quote_coin, contract_type=excluded.contract_type, "
@@ -438,7 +448,7 @@ class Database:
                         "lot_step=excluded.lot_step, min_qty=excluded.min_qty, "
                         "max_qty=excluded.max_qty, max_mkt_qty=excluded.max_mkt_qty, "
                         "min_notional=excluded.min_notional, "
-                        "max_leverage=excluded.max_leverage, "
+                        "max_leverage=excluded.max_leverage, launch_ms=excluded.launch_ms, "
                         "last_price=COALESCE(?, instruments.last_price), "
                         "turnover_24h=COALESCE(?, instruments.turnover_24h), delisted=0, "
                         "last_seen=excluded.last_seen, synced_at=excluded.synced_at",
@@ -457,6 +467,7 @@ class Database:
                             row.get("max_mkt_qty"),
                             row.get("min_notional"),
                             row.get("max_leverage"),
+                            row.get("launch_ms"),
                             row.get("last_price"),
                             row.get("turnover_24h"),
                             now,
@@ -553,6 +564,16 @@ class Database:
             )
             row = self.one("SELECT last_insert_rowid() AS id")
         return int(row["id"]) if row else 0
+
+    def audit_if_possible(self, actor: str, action: str, detail: dict[str, Any]) -> None:
+        """
+        For signing in and out and for Stop, Flatten and Kill only: a full disk never stops them because of
+        this line. Everything else uses `audit`.
+        """
+        try:
+            self.audit(actor, action, detail)
+        except (sqlite3.Error, OSError) as exc:
+            log.error("the audit line %s could not be saved: %s", action, exc)
 
     def list_audit(self, limit: int = 200) -> list[dict[str, Any]]:
         rows = self.all("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,))

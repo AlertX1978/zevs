@@ -380,30 +380,34 @@ class TestCoverageCheck(CatalogCase):
         self.assertEqual(report["estimated_requests"], 2)
 
     def test_the_threshold(self) -> None:
-        info = compiled(load("mtf_native_warmup")).info
-        small = coverage.check(
-            self.dir,
-            info,
-            "backtest",
-            ms("2025-10-10T01:30:00Z"),
-            ms("2025-10-11T00:00:00Z"),
-            self.NOW,
-        )
-        self.assertEqual(small["missing_total_bars"], 1430)  # a day of 1-minute bars + the klines
-        self.assertTrue(small["auto_download"])  # at most 2000 klines: no question asked
-        big = coverage.check(
-            self.dir,
-            info,
-            "backtest",
-            ms("2025-10-10T01:30:00Z"),
-            ms("2025-10-14T00:00:00Z"),
-            self.NOW,
-        )
-        self.assertGreater(big["missing_total_bars"], 2000)
-        self.assertFalse(big["auto_download"])
-        self.assertEqual(
-            coverage.check(self.dir, info, "backtest", 5, 5, self.NOW)["applicable"], False
-        )
+        # the mechanism at a small limit (the real one, 600,000, is tested in test_backtest_data.py)
+        with mock.patch.object(coverage, "AUTO_DOWNLOAD_MAX_KLINES", 2000):
+            info = compiled(load("mtf_native_warmup")).info
+            small = coverage.check(
+                self.dir,
+                info,
+                "backtest",
+                ms("2025-10-10T01:30:00Z"),
+                ms("2025-10-11T00:00:00Z"),
+                self.NOW,
+            )
+            self.assertEqual(
+                small["missing_total_bars"], 1430
+            )  # a day of 1-minute bars + the klines
+            self.assertTrue(small["auto_download"])  # at most 2000 klines: no question asked
+            big = coverage.check(
+                self.dir,
+                info,
+                "backtest",
+                ms("2025-10-10T01:30:00Z"),
+                ms("2025-10-14T00:00:00Z"),
+                self.NOW,
+            )
+            self.assertGreater(big["missing_total_bars"], 2000)
+            self.assertFalse(big["auto_download"])
+            self.assertEqual(
+                coverage.check(self.dir, info, "backtest", 5, 5, self.NOW)["applicable"], False
+            )
 
     def test_deploy_lists_only_the_native_series(self) -> None:
         report = self.check("deploy")

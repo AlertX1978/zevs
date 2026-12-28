@@ -86,7 +86,9 @@ Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader
    SHA-256 with the line in `SHA256SUMS`: in PowerShell type `Get-FileHash`, a space, drag the file into the window and
    press Enter. Capital or small letters do not matter. Only if the two are the same, press **More info**, then
    **Run anyway**. If there is no such choice, see [Windows warnings](docs/INSTALL.md#windows-warnings).
-3. Double-click the file and press **Install**. Answer the questions in the black window. If Docker Desktop or
+3. Double-click the file. It first asks zevs.app for the newest version and, if there is a newer one, downloads and
+   starts that ([how it checks it](docs/INSTALL.md#the-newest-version-first)). Press **Install** and answer the
+   questions in the black window. If Docker Desktop or
    WSL (the Windows part that Docker runs on) is missing, it asks once and installs both. Windows asks for permission,
    and this takes some minutes. [More about Docker](docs/INSTALL.md#docker). If Windows has to restart, that is
    normal: restart, and the installation goes on. If nothing goes on, open **Zevs** in the Start menu, or
@@ -94,9 +96,8 @@ Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader
 
    Only if the installer or Docker still says that WSL is missing or too old, install it
    [by hand](docs/INSTALL.md#wsl-by-hand).
-4. Wait for the download; it can take a while. Your browser then opens <http://127.0.0.1:3400>. The password is the
-   `PLATFORM_PASSWORD` line in the file `.env` in the folder `C:\Users\<your name>\Zevs` (or the folder you chose).
-   Right-click `.env`, choose **Open with**, then **Notepad**.
+4. Wait for the download; it can take a while. Your browser then opens Zevs and asks you to
+   [choose your own password](#your-password).
 
 **macOS, Linux, or Windows without the setup file: the ZIP**
 
@@ -110,9 +111,8 @@ Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader
    [Windows warnings](docs/INSTALL.md#windows-warnings).
 5. Answer the questions of the installer. If Docker is missing (on Windows also WSL), it asks before it installs it.
    [More about Docker](docs/INSTALL.md#docker).
-6. Wait for the download. Your browser then opens <http://127.0.0.1:3400>.
-7. Sign in. The password is the `PLATFORM_PASSWORD` line in the file `.env` in the folder. On Windows right-click
-   `.env`, choose **Open with**, then **Notepad**. On macOS or Linux run `grep PLATFORM_PASSWORD= .env` in the folder.
+6. Wait for the download. Your browser then opens Zevs and asks you to [choose your own password](#your-password).
+   If no browser can be opened, the installer shows the address to open yourself.
 
 > [!IMPORTANT]
 > The first start creates `.env` with your own random secrets. Keep that file: without `PLATFORM_SECRETS_KEY` the
@@ -123,6 +123,18 @@ Later starts: on Windows and macOS Zevs runs again after a restart only when Doc
 in. Switch on Docker Desktop, **Settings**, **General**, **Start Docker Desktop when you sign in**, or double-click
 **Start Zevs.cmd** (Windows) or run `sh start.sh`. On Linux with Docker Engine, Zevs starts with the Docker service
 (`sudo systemctl enable docker`). While the computer is off or asleep, no strategy runs.
+
+## Your password
+
+You choose it on the page that the installer or the first start opens: at least 10 characters. The link to that page
+works once, for 10 minutes; run **Zevs** again from the Start menu, or `sh start.sh`, for a new one. Under
+**Settings**, **Sign-in** you change the password, switch on two-step sign-in (a code from an authenticator app on your
+phone, with recovery codes to keep) and sign out all other browsers.
+
+**Forgot your password, or lost your phone and the recovery codes?** On Windows open **Reset Zevs password** in the
+Start menu, or double-click **Reset Zevs password.cmd** in the folder of Zevs. On macOS and Linux run
+`sh reset-password.sh`. It removes the password and two-step sign-in and opens the page to choose a new password.
+Exchange keys, strategies and open positions stay. You can always close a position on Bybit itself.
 
 ## Your first strategy
 
@@ -180,7 +192,14 @@ While the computer is off or asleep, no strategy runs and nobody manages your po
 
 ## Update
 
-Stop running strategies first. On Windows run the new setup file and choose the same folder. With the ZIP, unpack the
+Zevs shows one line at the top of its pages when a newer version is published, with **What changed**, **Download** and
+**Later**. It asks zevs.app once a day; the switch is in **Settings**, **New versions**. Nothing installs itself.
+
+On Windows, after the setup file, **Update now** in that line (or **Update Zevs** in the Start menu) fetches the new
+setup file, checks our signature and starts it, after it has asked you. Running strategies stop for some minutes; you
+may not be able to go back to the version before.
+
+By hand: stop running strategies first. On Windows run the new setup file and choose the same folder. With the ZIP, unpack the
 new version over the old folder and run the installer again. The installer
 asks before it replaces running parts: the update stops all strategies for some minutes, and open positions stay open
 on the exchange. Your strategies, data and keys stay. To use another folder, or to go back to an older version, read
@@ -203,7 +222,7 @@ removed. If you keep the data, keep the file `.env` too.
 
 ## Premium version
 
-The Premium version adds four things. Its sale opens soon.
+The Premium version adds four things. Premium is sold at https://zevs.app. It needs Zevs 1.1.0 or newer.
 
 | | Function | What it does |
 |---|---|---|

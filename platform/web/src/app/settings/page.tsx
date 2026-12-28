@@ -9,7 +9,9 @@ import { ForecastCard } from "@/components/settings/ForecastCard";
 import { GateCard, ModeCard } from "@/components/settings/ModeCard";
 import { PaperCard } from "@/components/settings/PaperCard";
 import { RepairCard } from "@/components/settings/RepairCard";
+import { SignInCard } from "@/components/settings/SignInCard";
 import { StorageCard } from "@/components/settings/StorageCard";
+import { UpdateCard } from "@/components/settings/UpdateCard";
 import { isSettingsUnreadable } from "@/lib/settings";
 import { setAllSettingsCardsOpen } from "@/lib/settings-collapse-hooks";
 import { Alert, PageHead, Spinner } from "@/components/ui";
@@ -57,7 +59,9 @@ export default function SettingsPage() {
             <ForecastCard />
           </>
         )}
+        <SignInCard />
         <StorageCard />
+        <UpdateCard />
       </div>
     </div>
   );

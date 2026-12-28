@@ -20,12 +20,14 @@ Everything that changes state is audited with the environment and the last four 
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
 from typing import Any
 
 from . import bybit_check, key_fingerprint, manifest, nodes, runtime_settings, secretstore
+from .compiler import kronos
 from .config import Config
 from .db import Database, new_id
 from .deployments import DeployError, DeploymentService, StopRequest, _utc_now
@@ -867,6 +869,12 @@ class SettingsService:
             "instrument_count": d["instrument_count"],
         }
 
+    def _uses_trained_model(self, deployment: dict[str, Any]) -> bool:
+        row = self.deployments.db.get_version(
+            deployment["strategy_id"], deployment["strategy_version"]
+        )
+        return row is not None and kronos.refused_model(json.loads(row["graph_json"])) is not None
+
     def engine_problems(
         self,
         target: str,
@@ -946,6 +954,18 @@ class SettingsService:
             )
         active = self.deployments.active()
         if target == "single":
+            trained = [d for d in active if self._uses_trained_model(d)]
+            if trained:
+                problems.append(
+                    DeployError(
+                        409,
+                        "engine_switch_trained_model",
+                        "This strategy uses a model you trained. It needs the deployment engine "
+                        "Multi. Stop it first, then switch: "
+                        + ", ".join(d["label"] or d["strategy_name"] for d in trained),
+                        {"deployments": [self._engine_dep(d) for d in trained]},
+                    )
+                )
             if len(active) > 1:
                 problems.append(
                     DeployError(

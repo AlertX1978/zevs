@@ -11,7 +11,7 @@ const KEY = "settings.cards.open";
 const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const toggle = (page: Page, name: string) => page.getByTestId(`settings-toggle-${name}`);
 const body = (page: Page, name: string) => page.getByTestId(`settings-body-${name}`);
-const NAMES = ["mode", "gate", "keys", "paper", "engine", "market", "forecast", "storage"];
+const NAMES = ["mode", "gate", "keys", "paper", "engine", "market", "forecast", "signin", "storage", "update"];
 
 test.beforeEach(async ({ page }) => {
   await mockApi(page);

@@ -523,7 +523,9 @@ class TestPreflightEndpoints(unittest.TestCase):
         self.assertEqual([w["code"] for w in r.json()["warnings"]], ["trail_below_tick"])
         r = self.c.post("/api/backtests", json=body, headers=self.env.mh)
         self.assertEqual(r.status_code, 202, r.text)  # a warning never blocks
-        self.assertEqual([w["code"] for w in r.json()["warnings"]], ["trail_below_tick"])
+        self.assertEqual(
+            [w["code"] for w in r.json()["warnings"]], ["trail_below_tick", "candle_holes"]
+        )
 
     def test_the_deploy_check_has_the_same_warning(self) -> None:
         self.env.publish_node_status()

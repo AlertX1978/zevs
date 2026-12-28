@@ -108,6 +108,13 @@ GATE_SOURCE_ENV = "env"  # only the `.env` line opens the gate
 GATE_SOURCE_SWITCH = "switch"  # only the Settings switch opens it
 GATE_SOURCE_BOTH = "both"  # both do
 
+# ---- Kronos forks kept in memory (Patch D73) -----------------------------------------------------------
+# The number chosen on the Settings screen for the forecaster (top level, so an older node or API that
+# validates the document drops it instead of refusing the whole file). The API reads it and tells the running
+# forecaster; the node never uses it and it is not part of `effective_fingerprint`.
+KRONOS_FORKS_KEY = "kronos_forks_in_memory"
+MAX_KRONOS_FORKS = 8  # the old range of FORECASTER_FORKS_IN_MEMORY; the forecaster refuses more than its memory fits
+
 # ---- live candle recording (Patch D73) ----------------------------------------------------------------
 RECORDING_KEY = "recording"  # the section in the settings document
 RECORDING_PROBLEMS_KEY = "recording_problems"  # derived at read time, never written
@@ -598,6 +605,11 @@ def validate_settings(doc: Mapping[str, Any]) -> dict[str, Any]:
     # never open the gate and never takes the node's settings down with it.
     if mainnet_switch_on(doc):
         out[MAINNET_TRADING_KEY] = True
+    # Patch D73: the number of Kronos forks chosen for the forecaster's memory. Lenient like the switch: a value that is not a
+    # whole number from 1 to MAX_KRONOS_FORKS is dropped (= not stored, the forecaster's own default counts).
+    forks = doc.get(KRONOS_FORKS_KEY)
+    if isinstance(forks, int) and not isinstance(forks, bool) and 1 <= forks <= MAX_KRONOS_FORKS:
+        out[KRONOS_FORKS_KEY] = forks
     # Patch D73: the recording section. Lenient on read like the switch: bad keys are dropped and named in the
     # derived `recording_problems` (never written back), so a malformed value never makes the document unusable.
     if doc.get(RECORDING_KEY) is not None:
@@ -607,6 +619,39 @@ def validate_settings(doc: Mapping[str, Any]) -> dict[str, Any]:
         if recording_problems:
             out[RECORDING_PROBLEMS_KEY] = recording_problems
     return out
+
+
+# every top-level key this version writes or removes itself; `write_settings` keeps any other one
+KNOWN_KEYS = frozenset(
+    {
+        "version",
+        "mode",
+        "paper",
+        "key_revisions",
+        "updated_at",
+        "updated_by",
+        "market_data",
+        "record_instruments",
+        "deployment_engine",
+        "forecast",
+        MAINNET_TRADING_KEY,
+        KRONOS_FORKS_KEY,
+        RECORDING_KEY,
+        RECORDING_PROBLEMS_KEY,
+    }
+)
+
+
+def _unknown_keys(target: Path) -> dict[str, Any]:
+    """
+    The top-level keys of the stored file that this version does not know (another version wrote them). Empty when
+    there is no readable file: writing settings never fails because of the old one.
+    """
+    try:
+        stored = json.loads(target.read_text(encoding="utf-8"))
+        return {k: v for k, v in stored.items() if k not in KNOWN_KEYS}
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return {}
 
 
 def settings_path(directory: str | os.PathLike[str]) -> Path:
@@ -619,8 +664,9 @@ def write_settings(directory: str | os.PathLike[str], doc: Mapping[str, Any]) ->
     """
     clean = validate_settings(doc)
     clean.pop(RECORDING_PROBLEMS_KEY, None)  # derived at read time, never stored
-    payload = json.dumps(clean, indent=2, sort_keys=True)
     target = settings_path(directory)
+    clean = {**_unknown_keys(target), **clean}
+    payload = json.dumps(clean, indent=2, sort_keys=True)
     tmp = target.with_name(f".{target.name}.{os.getpid()}.{secrets.token_hex(6)}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
     try:

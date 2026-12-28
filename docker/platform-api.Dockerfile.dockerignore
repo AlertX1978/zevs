@@ -6,6 +6,7 @@
 !LICENSES/dydx-proto-permissive.txt
 !platform/api
 !platform/worker
+!platform/premium/zevs_premium
 !node/manifest.py
 !node/runtime_settings.py
 !node/secretstore.py

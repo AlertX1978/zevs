@@ -371,7 +371,7 @@ async function backtestPage(page: Page, setting: Record<string, unknown> | null)
     if (method === "GET" && path === `/strategies/${STRATEGY_ID}/versions`) return ok(route, { versions: [{ version: 1, graph_sha256: "b".repeat(64), code_sha256: "a".repeat(64), compile_ok: true, created_at: 1_800_000_000, note: null }] });
     if (method === "GET" && path === `/strategies/${STRATEGY_ID}/versions/1`) return ok(route, version);
     if (method === "GET" && path === "/backtests") return ok(route, { backtests: [] });
-    if (method === "POST" && path === "/coverage/check") return ok(route, { error: "catalog_unavailable", message: "x" }, 500);
+    if (method === "POST" && path === "/coverage/check") return ok(route, { purpose: "backtest", instrument_id: "", applicable: true, native_warmup: false, series: [], missing_total_bars: 0, missing_series: 0, estimated_requests: 0, auto_download: false, auto_download_max_klines: 2000, complete: true });
     if (method === "POST" && path === "/backtests/preflight") return ok(route, { warnings: [], checked: true });
     if (method === "POST" && path === "/backtests") {
       runs.push(req.postDataJSON() as Record<string, unknown>);

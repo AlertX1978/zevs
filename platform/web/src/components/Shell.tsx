@@ -11,6 +11,9 @@ import { isSettingsUnreadable, modeBannerInfo } from "@/lib/settings";
 import { activeAll, twoNodeState } from "@/lib/two-nodes";
 import { useToast } from "./Providers";
 import { NAV, navNumber } from "@/lib/nav";
+import { CONNECT_PATH } from "@/lib/premium";
+import { UpdateLine } from "./UpdateLine";
+import { PremiumLine } from "./PremiumLine";
 
 /** Always shows the ACTIVE mode (GET /api/settings) plus the deployment details when one is active. */
 function EnvBanner() {
@@ -128,6 +131,8 @@ function Frame({ children }: { children: ReactNode }) {
     <div className="app" style={{ ["--rail-w" as string]: `${rail.width}px` }}>
       <div className="banner-slot">
         <EnvBanner />
+        <UpdateLine />
+        <PremiumLine />
       </div>
       <ResizablePanel panel={rail} edge="right" label="navigation sidebar">
       <aside className="rail">
@@ -166,8 +171,13 @@ function Frame({ children }: { children: ReactNode }) {
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const status = useRequireAuth();
-  if (pathname === "/login" || pathname === "/login/") return <>{children}</>;
+  const welcome = pathname === "/welcome" || pathname === "/welcome/";
+  // /welcome is opened by a one-time link, before anybody is signed in
+  const status = useRequireAuth(welcome);
+  // the connect page has no frame either, and it shows while the session is not known yet
+  if (welcome || pathname === "/login" || pathname === "/login/" || pathname === CONNECT_PATH || pathname === `${CONNECT_PATH}/`) {
+    return <>{children}</>;
+  }
   if (status !== "authed") {
     return (
       <div className="login-wrap">

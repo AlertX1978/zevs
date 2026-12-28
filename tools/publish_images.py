@@ -72,7 +72,14 @@ LABELS = (
     "org.opencontainers.image.licenses",
 )
 # Where our own files are in an image. Other folders hold the base system and third-party packages.
-APP_DIRS = ("srv/", "app/", "usr/share/nginx/html/", "etc/nginx/conf.d/", "etc/nginx/csp.conf")
+APP_DIRS = (
+    "srv/",
+    "app/",
+    "usr/share/nginx/html/",
+    "etc/nginx/conf.d/",
+    "etc/nginx/csp.conf",
+    "usr/local/bin/zevs-start.sh",
+)
 # The web page's bundle holds third-party code (with its authors' addresses) next to ours.
 BUNDLE = "usr/share/nginx/html/_next/"
 NOTICES = tuple(

@@ -2,7 +2,7 @@
 // are checked against the catalog. /api is mocked.
 //  - Backtest: a large gap is listed with a "Download missing data and run" button and nothing is downloaded or
 //    run until the click; a small gap (below the threshold the API reports) is downloaded at once and the run
-//    starts; nothing missing runs straight away; "Run without it" skips the download; a failing check never blocks.
+//    starts; nothing missing runs straight away; "Run without it" skips the download; a failing check starts nothing.
 //  - Deploy wizard: names the native warm-up, and the Review step lists missing warm-up klines with the same
 //    button (deploying is never blocked).
 
@@ -147,7 +147,8 @@ async function mockRun(page: Page, checkReply: () => { status?: number; body: un
     if (method === "POST" && path === "/coverage/check") {
       seen.log.push("check");
       seen.checks.push(req.postDataJSON() as Record<string, unknown>);
-      const reply = checkReply();
+      // (after a download nothing is missing any more)
+      const reply: { status?: number; body: unknown } = seen.downloads.length ? { body: completeReport() } : checkReply();
       return ok(route, reply.body, reply.status ?? 200);
     }
     if (method === "POST" && path === "/coverage/download") {
@@ -187,21 +188,21 @@ test("backtest: a large gap is listed and nothing is downloaded or run until the
   await expect(panel).toContainText("Data missing for this run");
   const lines = page.getByTestId("missing-lines").locator("li");
   await expect(lines).toHaveCount(2);
-  await expect(lines.nth(0)).toContainText("BTCUSDT 1h (warm-up): 2026-09-01 → 2026-09-09 08:00, ~200 klines");
-  await expect(lines.nth(1)).toContainText("BTCUSDT 1m (run range): 2026-09-09 07:00 → 2026-10-01, ~31,260 klines");
-  await expect(panel).toContainText("31,460 klines in 2 series");
-  await expect(panel).toContainText("More than 2,000 klines are never downloaded without asking");
+  await expect(lines.nth(0)).toContainText("BTCUSDT 1-hour candles (warm-up): 2026-09-01 → 2026-09-09 08:00, about 200");
+  await expect(lines.nth(1)).toContainText("BTCUSDT 1-minute candles (run range): 2026-09-09 07:00 → 2026-10-01, about 31,260");
+  await expect(panel).toContainText("31,460 candles (2 coins and candle lengths)");
+  await expect(panel).toContainText("More than 2,000 candles are never downloaded without asking");
   expect(seen.log).toEqual(["check"]); // not downloaded, not run
   // the check carries what the server needs to recompute the windows
   expect(seen.checks[0]).toMatchObject({ purpose: "backtest", strategy_id: STRATEGY_ID, version: 1, instrument_id: BTC, interval: "1-MINUTE" });
   expect(String(seen.checks[0].start)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   await page.getByTestId("download-missing").click();
   await expect.poll(() => seen.log.includes("run")).toBe(true);
-  // check -> download -> polls -> run; the check is not repeated
+  // check -> download -> polls -> check again -> run
   expect(seen.log[0]).toBe("check");
   expect(seen.log[1]).toBe("download");
   expect(seen.log.at(-1)).toBe("run");
-  expect(seen.log.filter((x) => x === "check")).toHaveLength(1);
+  expect(seen.log.filter((x) => x === "check")).toHaveLength(2);
   expect(seen.log.filter((x) => x === "run")).toHaveLength(1);
   expect(seen.downloads[0]).toMatchObject({ purpose: "backtest", strategy_id: STRATEGY_ID, version: 1 });
   await expect(panel).toHaveCount(0);
@@ -226,7 +227,10 @@ test("backtest: nothing missing runs straight away", async ({ page }) => {
 });
 
 test("backtest: Run without it skips the download", async ({ page }) => {
-  const seen = await mockRun(page, () => ({ body: report() }));
+  // (with candles of the run stored there is something to run; with none the button is not offered)
+  const stored = report();
+  Object.assign(stored.series[1], { existing_bars: 100 });
+  const seen = await mockRun(page, () => ({ body: stored }));
   await runButton(page).click();
   await expect(page.getByTestId("missing-data")).toBeVisible();
   await page.getByTestId("run-without").click();
@@ -234,7 +238,7 @@ test("backtest: Run without it skips the download", async ({ page }) => {
   expect(seen.log).toEqual(["check", "run"]);
 });
 
-test("backtest: Cancel closes the list; a failing check never blocks the run", async ({ page }) => {
+test("backtest: Cancel closes the list; a failing check starts nothing and offers Try again", async ({ page }) => {
   let failing = false;
   const seen = await mockRun(page, () => (failing ? { status: 500, body: { error: "catalog_unavailable", message: "x" } } : { body: report() }));
   await runButton(page).click();
@@ -244,8 +248,12 @@ test("backtest: Cancel closes the list; a failing check never blocks the run", a
   expect(seen.log).toEqual(["check"]);
   failing = true;
   await runButton(page).click();
-  await expect.poll(() => seen.runs.length).toBe(1);
-  expect(seen.log).toEqual(["check", "check", "run"]);
+  await expect(page.getByTestId("download-failed")).toContainText("could not check which data is stored");
+  expect(seen.log).toEqual(["check", "check"]);
+  failing = false;
+  await page.getByTestId("try-again").click();
+  await expect(page.getByTestId("missing-data")).toBeVisible();
+  expect(seen.runs).toHaveLength(0);
 });
 
 // ---------------------------------------------------------------------------------- deploy wizard
@@ -305,7 +313,7 @@ test("wizard: the Review step lists missing warm-up klines, downloads on the cli
   await page.getByRole("button", { name: "Review →" }).click();
   const panel = page.getByTestId("deploy-coverage");
   await expect(panel).toBeVisible();
-  await expect(panel).toContainText("BTCUSDT 1h (warm-up): 2026-09-01 → 2026-09-09 08:00");
+  await expect(panel).toContainText("BTCUSDT 1-hour candles (warm-up): 2026-09-01 → 2026-09-09 08:00");
   expect(seen.checks[0]).toMatchObject({ purpose: "deploy", strategy_id: STRATEGY_ID, version: 1 });
   expect(seen.log).toEqual(["check"]); // 5,000 klines are above the threshold: nothing downloaded yet
   await expect(page.getByRole("button", { name: "Deploy…" })).toBeEnabled();

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import {
+  dayText,
   describeMissing,
   downloadAndWait,
   feedMessages,
@@ -16,6 +17,7 @@ import {
   type CoverageDeps,
   type CoverageReport,
 } from "@/lib/coverage";
+import { aboutDuration } from "@/lib/backtest-data";
 import { useToast } from "@/components/Providers";
 import { Alert, ProgressBar } from "../ui";
 
@@ -32,7 +34,7 @@ export interface DownloadProgress {
 }
 
 /** Download progress (automatic or after a click). */
-export function DownloadProgressBar({ report, progress }: { report: CoverageReport; progress: DownloadProgress }) {
+export function DownloadProgressBar({ report, progress, onCancel, cancelling, cancelFailed }: { report: CoverageReport; progress: DownloadProgress; onCancel?: () => void; cancelling?: boolean; cancelFailed?: boolean }) {
   return (
     <Alert kind="info">
       <div data-testid="coverage-progress">
@@ -40,7 +42,22 @@ export function DownloadProgressBar({ report, progress }: { report: CoverageRepo
         <div style={{ margin: "8px 0 4px" }}>
           <ProgressBar value={progress.fraction} indeterminate={progress.fraction === 0} />
         </div>
-        <div className="dim mono" style={{ fontSize: 11.5 }}>{progress.text}</div>
+        <div className="dim mono" style={{ fontSize: 11.5 }}>
+          {Math.round(progress.fraction * 100)} % · {progress.text}
+        </div>
+        {cancelFailed && (
+          <div style={{ marginTop: 8 }} data-testid="cancel-failed">
+            Could not cancel, try again.
+          </div>
+        )}
+        {onCancel && (
+          <div className="row wrap" style={{ marginTop: 8, gap: 8, alignItems: "center" }}>
+            <button className="btn sm" data-testid="cancel-download" disabled={cancelling} onClick={onCancel}>
+              {cancelling ? "Cancelling…" : "Cancel"}
+            </button>
+            <span className="dim" style={{ fontSize: 11.5 }}>If you leave the page the download goes on; the backtest then starts only when you press Run backtest.</span>
+          </div>
+        )}
       </div>
     </Alert>
   );
@@ -53,12 +70,22 @@ export function MissingDataPanel({
   onDownload,
   onSkip,
   onCancel,
+  completeFrom,
+  onStartFrom,
+  canSkip = true,
+  undelivered = false,
 }: {
   report: CoverageReport;
   busy?: boolean;
   onDownload: () => void;
   onSkip?: () => void;
   onCancel?: () => void;
+  /** from when the candles are complete, when a later start would be */
+  completeFrom?: string | null;
+  onStartFrom?: (iso: string) => void;
+  canSkip?: boolean;
+  /** a download has just finished and these are still missing */
+  undelivered?: boolean;
 }) {
   const lines = describeMissing(report);
   const coinMessages = feedMessages(report);
@@ -76,13 +103,28 @@ export function MissingDataPanel({
           {report.series.some(isOtherCoin)
             ? "The strategy also reads other coins (Market bars blocks): their series are listed with the coin's own symbol, and the run needs them as much as the traded coin's. "
             : ""}
-          {summarize(report)} from Bybit&apos;s public klines (no key needed). More than {report.auto_download_max_klines.toLocaleString("en-US")} klines are never downloaded without asking.
+          {undelivered ? (
+            `Bybit did not deliver these candles (${summarize(report)}).`
+          ) : (
+            <>
+              {summarize(report)} from Bybit (no key needed)
+              {report.estimated_seconds && report.missing_total_bars > report.auto_download_max_klines ? `, ${aboutDuration(report.estimated_seconds)}` : ""}. More than {report.auto_download_max_klines.toLocaleString("en-US")} candles are never downloaded without asking.
+            </>
+          )}
         </div>
         <ul style={{ margin: "6px 0 0", paddingLeft: 18 }} data-testid="missing-lines">
           {lines.map((l) => (
             <li key={l} className="mono" style={{ fontSize: 12 }}>{l}</li>
           ))}
         </ul>
+        {completeFrom && onStartFrom && (
+          <div style={{ marginTop: 8 }} data-testid="complete-from">
+            The candles are complete from {dayText(completeFrom)} UTC.{" "}
+            <button className="btn sm" disabled={busy} onClick={() => onStartFrom(completeFrom)}>
+              Start from then
+            </button>
+          </div>
+        )}
         {coinMessages.length > 0 && (
           <ul className="feed-list dim" data-testid="missing-coin-messages">
             {coinMessages.map((m) => (
@@ -90,11 +132,11 @@ export function MissingDataPanel({
             ))}
           </ul>
         )}
-        <div className="row" style={{ marginTop: 8, gap: 8 }}>
+        <div className="row wrap" style={{ marginTop: 8, gap: 8 }}>
           <button className="btn primary sm" data-testid="download-missing" disabled={busy} onClick={onDownload}>
-            Download missing data{onSkip ? " and run" : ""}
+            {undelivered ? "Try the download again" : `Download missing data${onSkip ? " and run" : ""}`}
           </button>
-          {onSkip && (
+          {onSkip && canSkip && (
             <button className="btn sm" data-testid="run-without" disabled={busy} onClick={onSkip}>
               Run without it
             </button>

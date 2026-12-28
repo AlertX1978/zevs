@@ -7,6 +7,7 @@ import type { DeploymentsResponse, Health, SessionInfo, SettingsDoc } from "@/li
 import { isEngineSwitching } from "@/lib/engine-switch";
 import { SWITCH_TIMEOUT_MS, isSwitching } from "@/lib/settings";
 import { usePoll } from "@/lib/hooks";
+import type { LoginResult } from "@/lib/sign-in";
 
 // ------------------------------------------------------------------ toasts
 
@@ -102,7 +103,12 @@ interface AuthState {
 const ANON: AuthState = { status: "anon", expiresAt: null };
 
 interface AuthApi extends AuthState {
-  login: (password: string) => Promise<void>;
+  /** `answered` hears what the API said before the session changes (and pages react to it) */
+  login: (password: string, answered?: (result: LoginResult) => void) => Promise<void>;
+  /** the second step of two-step sign-in */
+  sendCode: (ticket: string, code: string) => Promise<void>;
+  /** read the session again, after a request that signed in */
+  refresh: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -168,14 +174,26 @@ function AuthProvider({ children }: { children: ReactNode }) {
   const authed = state.status === "authed";
   useEffect(() => (authed ? watchSession(document, window) : undefined), [authed]);
 
+  const refresh = useCallback(async () => {
+    // the session probe carries the CSRF token
+    applySession(await api.get<SessionInfo>("/auth/session", { anonymous: true }));
+  }, [applySession]);
+
   const login = useCallback(
-    async (password: string) => {
-      await api.post("/auth/login", { password }, { anonymous: true });
-      // the session probe carries the CSRF token
-      const s = await api.get<SessionInfo>("/auth/session", { anonymous: true });
-      applySession(s);
+    async (password: string, answered?: (result: LoginResult) => void) => {
+      const result = await api.post<LoginResult>("/auth/login", { password }, { anonymous: true });
+      answered?.(result);
+      if (!result?.code_required) await refresh();
     },
-    [applySession],
+    [refresh],
+  );
+
+  const sendCode = useCallback(
+    async (ticket: string, code: string) => {
+      await api.post("/auth/code", { ticket, code }, { anonymous: true });
+      await refresh();
+    },
+    [refresh],
   );
 
   const logout = useCallback(async () => {
@@ -187,7 +205,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const value = useMemo(() => ({ ...state, login, logout }), [state, login, logout]);
+  const value = useMemo(() => ({ ...state, login, sendCode, refresh, logout }), [state, login, sendCode, refresh, logout]);
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
 
@@ -284,11 +302,12 @@ export function Providers({ children }: { children: ReactNode }) {
 }
 
 /** Redirects to /login while anonymous. */
-export function useRequireAuth(): AuthState["status"] {
+export function useRequireAuth(open = false): AuthState["status"] {
   const { status } = useAuth();
   const router = useRouter();
   useEffect(() => {
-    if (status === "anon") router.replace("/login");
-  }, [status, router]);
+    // `open`: a page that works without a session
+    if (status === "anon" && !open) router.replace("/login");
+  }, [status, router, open]);
   return status;
 }

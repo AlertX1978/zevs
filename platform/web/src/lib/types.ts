@@ -1508,6 +1508,8 @@ export interface RegistryInstrument {
   max_qty: string | null;
   min_notional: number | null;
   max_leverage: number | null;
+  /** when the contract was listed (absent for spot and before the first sync that reads it) */
+  launch_ms?: number | null;
   last_price: number | null;
   turnover_24h: number;
   synced_at: number;
@@ -1573,6 +1575,14 @@ export interface DeploymentsResponse {
   /** both nodes, newest first */
   active_all?: Deployment[];
   history_all?: Deployment[];
+  /** strategies a node runs that are in no list (for example after a restored database); only when there is one */
+  unlisted?: UnlistedDeployment[];
+}
+
+export interface UnlistedDeployment {
+  id: string;
+  instrument_ids: string[];
+  node: NodeId;
 }
 
 export interface ModeInfo {

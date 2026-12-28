@@ -135,7 +135,8 @@ namespace ZevsSetup
         static readonly string[] Carried =
         {
             ".env", "docker-compose.override.yml", "docker-compose.override.yaml", "compose.override.yml",
-            "compose.override.yaml", "zevs-install.log", "zevs-install.state", "zevs-install.folder", "zevs-install.wsl", "desktop.ini"
+            "compose.override.yaml", "zevs-install.log", "zevs-install.state", "zevs-install.folder", "zevs-install.wsl",
+            "zevs-update.log", "desktop.ini"
         };
 
         readonly byte[] data;
@@ -203,14 +204,20 @@ namespace ZevsSetup
             using (StreamReader reader = new StreamReader(path)) return reader.ReadLine();
         }
 
+        /// <summary>The files every Zevs folder has.</summary>
+        public static bool HoldsZevs(string folder)
+        {
+            return File.Exists(Path.Combine(folder, "VERSION")) && File.Exists(Path.Combine(folder, "install.ps1"))
+                && File.Exists(Path.Combine(folder, "docker-compose.yml"));
+        }
+
         /// <summary>What the folder is now: empty or new, this Zevs, an older Zevs; anything else is refused.</summary>
         public FolderState Inspect(string folder)
         {
             if (File.Exists(folder)) throw new Refusal("There is a file with this name. Choose another folder.");
             if (!Directory.Exists(folder)) return FolderState.Fresh;
             string marker = FirstLine(Path.Combine(folder, Marker));
-            bool zevs = File.Exists(Path.Combine(folder, "VERSION")) && File.Exists(Path.Combine(folder, "install.ps1"))
-                && File.Exists(Path.Combine(folder, "docker-compose.yml"));
+            bool zevs = HoldsZevs(folder);
             if (!zevs && marker == null)
             {
                 foreach (string path in Directory.GetFileSystemEntries(folder))

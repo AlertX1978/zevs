@@ -32,12 +32,14 @@ RUN pip install -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
 
 COPY platform/forecaster/ /srv/forecaster/
+COPY platform/premium/zevs_premium/ /srv/zevs_premium/
 
 # Licences travel with the image; the labels say where its source is.
 COPY LICENSE COPYRIGHT THIRD-PARTY-NOTICES.md /usr/share/licenses/zevs/
 # Intel MKL is compiled into PyTorch; its licence wants this text to travel with it.
 COPY LICENSES/Intel-Simplified-Software-License.txt /usr/share/licenses/intel-mkl/
 ARG ZEVS_VERSION=unknown
+ENV ZEVS_VERSION="${ZEVS_VERSION}"
 LABEL org.opencontainers.image.source="https://github.com/alertx1978/zevs" \
       org.opencontainers.image.version="${ZEVS_VERSION}" \
       org.opencontainers.image.licenses="AGPL-3.0-only AND MIT"

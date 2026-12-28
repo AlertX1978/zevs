@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import collections
 import dataclasses
+import inspect
 import logging
 import multiprocessing as mp
 import multiprocessing.connection as mpc
@@ -68,6 +69,10 @@ class JobSpec:
     trace: bool = (
         False  # proofs only: also return the digest of every sampling input (not on any route)
     )
+    # Patch K2: a Kronos fork reference (None = the base model) and the fingerprint the main process computed
+    # for it (the worker refuses the fork when its own number differs)
+    model: str | None = None
+    model_fingerprint: str | None = None
 
 
 @dataclasses.dataclass
@@ -77,9 +82,12 @@ class JobResult:
     samples_close: np.ndarray | None = None
     elapsed_ms: float = 0.0
     queue_ms: float = 0.0
-    kind: str = ""  # "timeout" | "cancelled" | "error" (when not ok)
+    kind: str = ""  # "timeout" | "cancelled" | "error" | a forks.STATUS code such as "fork_missing" (when not ok)
     detail: str = ""
     digest: str = ""
+    fork_fingerprint: str | None = (
+        None  # Patch K2: the fingerprint of the fork that made this answer
+    )
 
 
 class _Probe:
@@ -100,11 +108,35 @@ class _Probe:
         return False
 
 
+def _accepts_forks_limit(target) -> bool:
+    """A worker body that takes a sixth argument (the shared fork limit); a test's fake body takes five."""
+    try:
+        return len(inspect.signature(target).parameters) >= 6
+    except (TypeError, ValueError):
+        return False
+
+
+def next_message(conn, forks, forks_limit, poll_s: float = 1.0):
+    """
+    Patch D73: the next job message of a worker. The fork limit is shared with the main process: a change is
+    applied here at once, also while the worker is idle (so an idle worker gives its memory back within about
+    `poll_s`, not at its next job) and again before every job. `forks_limit` None (a test's body) only waits.
+    """
+    if forks_limit is not None:
+        while not conn.poll(poll_s):
+            if forks.limit != forks_limit.value:
+                forks.set_limit(forks_limit.value)
+        if forks.limit != forks_limit.value:
+            forks.set_limit(forks_limit.value)
+    return conn.recv()
+
+
 def _worker_main(
-    idx: int, conn, settings: Settings, flags, live
+    idx: int, conn, settings: Settings, flags, live, forks_limit=None
 ) -> None:  # pragma: no cover - subprocess
     """Process body: load the model (and check itself), then run jobs from the pipe until it closes."""
     from .engine import Engine, InferenceTimeout
+    from .forks import ForkRefused, ForkRegistry
 
     try:
         os.nice(WORKER_NICE)
@@ -116,9 +148,10 @@ def _worker_main(
     except Exception as exc:
         conn.send(("failed", idx, f"{type(exc).__name__}: {exc}"))
         return
+    forks = ForkRegistry(settings)  # Patch K2: this process's own forks, loaded on first use
     while True:
         try:
-            msg = conn.recv()
+            msg = next_message(conn, forks, forks_limit)
         except (EOFError, OSError):
             return
         if msg is None:
@@ -127,6 +160,16 @@ def _worker_main(
         if flags[slot]:
             conn.send(("err", seq, "cancelled", "cancelled before it started"))
             continue
+        run = eng
+        if spec.model is not None:
+            try:
+                run = forks.get(spec.model, spec.model_fingerprint)
+            except ForkRefused as exc:
+                conn.send(("err", seq, exc.code, exc.message))
+                continue
+            except Exception as exc:
+                conn.send(("err", seq, "fork_load_failed", f"{type(exc).__name__}: {exc}"))
+                continue
         try:
             args = {
                 "pred_len": spec.pred_len,
@@ -143,13 +186,26 @@ def _worker_main(
                 from .fastengine import SamplingRecorder
 
                 with SamplingRecorder() as rec:
-                    out = eng.forecast(spec.prep, **args)
+                    out = run.forecast(spec.prep, **args)
                     rec.add_output(out.mean)
                     rec.add_output(out.samples_close)
                 digest = rec.digest
             else:
-                out = eng.forecast(spec.prep, **args)
-            conn.send(("done", seq, out.mean, out.samples_close, out.elapsed_ms, digest))
+                out = run.forecast(spec.prep, **args)
+            if spec.model is not None:
+                conn.send(
+                    (
+                        "done",
+                        seq,
+                        out.mean,
+                        out.samples_close,
+                        out.elapsed_ms,
+                        digest,
+                        run.fingerprint,
+                    )
+                )
+            else:
+                conn.send(("done", seq, out.mean, out.samples_close, out.elapsed_ms, digest))
         except InferenceTimeout as exc:
             kind = "cancelled" if flags[slot] else "timeout"
             conn.send(("err", seq, kind, str(exc)))
@@ -194,6 +250,8 @@ class BatchPool:
         self._ctx = mp.get_context("spawn")
         self.flags = self._ctx.RawArray("b", FLAG_SLOTS)
         self.live = self._ctx.RawValue("i", 0)
+        # Patch D73: how many forks each worker keeps in memory; the main process changes it at run time
+        self.forks_limit = self._ctx.RawValue("i", max(1, settings.forks_in_memory))
         self._lock = threading.RLock()
         self._pending: collections.deque[_Task] = collections.deque()
         self._workers = [_Worker(i) for i in range(settings.batch_workers)]
@@ -280,7 +338,8 @@ class BatchPool:
         w.task = None
         w.proc = self._ctx.Process(
             target=self._target,
-            args=(w.idx, child, self.st, self.flags, self.live),
+            args=(w.idx, child, self.st, self.flags, self.live)
+            + ((self.forks_limit,) if _accepts_forks_limit(self._target) else ()),
             name=f"forecaster-worker-{w.idx}",
             daemon=True,
         )
@@ -314,6 +373,10 @@ class BatchPool:
                 if w.proc.is_alive():
                     w.proc.terminate()
                     w.proc.join(timeout=2.0)
+
+    def set_forks_limit(self, count: int) -> None:
+        """Patch D73: tell every worker (also a worker started later) how many forks to keep."""
+        self.forks_limit.value = max(1, int(count))
 
     def _poke(self) -> None:
         try:
@@ -449,6 +512,7 @@ class BatchPool:
                             elapsed_ms=msg[4],
                             queue_ms=(time.monotonic() - task.queued_at) * 1000.0 - msg[4],
                             digest=msg[5],
+                            fork_fingerprint=msg[6] if len(msg) > 6 else None,
                         ),
                     )
                 else:
