@@ -5,7 +5,7 @@ import { test } from "node:test";
 import {
   LATER_IMPORTANT_SECONDS,
   LATER_SECONDS,
-  UPDATE_LINK,
+  UPDATE_HINT,
   canUpdateNow,
   downloadUrl,
   later,
@@ -62,7 +62,7 @@ test("Download is the setup file on Windows and the ZIP elsewhere", () => {
   assert.equal(downloadUrl(notice(), "Mozilla/5.0 (Macintosh)"), "z");
 });
 
-test("Update now is offered on Windows, on this computer, with a setup file, and its link carries nothing", () => {
+test("Update Zevs is named on Windows, on this computer, with a setup file, and the page has no link for it", () => {
   const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
   assert.equal(canUpdateNow(notice(), windows, "127.0.0.1"), true);
   assert.equal(canUpdateNow(notice(), windows, "localhost"), true);
@@ -76,7 +76,10 @@ test("Update now is offered on Windows, on this computer, with a setup file, and
   ])
     assert.equal(canUpdateNow(notice(), other, "127.0.0.1"), false, other);
   assert.equal(canUpdateNow(notice({ setup_url: null }), windows, "127.0.0.1"), false);
-  assert.equal(UPDATE_LINK, "zevs-update:");
+  assert.match(UPDATE_HINT, /^Open Update Zevs in the Start menu\./);
+  assert.doesNotMatch(UPDATE_HINT, /zevs-update:/);
+  // setup proposes its own folder, which need not be the one of the ZIP
+  assert.match(UPDATE_HINT, /Installed from the ZIP\? Use Download and choose the folder of your Zevs\.$/);
 });
 
 test("a stored notice counts only when every field is what it must be", () => {

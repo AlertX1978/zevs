@@ -1223,8 +1223,16 @@ function Invoke-Guarded([scriptblock]$Action) {
     }
 }
 
+# The setup file leaves this file while it copies: after a broken-off run the files may be of two versions.
+function Test-SetupFinished {
+    if (Test-Path -LiteralPath (Join-Path $script:Root "zevs-setup.unfinished")) {
+        Stop-Install "The setup of Zevs did not finish." "Run the setup file again."
+    }
+}
+
 function Invoke-Install {
     Invoke-Guarded {
+        Test-SetupFinished
         Test-Computer
         Test-OneDrive
         Test-Folder

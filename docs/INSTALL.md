@@ -4,68 +4,105 @@ The normal steps are in the [README](../README.md#install). This page holds what
 
 ## The setup file for Windows
 
-`Zevs-Setup-<version>.exe` holds the release ZIP of the same version. It checks it, puts its files into the folder and
-starts the same installer (`install.ps1`) in a black window. It writes a log, `%TEMP%\zevs-setup.log`, without any
-password or key.
+`Zevs-Setup-<version>.exe` is a setup wizard, made with Inno Setup. It holds the files of the release ZIP of the same
+version, puts them (or those of a [newer version](#the-newest-version-first)) into the folder and starts the same
+installer (`install.ps1`) in a black window. It writes a log
+named `Setup Log <date> #001.txt` into your temporary folder (`%TEMP%`), without any password or key; uninstalling
+writes `Uninstall Log <date> #001.txt` there.
+
+The wizard shows what it does, then asks for the folder and whether to put an icon on the desktop. It proposes the
+folder of the Zevs that a setup file installed before, or, after an uninstall, the folder that still holds your `.env`,
+else `C:\Users\<your name>\Zevs`. It does not take the Windows or Program Files folder, a network drive, a
+folder that holds something other than Zevs, or a folder with a newer Zevs. While one Zevs is listed in **Installed
+apps**, it does not make a second one in another folder. Copying has no Cancel button. If it breaks off, run the setup
+file again; **Zevs** in the Start menu, if it is there already, asks you to. It asks no administrator rights.
+
+Until a setup that broke off has been run again, the installer and the start script of the Zevs folder do nothing and
+say: "The setup of Zevs did not finish." / "Run the setup file again." Uninstalling still works.
+
+The questions of the installer are asked in the black window. Do not close it with X while it works; when it says so,
+press a key. The last page of the wizard says how it ended.
 
 ### The newest version first
 
-From 1.1.0 a setup file installs the newest published version, however old the file is. Before anything else it asks
-`https://zevs.app/download/latest.json`. The request holds nothing about you or your computer; `zevs.app` sees your
-internet address, as with every visit.
+From 1.1.0 a setup file installs the newest published version, however old the file is. From 1.1.1 it works like
+this. When you press **Next** on the first page, it asks `https://zevs.app/download/latest.json` for the newest version
+number. The request holds nothing about you or your computer; `zevs.app` sees your internet address, as with every
+visit.
 
-- The file is the newest: it installs itself.
-- There is a newer one: setup downloads that setup file into a new folder in your temporary folder, compares it with the
-  signed size and SHA-256, holds it so that no other program can change it, starts it and removes it afterwards. The
-  answer counts only with our signature, which setup checks itself. Nothing on the computer is changed before that;
-  **Cancel** ends setup.
-- `zevs.app` does not answer, or the answer or the file is not genuine: setup says so and offers **Try again** and
-  **Install version ... from this file**. So a setup file also works without `zevs.app`. A file that is not genuine is
-  never started.
+- There is no higher number than its own: it installs the files inside it.
+- There is a higher one: setup downloads `zevs-<version>.zip` and its `.issig` signature file into its temporary folder,
+  checks the signature with Inno Setup's own check, unpacks the files and installs them instead. **Installed apps**
+  then shows that version.
+- `zevs.app` does not answer, the answer cannot be read, or the download or its signature is not right: setup says so,
+  says which version the file holds, and offers **Install the version inside this file** or **Cancel**. So a setup file
+  also works without `zevs.app`. A release that is not signed by us is never installed.
+- The newer version needs a newer setup file: setup installs nothing and gives the download link.
 
-Somebody who controls the connection to zevs.app can hide a newer version, but can never make setup install a file
+The signature is Inno Setup's `.issig` (ECDSA P-256). It has keys of its own, a main one and a spare; their public
+halves are built into the setup file. It covers the file name, so an older release cannot be passed off as newer.
+Somebody who controls the connection to zevs.app can hide a newer version, but can never make setup install a release
 we did not sign.
 
 Every start of the setup file by hand asks, also after an installation that did not finish. It does not ask when it
-was itself fetched this way (also by **Update now**) or with `/unpackonly`. What goes on after a restart of Windows is
-`Install Zevs.cmd` in the Zevs folder, not a setup file, and asks nothing. The setup files 1.0.0 and 1.0.1, the ZIP and
-`install.sh` do not do this.
+was fetched by **Update Zevs**, which has asked already. What goes on after a restart of Windows is the installer in
+the Zevs folder, not a setup file, and asks nothing. The setup files 1.0.0 and 1.0.1, the ZIP and `install.sh` do not
+look for a newer version.
 
-After the installation, or before a restart that Docker needs, it adds, for your Windows user only, **Zevs** in the
+Before the installer starts, setup adds, for your Windows user only, **Zevs** in the
 Start menu, a **Zevs** desktop icon if you left that box ticked, and an entry in **Installed apps**. **Zevs** starts an
-installed Zevs, and goes on with an installation that is not finished. If Windows has to restart for WSL or Docker
+installed Zevs, and goes on with an installation that is not finished; if the setup file itself did not finish putting
+its files there, it asks you to run the setup file again. If Windows has to restart for WSL or Docker
 Desktop, setup asks whether the installation should go on by itself after you sign in again. Windows does this for
 administrator accounts only; if no black window opens, open **Zevs** in the Start menu.
 
-From 1.1.0 setup also adds **Update Zevs** in the Start menu and the link type `zevs-update:`
-([Update now](#update-now-windows)), and **Reset Zevs password** for a forgotten password
-([Your password](../README.md#your-password)); uninstalling takes them away.
+It also adds **Update Zevs** ([Update Zevs](#update-zevs-windows)) and **Reset Zevs password** for a forgotten
+password ([Your password](../README.md#your-password)) to the Start menu; uninstalling takes them away.
 
 What the installer did, and why it stopped, is in `zevs-install.log` in the folder of Zevs.
 
-Uninstall through **Installed apps**. If you double-click **Uninstall Zevs.cmd** of version 1.0.0 instead, the Start
-menu entry, the icon and the entry in Installed apps stay; uninstalling from Installed apps afterwards removes them.
+Uninstall through **Installed apps**. A black window opens and runs the same questions as **Uninstall Zevs.cmd**;
+answering no, or closing it before you answer yes, leaves everything as it was. The file `.env` and other files of
+yours stay in the folder. If you double-click **Uninstall Zevs.cmd** instead, it says after stopping Zevs: "To finish,
+uninstall Zevs in 'Installed apps' of Windows too. Do that before you delete the folder." That removes the Start menu
+entries, the icon and the entry there.
 
 For tests and administrators:
 
 | Option | What it does |
 |---|---|
 | `/folder="..."` | The folder for Zevs. |
-| `/unpackonly` | Only checks and unpacks the files: no shortcuts, no registry, no installer. |
-| `/quiet` | With `/unpackonly` only: no window. |
-| `/fetched` | Do not look for a newer version. Setup and **Update now** give it to the file they fetched. |
+| `/update` | **Update Zevs** gives it: the Zevs in `/folder` is updated. Setup shows one page; press **Install**. |
+| `/fetched` | Do not look for a newer version. **Update Zevs** gives it to the file it fetched. |
 
-The exit code is 0 when done (also when a restart is needed), 1 when refused, failed or closed without installing, and
-2 for a wrong command line. The program is a window program,
-so in a script wait for it (`Start-Process -Wait -PassThru`, or `start /wait`).
+The exit code is 0 when done (also when a restart is needed) and not 0 when setup was refused, failed or closed without
+installing. The program is a window program, so in a script wait for it (`Start-Process -Wait -PassThru`, or
+`start /wait`).
 
-To build the file yourself, on Windows: `python tools/release.py`, then `python tools/build_setup.py` (both with
-`--test` when the commit has no `images.lock.yml`). The release keys of `platform/premium/zevs_premium/keys.py` are
-built in; without one nothing is built. Every `--test` build makes `Zevs-Setup-<version>-TEST.exe` without a line in
-`SHA256SUMS`; its window says that it is a test file. `--test --test-keys` builds it with the public test keys of the
-contract instead. It needs no other tool than the C# compiler that is part of Windows. The same sources, ZIP and
-compiler give the same bytes; a compiler of another Windows update can give other bytes, so compare a download with
-`SHA256SUMS`, not with a file you built.
+### Silent runs
+
+With `/SILENT` or `/VERYSILENT` setup copies and checks the files and makes the shortcuts and the entry in **Installed
+apps**. It opens no black window and does not start the installer: open **Zevs** in the Start menu afterwards, that
+first start finishes the installation. Add `/SUPPRESSMSGBOXES`, else a message can still wait for a click.
+
+- A silent run that cannot get the newest version installs nothing; give it `/fetched` to install what is inside.
+- A silent upgrade (as `winget upgrade` does it) works only while Zevs is not running and Docker Desktop answers. Else
+  it fails and changes nothing: use **Update Zevs** in the Start menu. After normal use Zevs runs, so such an upgrade
+  usually fails. On a computer without Docker it goes on.
+- A silent uninstall (as `winget uninstall` does it) removes nothing while Docker has containers of Zevs, running or
+  stopped, or while Docker is installed but does not answer: uninstall in **Installed apps** then. `.env` and your data
+  stay.
+- If nothing happens for some minutes during a silent upgrade or uninstall, Docker probably does not answer: end the
+  run, restart Docker Desktop and try again.
+
+### Building the setup file
+
+To build the file yourself, on Windows, with [Inno Setup](https://jrsoftware.org/isinfo.php) installed:
+`python tools/release.py`, then `python tools/build_setup_inno.py --iscc <ISCC.exe>` (both with `--test` when the
+commit has no `images.lock.yml`). A release build needs the two public keys of the `.issig` signatures in
+`platform/setup-inno`; a `--test` build may be given others with `--setup-key <file>`, twice. A `--test` build makes
+`Zevs-Setup-<version>-TEST.exe`, which says that it is a test
+file and gets no line in `SHA256SUMS`. Compare a download with `SHA256SUMS`, not with a file you built.
 
 ## Folders that are copied to the cloud
 
@@ -77,15 +114,17 @@ installer asks once before it goes on there.
 ## Windows warnings
 
 Windows may warn that the publisher is unknown, because the scripts are not signed yet. Choose **Run** (or **More
-info**, then **Run anyway**) only if the ZIP came from the Releases page or from the Zevs website.
+info**, then **Run anyway**) only if the ZIP came from the Releases page or from the Zevs website. First compare its
+SHA-256 (`Get-FileHash` in PowerShell) with its line in `SHA256SUMS`.
 
 The setup file is not signed either. Before you choose **Run anyway**, compare its SHA-256 (`Get-FileHash` in
 PowerShell) with `SHA256SUMS`. Smart App Control blocks an unsigned setup file without that choice; then use the ZIP
 as described below.
 
 If Windows 11 blocks the file without offering to run it (Smart App Control), check that you ticked **Unblock**
-before unpacking. Delete the unpacked folder, unblock the ZIP and unpack the ZIP again. Do not switch Smart App
-Control off for this. If the file is still blocked, Zevs cannot be installed on this computer yet.
+before unpacking. Unblock the ZIP and unpack it again into the same folder; let Windows replace the files. Never
+delete a folder that holds a file `.env`: your keys are in it. Do not switch Smart App Control off for this. If the file is
+still blocked, Zevs cannot be installed on this computer yet.
 
 ## Docker
 
@@ -151,6 +190,10 @@ internet address, as with every visit. The answer counts only when it carries ou
 **Settings**, **New versions**; **Check now** there still asks when you press it. Behind a company proxy the question
 may get no answer; then there is no line.
 
+With the setup file there is one Zevs: it refuses a second folder while **Installed apps** lists one. To move Zevs,
+uninstall it there and keep the data, copy the file `.env` into the new folder, then run the setup file and choose that
+folder.
+
 If you unpack the new version into another folder, copy the file `.env` from the old folder into the new folder
 first. Copy the whole file, not single lines. Without that file the installer stops: with new keys Zevs can no longer
 use the stored exchange keys, and you must save them again in **Settings**. The installer makes new keys only after
@@ -162,23 +205,24 @@ opens only with the old `.env`. The simple way is to save your exchange keys aga
 Going back to an older version is not possible once a newer one has run. The database is only ever extended, and the
 older version refuses it.
 
-### Update now (Windows)
+### Update Zevs (Windows)
 
-If you installed with the setup file of 1.1.0 or newer, the line also has **Update now**. It is shown only in a
-browser on the computer that runs Zevs (address `127.0.0.1` or `localhost`); **Download** stays beside it. **Update
-Zevs** in the Start menu does the same. Zevs itself must be running.
+If you installed with the setup file of 1.1.0 or newer, the Start menu has **Update Zevs**. In a browser on the
+computer that runs Zevs (address `127.0.0.1` or `localhost`) the line about a new version names it; **Download** stays
+beside it. The page itself cannot start it: Zevs registers no link type. Zevs itself must be running.
 
-- The button is a link of the type `zevs-update:`, which setup registers for your Windows user. The link carries
-  nothing: no address, no version, no file name. Your browser may ask whether to open **Zevs Update**.
 - It starts `update.ps1` from the Zevs folder. That asks `zevs.app` again, inside a container of your installed Zevs
   which gets the network and none of your data or keys, and counts the answer only with our signature.
 - A window says which version there is, which strategies are running and that they stop during the update. Nothing is
-  downloaded before you press **Update now**; **Later** is the default. You may not be able to go back.
+  downloaded before you press **Update now** in that window; **Later** is the default. You may not be able to go
+  back.
 - The setup file is downloaded from `zevs.app` into a new folder, compared with the signed size and SHA-256, held so
-  that no other program can change it, and then started. It updates the Zevs in its folder and asks what it always
-  asks. A file that does not match is deleted; the reason is in `zevs-update.log` in the Zevs folder.
+  that no other program can change it, and then started. It updates the Zevs in its folder: the wizard shows one page,
+  press **Install**. The black window asks what the installer has to ask; the question about running strategies is
+  normally left out, because **Update Zevs** has asked it. A file that does not match is deleted; the reason is in
+  `zevs-update.log` in the Zevs folder.
 - Windows normally shows no "Windows protected your PC" question here: no browser downloaded the file. Zevs has checked our
   signature instead.
-- If the name of the Zevs folder contains `%`, the button opens nothing; use **Update Zevs** in the Start menu.
 
-With the ZIP, on Linux and on macOS there is no button.
+With the ZIP, on Linux and on macOS there is no **Update Zevs**: use **Download**. On Windows that is the setup file.
+It does not know the folder you unpacked the ZIP into: choose that folder in the wizard, the one that holds your `.env`.

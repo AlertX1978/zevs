@@ -30,7 +30,8 @@ const DAY = 86400;
 export const LATER_SECONDS = 7 * DAY;
 export const LATER_IMPORTANT_SECONDS = DAY;
 
-export const HOW_TEXT = "Stop your strategies first, then run the new setup file. Your strategies, keys and settings stay.";
+export const HOW_TEXT =
+  "Stop your strategies first. Your strategies, keys and settings stay. On Windows: run the new setup file on the computer that runs Zevs.";
 export const HOW_OTHER_TEXT = "On Linux and macOS: unpack the new version over the old folder and run the installer again.";
 export const SWITCH_LABEL = "Look for new versions once a day";
 export const SWITCH_TEXT =
@@ -61,12 +62,11 @@ export function downloadUrl(notice: UpdateNotice, userAgent: string): string {
   return /windows/i.test(userAgent) && notice.setup_url ? notice.setup_url : notice.zip_url;
 }
 
-// "Update now" (UPDATE-NOW-DESIGN.md): a fixed link that setup registers on Windows. It carries nothing: the
-// program it starts asks zevs.app itself and shows its own question.
-export const UPDATE_LINK = "zevs-update:";
-export const UPDATE_HINT = "Nothing opened? Open Update Zevs in the Start menu, or use Download.";
+// The setup file adds "Update Zevs" to the Start menu on Windows. A page cannot start a program, so the line only
+// names it; the program asks zevs.app itself and shows its own question.
+export const UPDATE_HINT = "Open Update Zevs in the Start menu. Installed from the ZIP? Use Download and choose the folder of your Zevs.";
 
-/** Only in a browser on the Windows computer that runs Zevs, and only when there is a setup file. */
+/** Whether the line names Update Zevs: in a browser on the Windows computer that runs Zevs, with a setup file. */
 export function canUpdateNow(notice: UpdateNotice, userAgent: string, hostname: string): boolean {
   return Boolean(notice.setup_url) && /windows nt/i.test(userAgent) && (hostname === "127.0.0.1" || hostname === "localhost");
 }

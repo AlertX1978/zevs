@@ -38,19 +38,21 @@ may show "Windows protected your PC". Before you choose **More info**, **Run any
 (`Get-FileHash` in PowerShell) with its line in `SHA256SUMS`. The sum shows that the file arrived unchanged; it does not
 replace a signature, so the place you take both from matters.
 
-The setup file asks for no administrator rights. Before anything else it asks `https://zevs.app/download/latest.json`
-whether there is a newer version; the request holds nothing about you or your computer. A newer setup file is taken
-only from `https://zevs.app`, without redirects: the answer must be signed with a release key that is built into the
-setup file (checked by its own Ed25519 code, which handles no secret), and the file must have the signed size and
-SHA-256, checked on a handle that lets nobody change it until it has run. Somebody who controls the connection to
-zevs.app can hide a newer version, but can never make setup install a file we did not sign. The installer
-`install.ps1` installs Docker Desktop and the Windows part WSL only after you say yes, and Windows then asks for
+The setup file asks for no administrator rights. It is made with Inno Setup. After its first page it asks
+`https://zevs.app/download/latest.json` for the newest version number; the request holds nothing about you or your
+computer. The number is not trusted: only a higher version than the one inside the file is used. Setup then downloads
+`zevs-<version>.zip` and its `.issig` signature file from `https://zevs.app` and unpacks it only when Inno Setup's
+signature check passes (ECDSA P-256, main or spare public key built into the setup file). The signature covers the file
+name, so an older release cannot be passed off as a newer one. These are not the Ed25519 release keys of the update
+question. Somebody who controls the connection to zevs.app can hide a newer version, but can never make setup install a
+release we did not sign. The installer `install.ps1` installs Docker Desktop and the Windows part WSL only after you say yes, and Windows then asks for
 permission. For WSL it runs only Windows' own `wsl.exe` (`--install --no-distribution` or `--update`) with
 administrator rights.
 
-**Update now** (Windows) is a link of the type `zevs-update:` that any web page could open. It carries nothing and the
-program it starts, `update.ps1`, reads no argument, never asks for administrator rights and changes nothing before you
-click in its own window. Zevs itself gets no control over Docker or Windows. The program asks `zevs.app` inside a
+Zevs registers no link type: no web page can start a program of Zevs. From 1.1.1 the setup file also takes away the
+link type `zevs-update:` that the setup of 1.1.0 added. **Update Zevs** in the Start menu (Windows) starts
+`update.ps1`, which reads no argument, never asks for administrator rights and changes nothing before you click in its
+own window. Zevs itself gets no control over Docker or Windows. The program asks `zevs.app` inside a
 container of the installed API image (`--read-only`, no capabilities, no volume, key or setting), which checks the
 signature with the release keys in the image. It downloads only from `https://zevs.app`, without redirects, checks size
 and SHA-256 on an open handle that lets nobody change the file, and then starts it. Windows normally shows no

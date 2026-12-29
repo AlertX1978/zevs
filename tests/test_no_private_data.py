@@ -52,7 +52,7 @@ PERSONAL = re.compile(r"\bowner(['\u2019]s|-like)|\buser['\u2019]s real\b", re.I
 
 
 # Versions of the Premium package look like addresses. Only these files may hold them.
-PACKAGE_VERSION = re.compile(r"1\.[12]\.0\.[1-9]")
+PACKAGE_VERSION = re.compile(r"1\.(1\.[01]|2\.0)\.[1-9]")
 VERSION_FILES = (
     "tests/contract/licence-v1.json",
     "platform/web/src/lib/premium.test.ts",
@@ -103,7 +103,12 @@ class TestNoPrivateData(unittest.TestCase):
         )
 
     def test_no_e_mail_addresses(self) -> None:
-        self.check(found(E_MAIL, lambda m: bool(E_MAIL_ALLOWED.search(m.group(0)))))
+        # "Function@library.dll" names a DLL import of the setup script, not an address
+        self.check(
+            found(
+                E_MAIL, lambda m: m.group(0).endswith(".dll") or bool(E_MAIL_ALLOWED.search(m[0]))
+            )
+        )
 
     def test_no_windows_paths(self) -> None:
         self.check(found(WINDOWS_PATH, placeholder))

@@ -1,7 +1,7 @@
 # "Update now": asks zevs.app, with the installed API image, whether there is a newer version and, only after a
 # click, fetches its setup file, checks it and starts it. Everything else belongs to the setup file of the new
-# version. Started by "Update Zevs" in the Start menu or by the link zevs-update:. It has no parameters, reads
-# none and never needs administrator rights.
+# version. Started by "Update Zevs" in the Start menu. It has no parameters, reads none and never needs
+# administrator rights.
 . (Join-Path $PSScriptRoot "install.ps1") -LoadOnly
 
 $LogFile = Join-Path $Root "zevs-update.log"

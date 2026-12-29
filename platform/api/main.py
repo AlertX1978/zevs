@@ -93,7 +93,7 @@ from .sign_in import SignIn
 from .sign_in_routes import SignInState, register_sign_in_routes
 from .update_check import Checker, register_update_routes
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 
 def _engine_version() -> str | None:

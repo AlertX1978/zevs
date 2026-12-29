@@ -2126,6 +2126,29 @@ class TestWslOnWindows(unittest.TestCase):
             folder, '. (Join-Path $PSScriptRoot "install.ps1") -LoadOnly\n' + body
         )
 
+    def test_an_unfinished_setup_is_refused_by_install_and_start(self) -> None:
+        folder = self.folder()
+        for name in ("start.ps1", "uninstall.ps1"):
+            shutil.copy(ROOT / name, folder / name)
+        (folder / "zevs-setup.unfinished").write_text("1.1.1\n", encoding="ascii")
+        # everything after the check is replaced, so that nothing of the computer is looked at
+        stop = 'function Test-Computer { Write-Host "WENT ON"; throw "stop" }\n'
+        look = 'function Find-Docker { Write-Host "WENT ON"; throw "stop" }\n'
+        for script, call, stub in (
+            ("install", "Invoke-Install", stop),
+            ("start", "Invoke-Start", look),
+        ):
+            done = self.powershell(
+                folder, f'. (Join-Path $PSScriptRoot "{script}.ps1") -LoadOnly\n{stub}exit ({call})'
+            )
+            said = done.stdout.decode("ascii", "replace")
+            self.assertEqual(done.returncode, 1, said)
+            self.assertIn("Stopped: The setup of Zevs did not finish.", said)
+            self.assertIn("What to do: Run the setup file again.", said)
+            self.assertNotIn("WENT ON", said)
+        # removing Zevs stays possible
+        self.assertNotIn("Test-SetupFinished", (ROOT / "uninstall.ps1").read_text(encoding="utf-8"))
+
     def test_the_commands_for_administrator_rights(self) -> None:
         # a stand-in for wsl.exe that writes its arguments down; FAIL and WEB say how it ends
         wsl = (

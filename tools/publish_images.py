@@ -472,7 +472,7 @@ def main() -> None:
             f"   Source packages of third parties, not the program. The program is in the release v{version}.\n"
             f"2. {again} --push\n"
             "3. If it says the packages are private, make them public and run step 2 again.\n"
-            "4. Commit images.lock.yml, then: python tools/release.py, then python tools/build_setup.py (Windows)\n"
+            "4. Commit images.lock.yml, then: python tools/release.py, then python tools/build_setup_inno.py --iscc <ISCC.exe> (Windows)\n"
             f"5. Make the release v{version} on that commit and attach zevs-{version}.zip, "
             f"Zevs-Setup-{version}.exe and SHA256SUMS."
         )
@@ -509,7 +509,7 @@ def main() -> None:
     (ROOT / LOCK).write_bytes(lock_text(version, services, digests).encode("utf-8"))
     print(
         f"Wrote {LOCK}. Next, in this order:\n"
-        "1. Commit images.lock.yml, then: python tools/release.py, then python tools/build_setup.py (Windows)\n"
+        "1. Commit images.lock.yml, then: python tools/release.py, then python tools/build_setup_inno.py --iscc <ISCC.exe> (Windows)\n"
         f"2. Make the release v{version} on that commit and attach zevs-{version}.zip, Zevs-Setup-{version}.exe "
         f"and SHA256SUMS. The pre-release sources-{version} stays."
     )

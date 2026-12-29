@@ -1,0 +1,16 @@
+What this setup does
+
+It asks zevs.app for a newer version of Zevs. If there is one, it downloads it, checks its signature and
+installs it instead of the version inside this file.
+
+1. It puts Zevs in a folder.
+2. It installs Docker Desktop if it is missing. It asks first.
+3. Zevs starts in your browser.
+
+You need 8 GB of memory, 10 GB of free disk and internet access.
+
+During the installation a black window opens. It shows what happens and asks its questions. Answer there.
+
+Trading can lose money, all of it. Paper trading, with simulated money, is the default.
+
+Licence: AGPL-3.0-only. The files COPYRIGHT and LICENSE are put into the Zevs folder.

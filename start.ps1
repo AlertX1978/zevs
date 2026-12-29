@@ -45,6 +45,7 @@ function New-EnvFile {
 # Start never updates, builds or downloads: it runs what the installer installed from this folder.
 function Invoke-Start {
     Invoke-Guarded {
+        Test-SetupFinished
         $env_file = Join-Path $Root ".env"
         if ($StartStep -eq "env" -and $StartChecked) {
             if (-not (Test-Path -LiteralPath $env_file)) { New-EnvFile }

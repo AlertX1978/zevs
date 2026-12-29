@@ -14,7 +14,6 @@ import {
   LATER_KEY,
   SEEN_KEY,
   UPDATE_HINT,
-  UPDATE_LINK,
   canUpdateNow,
   downloadUrl,
   later,
@@ -62,11 +61,6 @@ export function UpdateLine() {
       <a className="btn sm" href={notice.changes_url} target="_blank" rel="noopener noreferrer">
         What changed
       </a>
-      {here && (
-        <a className="btn sm primary" href={UPDATE_LINK} data-testid="update-now">
-          Update now
-        </a>
-      )}
       <a className={here ? "btn sm" : "btn sm primary"} href={downloadUrl(notice, window.navigator.userAgent)} target="_blank" rel="noopener noreferrer">
         Download
       </a>

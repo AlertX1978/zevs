@@ -1,6 +1,6 @@
 """
 Report-only virus scan of the finished release files with the Kaspersky of the computer that builds them.
-tools/build_setup.py calls it for the ZIP and the setup file; by hand:
+tools/build_setup_inno.py calls it for the ZIP and the setup file; by hand:
 
     python tools/scan.py [file ...]     (default: the ZIP and the setup file of the version in VERSION)
 

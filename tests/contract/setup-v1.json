@@ -1,0 +1,33 @@
+{
+  "contract": "setup-v1",
+  "what": "What a release must keep so that an older setup file of 1.1.1 or newer can download and install it.",
+  "shop": "https://zevs.app/download/",
+  "latest": "latest.json",
+  "download": "<shop><version>/zevs-<version>.zip and the same name with .issig (ECDSA P-256, the file name is signed)",
+  "needs_newer_setup": "SETUP_MIN",
+  "needs_newer_setup_is": "A file of that name in the ZIP holding X.Y.Z: a setup file older than that installs nothing and gives the download link.",
+  "files": [
+    "VERSION",
+    "install.ps1",
+    "start.ps1",
+    "uninstall.ps1",
+    "update.ps1",
+    "reset-password.ps1",
+    "docker-compose.yml"
+  ],
+  "install_ps1": [
+    "\"Restart the computer, then double-click",
+    "Stopped: ",
+    "What to do: ",
+    "Zevs is running: http",
+    "zevs-install.log",
+    "zevs-install.state",
+    "zevs-install.folder"
+  ],
+  "switches": {
+    "install.ps1": "[switch]$LoadOnly",
+    "uninstall.ps1": "[switch]$LoadOnly",
+    "reset-password.ps1": "[switch]$Pause"
+  },
+  "functions": ["Find-Docker", "Invoke-Docker", "Read-Answer", "Test-Yes", "Invoke-Uninstall"]
+}

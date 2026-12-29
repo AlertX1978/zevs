@@ -1,5 +1,6 @@
-// "Update now" (UPDATE-NOW-DESIGN.md, point 7): offered on Windows, in a browser on the computer that runs Zevs,
-// when there is a setup file. The button is a fixed link; Download stays beside it. /api is mocked.
+// The update line on Windows, in a browser on the computer that runs Zevs, when there is a setup file: it names
+// "Update Zevs" of the Start menu, with Download beside it. The page has no link that starts a program.
+// /api is mocked.
 
 import { expect, test, type Page } from "@playwright/test";
 import { mockApi } from "../mock-api.ts";
@@ -7,7 +8,7 @@ import { mockApi } from "../mock-api.ts";
 const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 const LINUX = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 const PHONE = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36";
-const HINT = "Nothing opened? Open Update Zevs in the Start menu, or use Download.";
+const HINT = "Open Update Zevs in the Start menu. Installed from the ZIP? Use Download and choose the folder of your Zevs.";
 
 // another computer's name for this server, only inside this browser
 test.use({ userAgent: WINDOWS, launchOptions: { args: ["--host-resolver-rules=MAP other-computer 127.0.0.1"] } });
@@ -27,27 +28,28 @@ async function setup(page: Page, setupFile = true): Promise<void> {
 }
 
 const line = (page: Page) => page.getByTestId("update-line");
-const button = (page: Page) => page.getByTestId("update-now");
+const download = (page: Page) => line(page).getByRole("link", { name: "Download" });
+// a link of an own type, such as zevs-update:, would start a program on the computer
+const programLinks = (page: Page) => page.locator('a[href^="zevs" i]');
 
 for (const host of ["127.0.0.1", "localhost"]) {
-  test(`Windows at ${host}: Update now is a fixed link, Download stays`, async ({ page }) => {
+  test(`Windows at ${host}: the line names Update Zevs, Download beside it`, async ({ page }) => {
     await setup(page);
     await page.goto(`http://${host}:4173/strategies`);
-    await expect(button(page)).toHaveText("Update now");
-    await expect(button(page)).toHaveAttribute("href", "zevs-update:");
-    await expect(button(page)).not.toHaveAttribute("target", /./);
-    await expect(line(page).getByRole("link", { name: "Download" })).toHaveAttribute("href", /Zevs-Setup-9\.9\.9\.exe$/);
     await expect(line(page)).toContainText(HINT);
+    await expect(download(page)).toHaveAttribute("href", /Zevs-Setup-9\.9\.9\.exe$/);
+    await expect(line(page)).not.toContainText("Update now");
+    await expect(programLinks(page)).toHaveCount(0);
     await expect(line(page)).not.toContainText("Stop your strategies first");
   });
 }
 
 async function onlyDownload(page: Page): Promise<void> {
   await expect(line(page)).toContainText("Version 9.9.9 is available.");
-  await expect(line(page).getByRole("link", { name: "Download" })).toBeVisible();
-  await expect(line(page)).toContainText("Stop your strategies first, then run the new setup file.");
+  await expect(download(page)).toBeVisible();
+  await expect(line(page)).toContainText("On Windows: run the new setup file on the computer that runs Zevs.");
   await expect(line(page)).not.toContainText(HINT);
-  await expect(button(page)).toHaveCount(0);
+  await expect(programLinks(page)).toHaveCount(0);
 }
 
 test("a browser on another computer gets Download only", async ({ page }) => {
@@ -56,7 +58,7 @@ test("a browser on another computer gets Download only", async ({ page }) => {
   await onlyDownload(page);
 });
 
-test("without a setup file there is no Update now", async ({ page }) => {
+test("without a setup file Update Zevs is not named", async ({ page }) => {
   await setup(page, false);
   await page.goto("/strategies");
   await onlyDownload(page);
@@ -96,7 +98,7 @@ test.describe("a small screen with a running strategy", () => {
       }),
     );
     await page.goto("/deploy");
-    await expect(button(page)).toBeVisible();
+    await expect(line(page)).toContainText(HINT);
     const kill = page.getByTestId("deployment-card").getByRole("button", { name: /kill/i });
     await kill.scrollIntoViewIfNeeded();
     // a trial click says whether anything lies over the button

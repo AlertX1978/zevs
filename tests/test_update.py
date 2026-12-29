@@ -23,10 +23,10 @@ from pathlib import Path
 
 from tests.tree import ROOT
 
-sys.path.insert(0, str(ROOT / "tools"))
-import build_setup
-
-WINDOWS = sys.platform == "win32" and build_setup.CSC.is_file()
+CSC = (
+    Path(os.environ.get("WINDIR", "")) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
+)
+WINDOWS = sys.platform == "win32" and CSC.is_file()
 API_IMAGE = "ghcr.io/alertx1978/zevs-api:1.1.0@sha256:" + "a" * 64
 ASK = (
     "run --rm --pull never --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint python "
@@ -162,7 +162,7 @@ class Rig(unittest.TestCase):
     def setUpClass(cls) -> None:
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "s.cs").write_text(STAND_IN, encoding="utf-8")
-            command = [str(build_setup.CSC), "/nologo", "/out:s.exe", "s.cs"]
+            command = [str(CSC), "/nologo", "/out:s.exe", "s.cs"]
             subprocess.run(command, cwd=folder, check=True, capture_output=True, timeout=120)
             cls.setup = (Path(folder) / "s.exe").read_bytes()
 

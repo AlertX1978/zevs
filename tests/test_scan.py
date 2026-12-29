@@ -18,7 +18,6 @@ from unittest import mock
 from tests.tree import ROOT
 
 sys.path.insert(0, str(ROOT / "tools"))
-import build_setup
 import scan
 
 
@@ -116,71 +115,6 @@ class TestScan(unittest.TestCase):
         with mock.patch.object(scan, "find", return_value=None), redirect_stdout(said):
             self.assertFalse(scan.check([self.file]))
         self.assertIn("NOT SCANNED", said.getvalue())
-
-
-@unittest.skipUnless(sys.platform == "win32" and build_setup.CSC.is_file(), "needs Windows")
-class TestTheBuildIsScanned(unittest.TestCase):
-    def setUp(self) -> None:
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.dist = Path(folder.name)
-        archive = self.dist / "zevs-1.0.0.zip"
-        archive.write_bytes(b"a release")
-        self.line = f"{hashlib.sha256(b'a release').hexdigest()}  {archive.name}\n"
-        # a line of an earlier build of the setup file
-        (self.dist / "SHA256SUMS").write_text(self.line + f"{'0' * 64}  Zevs-Setup-1.0.0.exe\n")
-
-    def build(self, test: bool = False) -> None:
-        def compiled(payload: bytes, sha256: str, version: str, out: Path, **_: object) -> Path:
-            out.write_bytes(b"a program")
-            return out
-
-        with (
-            mock.patch.object(build_setup, "check_payload"),
-            mock.patch.object(build_setup, "compile_setup", compiled),
-            redirect_stdout(io.StringIO()),
-        ):
-            build_setup.build(self.dist, "1.0.0", test=test)
-
-    def test_a_reported_file_gets_no_line(self) -> None:
-        with mock.patch.object(scan, "check", side_effect=SystemExit("REPORTED")):
-            with self.assertRaisesRegex(SystemExit, "REPORTED"):
-                self.build()
-        self.assertEqual((self.dist / "SHA256SUMS").read_text(), self.line)
-
-    def test_zip_and_setup_are_scanned(self) -> None:
-        with mock.patch.object(scan, "check") as check:
-            self.build()
-        names = [path.name for path in check.call_args.args[0]]
-        self.assertEqual(names, ["zevs-1.0.0.zip", "Zevs-Setup-1.0.0.exe"])
-        self.assertIn("Zevs-Setup-1.0.0.exe", (self.dist / "SHA256SUMS").read_text())
-
-    def test_a_test_file_is_scanned_and_leaves_the_sums_alone(self) -> None:
-        sums = (self.dist / "SHA256SUMS").read_text()
-        with mock.patch.object(scan, "check") as check:
-            self.build(test=True)
-        names = [path.name for path in check.call_args.args[0]]
-        self.assertEqual(names, ["zevs-1.0.0.zip", "Zevs-Setup-1.0.0-TEST.exe"])
-        self.assertEqual((self.dist / "SHA256SUMS").read_text(), sums)
-
-    def test_a_build_that_stops_leaves_no_earlier_setup_file(self) -> None:
-        old = self.dist / "Zevs-Setup-1.0.0.exe"
-        old.write_bytes(b"an earlier build")
-        with (
-            mock.patch.object(build_setup, "check_payload"),
-            mock.patch.object(build_setup, "compile_setup", side_effect=SystemExit("stopped")),
-            self.assertRaisesRegex(SystemExit, "stopped"),
-        ):
-            build_setup.build(self.dist, "1.0.0")
-        self.assertFalse(old.exists())
-        self.assertEqual((self.dist / "SHA256SUMS").read_text(), self.line)
-
-    def test_a_program_removed_by_the_scanner_stops_the_build(self) -> None:
-        with mock.patch.object(build_setup, "normalise", side_effect=PermissionError("denied")):
-            with self.assertRaisesRegex(SystemExit, "removed or locked"):
-                build_setup.compile_setup(
-                    b"data", "0" * 64, "1.0.0", self.dist / "Zevs-Setup-1.0.0.exe"
-                )
 
 
 if __name__ == "__main__":

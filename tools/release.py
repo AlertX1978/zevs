@@ -14,7 +14,7 @@ so a release that kept older images would be offered for ever. With images.lock.
 unless dist/zevs-sources-<version>.tar is there (tools/publish_images.py --collect). The file IMAGES_VERSION names
 the version of the images: a release that changes only the installer keeps the images, and their published sources,
 of an earlier version, and needs no new source archive. It writes SHA256SUMS with the
-ZIP only (tools/build_setup.py then adds the setup file for Windows): the source archive is attached to the
+ZIP only (tools/build_setup_inno.py then adds the setup file for Windows): the source archive is attached to the
 pre-release sources-<version>, with a sums file of its own.
 """
 

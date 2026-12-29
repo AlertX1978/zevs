@@ -62,16 +62,41 @@ account and once with a standard account.
 
 1. Note what the browser says at the download and what Windows says at the start (SmartScreen, Smart App Control, a
    virus scanner). Compare the SHA-256 with `SHA256SUMS`.
-2. When Docker Desktop needs a restart, answer `yes` to the restart question in one run and `no` in another. Restart.
+2. Go through the wizard: the first page, the folder, the box for the desktop icon, **Install**. The black window
+   opens and asks its questions. Note whether all of them can be read and answered there.
+3. When Docker Desktop needs a restart, answer `yes` to the restart question in one run and `no` in another. Restart.
    After `yes` with an administrator account a black window opens by itself; with a standard account it does not.
    In every case **Zevs** in the Start menu goes on with the installation.
-3. In one run restart while the black window is still open.
-4. At the end close the black window with X: the setup window must say that Zevs is installed. In another run leave
-   the black window open: the setup window must say the same.
-5. Look for **Zevs** in the Start menu and on the desktop, and for the entry in **Installed apps**. Start Zevs with the
-   icon. Run the setup file again: it must propose the same folder.
-6. Uninstall from **Installed apps**: first answer `no` (everything stays), then `yes` (the three entries are gone).
-   Once more with Docker Desktop removed first.
+4. In one run restart while the black window is still open.
+5. At the end press a key in the black window: the wizard must say that Zevs is installed. In another run close the
+   black window with X at the end: the wizard must say that Zevs is installed and ask to check it.
+6. Look for **Zevs**, **Update Zevs** and **Reset Zevs password** in the Start menu, for **Zevs** on the desktop and
+   for the entry in **Installed apps**. Start Zevs with the icon. Run the setup file again: it must propose the same
+   folder.
+7. Install over an older Zevs that a setup file put there, once with the setup file and once with **Update Zevs**.
+   Expected: one entry in **Installed apps**, strategies and settings kept, and the question about running strategies
+   asked once. After an update from 1.1.0 the link type `zevs-update:` is gone.
+8. Uninstall from **Installed apps**: first answer `no` in the black window (everything stays), then `yes` and Enter
+   at the delete question (data and `.env` stay, the entries are gone). Run the setup file again: it must propose the
+   same folder, and the strategy is still there. Then uninstall with `DELETE`. Once more with Docker Desktop removed
+   first.
+9. With Zevs installed, run the setup file again and choose another folder: it must refuse and name the first one.
+10. Double-click **Uninstall Zevs.cmd** in the Zevs folder and answer `yes`: it must say to finish in **Installed
+    apps**.
+11. Install from the ZIP into a folder other than `C:\Users\<your name>\Zevs`, then run the setup file and choose that
+    folder. Expected: it updates that Zevs; `.env` and the strategies stay.
+12. Silent runs, each with `/VERYSILENT /SUPPRESSMSGBOXES`, noting the exit code: a new installation (no black window;
+    **Zevs** in the Start menu finishes it); over a running Zevs (not 0, nothing changes); the same with Docker Desktop
+    closed (not 0, nothing changes); without internet (not 0). Then `winget uninstall` while Zevs is in Docker (nothing
+    is removed) and after **Uninstall Zevs.cmd** (the program is removed, `.env` stays).
+
+The newest version, with a signed release newer than the setup file published on `zevs.app`:
+
+1. Press **Next** on the first page: the newer version is downloaded and installed, and **Installed apps** shows it.
+2. Without internet: setup offers **Install the version inside this file** or **Cancel**. **Cancel** changes nothing;
+   the other installs the version of the file (Zevs itself still needs Docker's downloads).
+3. With a release on `zevs.app` whose `.issig` is missing or wrong: the same two buttons, and the newer version is not
+   installed.
 
 ## macOS (with and without Homebrew) and Ubuntu
 

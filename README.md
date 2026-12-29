@@ -86,17 +86,21 @@ Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader
    SHA-256 with the line in `SHA256SUMS`: in PowerShell type `Get-FileHash`, a space, drag the file into the window and
    press Enter. Capital or small letters do not matter. Only if the two are the same, press **More info**, then
    **Run anyway**. If there is no such choice, see [Windows warnings](docs/INSTALL.md#windows-warnings).
-3. Double-click the file. It first asks zevs.app for the newest version and, if there is a newer one, downloads and
-   starts that ([how it checks it](docs/INSTALL.md#the-newest-version-first)). Press **Install** and answer the
-   questions in the black window. If Docker Desktop or
+3. Double-click the file. A setup wizard opens. When you press **Next** on its first page, it asks zevs.app for a
+   newer version and, if there is one, downloads it, checks its signature and installs it instead
+   ([how](docs/INSTALL.md#the-newest-version-first)). If it cannot, it says so and offers **Install the version
+   inside this file** or **Cancel**. Then choose the folder, keep or clear the box for the desktop icon and press
+   **Install**.
+4. A black window opens and asks its questions; answer there. Do not close it with X while it works. When it says
+   so, press a key in it, then press **Finish** in the wizard. If Docker Desktop or
    WSL (the Windows part that Docker runs on) is missing, it asks once and installs both. Windows asks for permission,
    and this takes some minutes. [More about Docker](docs/INSTALL.md#docker). If Windows has to restart, that is
-   normal: restart, and the installation goes on. If nothing goes on, open **Zevs** in the Start menu, or
-   double-click the setup file again.
+   normal: setup asks whether it should go on by itself after you sign in again. If nothing goes on, open
+   **Zevs** in the Start menu, or double-click the setup file again.
 
    Only if the installer or Docker still says that WSL is missing or too old, install it
    [by hand](docs/INSTALL.md#wsl-by-hand).
-4. Wait for the download; it can take a while. Your browser then opens Zevs and asks you to
+5. Wait for the download; it can take a while. Your browser then opens Zevs and asks you to
    [choose your own password](#your-password).
 
 **macOS, Linux, or Windows without the setup file: the ZIP**
@@ -165,11 +169,9 @@ This strategy buys when a fast average of the price crosses above a slow one.
 
 ## Your first backtest
 
-1. Open **Data**. Under **Download bars** leave **Product** on LINEAR, **Interval** on 1-MINUTE and the symbol
-   BTCUSDT. The period is the last 7 days unless you change **Start (UTC)** and **End (UTC)**. Press
-   **Start download** and wait until the job under **Download jobs** says completed.
-2. Open **Backtest** and choose your strategy under **Strategy**. The instrument and the period are filled in from
-   the downloaded data. Press **Run backtest**.
+1. Open **Backtest** and choose your strategy under **Strategy**. The instrument is filled in from the strategy.
+2. Press **Last 7 d** and then **Run backtest**. Data that is not stored yet is downloaded first, by itself; you
+   do not have to download it before. The **Data** page is there if you want to download candles ahead of time.
 3. Read the result: trades, win rate, profit factor and max drawdown.
 
 ## Paper and real money
@@ -195,9 +197,10 @@ While the computer is off or asleep, no strategy runs and nobody manages your po
 Zevs shows one line at the top of its pages when a newer version is published, with **What changed**, **Download** and
 **Later**. It asks zevs.app once a day; the switch is in **Settings**, **New versions**. Nothing installs itself.
 
-On Windows, after the setup file, **Update now** in that line (or **Update Zevs** in the Start menu) fetches the new
-setup file, checks our signature and starts it, after it has asked you. Running strategies stop for some minutes; you
-may not be able to go back to the version before.
+On Windows, after the setup file (1.1.0 or newer), open **Update Zevs** in the Start menu (the line says so too). It
+fetches the new setup file, checks our signature and starts it, after it has asked you; in the wizard that opens,
+press **Install**.
+Running strategies stop for some minutes; you may not be able to go back to the version before.
 
 By hand: stop running strategies first. On Windows run the new setup file and choose the same folder. With the ZIP, unpack the
 new version over the old folder and run the installer again. The installer
@@ -208,8 +211,10 @@ on the exchange. Your strategies, data and keys stay. To use another folder, or 
 ## Uninstall
 
 On Windows, after the setup file, open **Settings**, **Apps**, **Installed apps** and uninstall **Zevs Strategy Lab
-and Trader**; this also removes the Start menu entry and the desktop icon. After the ZIP, double-click
-**Uninstall Zevs.cmd**. On Linux and macOS run `sh uninstall.sh`. The script asks before it
+and Trader**; this also removes the Start menu entries and the desktop icon. A black window opens and asks its
+questions: answer there and do not close it with X. The file `.env` stays in the Zevs folder. (**Uninstall Zevs.cmd**
+in that folder removes Zevs from Docker only and then tells you to finish in **Installed apps**.) After the ZIP,
+double-click **Uninstall Zevs.cmd**. On Linux and macOS run `sh uninstall.sh`. The script asks before it
 does anything, and deletes strategies, downloaded data and stored keys only if you type `DELETE`. Docker is not
 removed. If you keep the data, keep the file `.env` too.
 
@@ -238,3 +243,6 @@ More at <https://zevs.app>.
 AGPL-3.0-only: see [COPYRIGHT](COPYRIGHT) and [LICENSE](LICENSE). Third-party parts keep their own licences: see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Security: [SECURITY.md](SECURITY.md). Contributing:
 [CONTRIBUTING.md](CONTRIBUTING.md). Information for AI tools and developers: [AGENTS.md](AGENTS.md).
+
+The setup file for Windows is made with [Inno Setup](https://jrsoftware.org/isinfo.php) by Jordan Russell and
+Martijn Laan.

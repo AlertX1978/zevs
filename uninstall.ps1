@@ -3,6 +3,8 @@
 param([switch]$LoadOnly)
 $OnlyLoad = $LoadOnly
 . (Join-Path $PSScriptRoot "install.ps1") -LoadOnly
+# set by the uninstaller of the setup file, which runs this itself
+$ByUninstaller = $false
 
 # compose refuses even "down" while a required value is missing; without .env any text will do
 $Required = @("PLATFORM_PASSWORD", "PLATFORM_SECRET_KEY", "PLATFORM_SECRETS_KEY", "REDIS_PASSWORD")
@@ -37,6 +39,10 @@ function Invoke-Uninstall {
         if (Test-Path -LiteralPath $entries) {
             try { & $entries -RemoveOnly }
             catch { Write-Host "The Start menu entry could not be removed; delete it by hand." }
+        }
+        # installed with the setup file: its entry in "Installed apps" and its icons are taken away there
+        if (-not $ByUninstaller -and (Test-Path -Path (Join-Path ([WildcardPattern]::Escape($Root)) "unins*.exe"))) {
+            Write-Host "To finish, uninstall Zevs in 'Installed apps' of Windows too. Do that before you delete the folder."
         }
         if ($delete) {
             if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile }
