@@ -34,6 +34,17 @@ The video also shows functions of the Premium version.</p>
 > advice. Bybit is the only exchange for now. This project is not affiliated with Bybit or with Nautech Systems (the
 > makers of NautilusTrader).
 
+> [!IMPORTANT]
+> **Check your country before you install.** Zevs works with Bybit only, and Bybit gives no service in some places, for
+> example the United States, Canada, Hong Kong, Singapore and Mainland China. See
+> [Bybit's list](https://www.bybit.com/en/help-center/article/Service-Restricted-Countries). From the United States and
+> Mainland China Bybit also refuses requests from programs, so Zevs cannot load market data there.
+>
+> **Regional Bybit accounts:** Zevs connects to Bybit's international address `api.bybit.com`. For users in the European
+> Economic Area, Turkey, Kazakhstan, Georgia, the United Arab Emirates, Indonesia, Japan and Hong Kong, Bybit names
+> [other addresses](https://bybit-exchange.github.io/docs/v5/guide). Zevs does not support them yet, so real-money
+> trading with such an account may not work. We have not tested it.
+
 ## What you can do
 
 | | Part of Zevs | What it does |
