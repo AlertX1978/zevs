@@ -31,6 +31,10 @@ TradingView Lightweight Charts(TM). Copyright (c) 2023 TradingView, Inc. <https:
 made with AI for this project. Their lettering is drawn with the fonts Bricolage Grotesque and Hanken Grotesk (SIL
 Open Font License 1.1); no font file is in them.
 
+`docs/img/tutorial.png` shows this project's own screen and logo; no machine made with AI is in it. Its lettering,
+that of the screen included, is drawn with the fonts Bricolage Grotesque, Hanken Grotesk and IBM Plex Mono (SIL Open
+Font License 1.1); no font file is in it.
+
 ## In the ready-made images
 
 The images `ghcr.io/alertx1978/zevs-*` hold this project and the parts below, all unchanged. Each image carries this

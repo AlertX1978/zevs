@@ -27,6 +27,12 @@ alt="Video about Zevs with four of its scenes and a play button. Opens YouTube."
 <p align="center"><a href="https://youtube.com/shorts/vFQjDuAoDJ8">Watch the video on YouTube (1 minute 32 seconds)</a>.
 The video also shows functions of the Premium version.</p>
 
+<p align="center"><a href="https://youtu.be/N-UM-kSzGoI"><img src="docs/img/tutorial.png" width="100%"
+alt="Tutorial video: your first strategy, built from blocks in Zevs, with a play button. Opens YouTube."></a></p>
+
+<p align="center"><a href="https://youtu.be/N-UM-kSzGoI">Tutorial: build your first strategy (4 minutes 42 seconds)</a>.
+It uses only the free version and paper money. The strategy is an example, not advice.</p>
+
 ## Read this first
 
 > [!WARNING]
