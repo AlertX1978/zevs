@@ -22,12 +22,15 @@
     "Zevs is running: http",
     "zevs-install.log",
     "zevs-install.state",
-    "zevs-install.folder"
+    "zevs-install.folder",
+    "$Root = ",
+    "$StateFile = ",
+    "$OwnLabel = "
   ],
   "switches": {
     "install.ps1": "[switch]$LoadOnly",
     "uninstall.ps1": "[switch]$LoadOnly",
     "reset-password.ps1": "[switch]$Pause"
   },
-  "functions": ["Find-Docker", "Invoke-Docker", "Read-Answer", "Test-Yes", "Invoke-Uninstall"]
+  "functions": ["Find-Docker", "Read-Docker", "Test-DockerRunning", "Invoke-Docker", "Read-Answer", "Test-Yes", "Invoke-Uninstall"]
 }

@@ -49,7 +49,12 @@ KEY_FILES = tuple(SOURCES / name for name in KEY_NAMES)
 # our own files next to those of the release: name in the folder -> source
 OWN = {
     name: SOURCES / name
-    for name in ("zevs-setup-run.cmd", "zevs-setup-start.cmd", "zevs-setup-remove.ps1")
+    for name in (
+        "zevs-setup-run.cmd",
+        "zevs-setup-start.cmd",
+        "zevs-setup-first.ps1",
+        "zevs-setup-remove.ps1",
+    )
 }
 OWN["zevs-setup.ico"] = ICON
 # The name VERSION is unpacked under. Inno finds a file to unpack by its name alone, without the folder, and the

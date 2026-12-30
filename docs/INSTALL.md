@@ -62,8 +62,10 @@ password ([Your password](../README.md#your-password)) to the Start menu; uninst
 What the installer did, and why it stopped, is in `zevs-install.log` in the folder of Zevs.
 
 Uninstall through **Installed apps**. A black window opens and runs the same questions as **Uninstall Zevs.cmd**;
-answering no, or closing it before you answer yes, leaves everything as it was. The file `.env` and other files of
-yours stay in the folder. If you double-click **Uninstall Zevs.cmd** instead, it says after stopping Zevs: "To finish,
+answering no, or closing it before you answer yes, removes nothing. If Docker does not answer, the window first asks
+whether it may start Docker Desktop: that also starts Zevs again if it was running when Docker stopped, and strategies
+that were active then trade until Zevs is removed. The file `.env` and other files of yours stay in the folder; an
+empty folder is removed. If you double-click **Uninstall Zevs.cmd** instead, it says after stopping Zevs: "To finish,
 uninstall Zevs in 'Installed apps' of Windows too. Do that before you delete the folder." That removes the Start menu
 entries, the icon and the entry there.
 
@@ -82,18 +84,26 @@ installing. The program is a window program, so in a script wait for it (`Start-
 ### Silent runs
 
 With `/SILENT` or `/VERYSILENT` setup copies and checks the files and makes the shortcuts and the entry in **Installed
-apps**. It opens no black window and does not start the installer: open **Zevs** in the Start menu afterwards, that
-first start finishes the installation. Add `/SUPPRESSMSGBOXES`, else a message can still wait for a click.
+apps** without its pages. Add `/SUPPRESSMSGBOXES`, else a message can still wait for a click.
+
+- `/SILENT` (what `winget install` uses) is for a person at the computer: after a good installation setup opens what the
+  **Zevs** icon opens, in a black window, and ends without waiting for it. When the folder or Docker still holds data of
+  an earlier Zevs, or Docker does not answer, the window first asks "Start Zevs now? (yes/no)", because strategies that
+  were active would go on trading, with real money too. Setup that runs with administrator rights opens nothing.
+- `/VERYSILENT` (`winget install --silent`, automatic runs) opens no window: open **Zevs** in the Start menu
+  afterwards, that first start finishes the installation.
 
 - A silent run that cannot get the newest version installs nothing; give it `/fetched` to install what is inside.
 - A silent upgrade (as `winget upgrade` does it) works only while Zevs is not running and Docker Desktop answers. Else
   it fails and changes nothing: use **Update Zevs** in the Start menu. After normal use Zevs runs, so such an upgrade
   usually fails. On a computer without Docker it goes on.
-- A silent uninstall (as `winget uninstall` does it) removes nothing while Docker has containers of Zevs, running or
-  stopped, or while Docker is installed but does not answer: uninstall in **Installed apps** then. `.env` and your data
-  stay.
-- If nothing happens for some minutes during a silent upgrade or uninstall, Docker probably does not answer: end the
-  run, restart Docker Desktop and try again.
+- An uninstall with `/SILENT` (what `winget uninstall` uses) opens the black window with the same questions as
+  **Installed apps** while Docker has containers of Zevs, running or stopped, or does not answer, and waits. Nothing is
+  removed before the answer; "no" or closing the window leaves Zevs installed, with an exit code that is not 0.
+- An uninstall with `/VERYSILENT` or `/SUPPRESSMSGBOXES` asks nothing and removes nothing in that case: uninstall in
+  **Installed apps** then.
+- If nothing happens for some minutes during a silent upgrade or uninstall and no window is open, Docker probably does
+  not answer: end the run, restart Docker Desktop and try again.
 
 ### Building the setup file
 

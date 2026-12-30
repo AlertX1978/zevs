@@ -931,13 +931,17 @@ class Agent:
             self._rolled_back(active["folder"], "start_api", True)
 
     def _ask_parts(self) -> None:
-        """Lab and tools write no note: ask them again and again while Premium is on."""
+        """
+        Lab and tools write no note: ask them again and again while Premium is on. Not for a package made for
+        another free version: after an update its parts are not started, and "not ready yet" says so.
+        """
         memory = self.memory
         active = memory["active"]
         if (
             memory["switch"]
             or not memory["premium_on"]
             or not active
+            or active["fits"] != self.free_version
             or read_current(self.premium)[0] != active["folder"]
             or self.monotonic() - self.parts_asked < PARTS_ASKED_EVERY
         ):
@@ -1018,6 +1022,7 @@ class Agent:
         memory = self.memory
         active, ready = memory["active"], memory["ready"]
         serving = bool(active) and read_current(self.premium)[0] == active["folder"]
+        fits = bool(active) and active["fits"] == self.free_version
         found = {
             "state": "none",
             "version": "",
@@ -1026,7 +1031,8 @@ class Agent:
             "total": 0,
             "error": "",
             "numbers": {},
-            "parts_down": memory["parts_down"] if serving and not memory["switch"] else [],
+            # also not what was noted before an update of the free version
+            "parts_down": memory["parts_down"] if serving and fits and not memory["switch"] else [],
             "to": "",
             "repairing": False,
             "removed": memory["removed"],
@@ -1067,7 +1073,6 @@ class Agent:
                     "version": ready["version"],
                     "previous": previous,
                 }
-        fits = bool(active) and active["fits"] == self.free_version
         if fits and active.get("damaged") and not memory["no_version"]:
             return found  # nothing to start; it is fetched again while the licence holds
         if fits and not active.get("damaged"):

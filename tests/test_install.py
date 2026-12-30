@@ -82,6 +82,7 @@ NORMAL = {
     "images": "missing",  # missing | present
     "data_version": "",
     "delete_answer": "",
+    "start_answer": "",
     "settings": "same",  # changed: only a setting differs from what the running nodes were made with
     "hash": "ok",  # ok | fail: docker compose config --hash
     "loaded_paper": "",  # loaded before the update; "" = all that are wanted
@@ -178,6 +179,7 @@ function Read-Docker([string[]]$Arguments) {
     $old = "%(old_folder)s".Replace("HERE", $here)
     if ($t -like "volume ls*" -and "%(volumes_fail)s" -eq "yes") { return $null }
     if ($t -like "volume ls*") { return , @("%(volumes)s".Split(" ") | Where-Object { $_ }) }
+    if ($t -like "ps -a *" -and -not (Test-DockerRunning)) { return $null }
     if ($t -like "ps -a *") { return , @($old | Where-Object { $_ }) }
     if ($t -like "ps --filter*") {
         if ("%(nodes)s" -eq "unreadable") { return $null }
@@ -245,6 +247,7 @@ function Read-Answer([string]$Question) {
     elseif ($Question -like "Update WSL*") { "%(update_wsl_answer)s" }
     elseif ($Question -like "Go on in this folder*") { "%(folder_outside_answer)s" }
     elseif ($Question -like "To delete them*") { "%(delete_answer)s" }
+    elseif ($Question -like "Start Docker Desktop now*") { "%(start_answer)s" }
     else { "%(answer)s" }
 }
 function Wait-Seconds([int]$Seconds) { }
@@ -1687,6 +1690,73 @@ class TestWindowsInstaller(Installer, unittest.TestCase):
             (folder / below / "resources" / "bin" / "docker.exe").write_bytes(b"")
             done = self.powershell(folder, body)
             self.assertEqual(done.returncode, 0, done.stderr)
+
+    # ------------------------------------------------------------ uninstall while Docker does not answer
+    def uninstall_docker_off(self, **changes: str):
+        folder = self.folder()
+        self.assertEqual(self.run_case(folder)[0], 0)
+        changes = {"script": "uninstall", "running": "after-start"} | changes
+        code, out, calls = self.run_case(folder, **changes)
+        return code, " ".join(out.split()), calls
+
+    def test_uninstall_asks_before_it_starts_docker(self) -> None:
+        for answer in ("no", ""):
+            code, out, calls = self.uninstall_docker_off(start_answer=answer)
+            self.assertEqual(code, 1, out)
+            self.assertIn("Nothing was removed. Docker was not started, as you chose.", out)
+            self.assertNotIn("Stopped:", out)
+            self.assertNotIn("start docker", calls)
+            self.assertEqual(self.docker_calls(calls), [])
+            self.assertEqual([c for c in calls if c.startswith("ask")],
+                             ["ask Start Docker Desktop now? (yes/no)"])  # fmt: skip
+        # said before the question: what starting Docker does
+        self.assertIn("Starting Docker Desktop also starts Zevs again", out)
+        self.assertNotIn("If Docker starts after all", out)
+        self.assertIn("with real money too, until Zevs is removed.", out)
+
+    def test_uninstall_starts_docker_and_goes_on(self) -> None:
+        code, out, calls = self.uninstall_docker_off(start_answer="yes")
+        self.assertEqual(code, 0, out)
+        self.assertLess(
+            calls.index("start docker"), calls.index("ask Stop and remove Zevs? (yes/no)")
+        )
+        self.assertEqual(self.docker_calls(calls), [DOWN])
+
+    def test_a_no_after_docker_was_started_says_that_zevs_may_trade(self) -> None:
+        code, out, calls = self.uninstall_docker_off(start_answer="yes", answer="no")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Nothing was removed.", out)
+        self.assertIn("so Zevs may be running again and trading", out)
+        self.assertEqual(self.docker_calls(calls), [])
+        # with Docker on from the start nothing of this is said
+        folder = self.folder()
+        self.assertEqual(self.run_case(folder)[0], 0)
+        out = self.run_case(folder, script="uninstall", answer="no")[1]
+        self.assertIn("Nothing was removed.", out)
+        self.assertNotIn("may be running again", out)
+
+    def test_docker_that_does_not_start_removes_nothing(self) -> None:
+        code, out, calls = self.uninstall_docker_off(start_answer="yes", running="never")
+        self.assertEqual(code, 1, out)
+        self.assertIn("Nothing was removed. Docker did not start within 5 minutes.", out)
+        self.assertNotIn("Stopped:", out)
+        self.assertIn("If Docker starts after all, Zevs may run again and trade", out)
+        self.assertEqual(self.docker_calls(calls), [])
+
+    def test_uninstall_without_docker_removes_nothing(self) -> None:
+        folder = self.folder()
+        code, out, calls = self.run_case(folder, script="uninstall", docker="missing")
+        self.assertEqual(code, 1, out)
+        self.assertIn("Nothing was removed. Docker was not found.", out)
+        self.assertEqual(calls, [])
+
+    def test_a_down_that_fails_does_not_say_that_nothing_was_removed(self) -> None:
+        folder = self.folder()
+        self.assertEqual(self.run_case(folder)[0], 0)
+        code, out, _calls = self.run_case(folder, script="uninstall", fail_step=DOWN[7:])
+        self.assertEqual(code, 1, out)
+        self.assertIn("Zevs was not fully removed", out)
+        self.assertNotIn("Nothing was removed", out)
 
     def test_it_loads_in_the_restricted_mode_of_powershell(self) -> None:
         folder = self.folder()

@@ -1,31 +1,31 @@
 # zevs-release-images
-# The images of release 1.1.1. Written by tools/publish_images.py; do not edit.
+# The images of release 1.1.2. Written by tools/publish_images.py; do not edit.
 services:
   backtester:
-    image: ghcr.io/alertx1978/zevs-backtester:1.1.1@sha256:59d205be0ea49b509dde8bf331df68cd73332411e4fc4db19d198afea6dd1b7f
+    image: ghcr.io/alertx1978/zevs-backtester:1.1.2@sha256:d2a9b2752136376e121e9b1daa77a29d6030b31243cb9e3318b4a526afcbb87d
   dashboard:
-    image: ghcr.io/alertx1978/zevs-dashboard:1.1.1@sha256:19a2bd280a5850b6b25f82887dc45c88c13be2553240d60d00251fd942076d57
+    image: ghcr.io/alertx1978/zevs-dashboard:1.1.2@sha256:7adfd216df55966d25feb6bc4f1630e9f20a47f78bac0b27af3f4168b74f54e6
   dashboard-mainnet:
-    image: ghcr.io/alertx1978/zevs-dashboard:1.1.1@sha256:19a2bd280a5850b6b25f82887dc45c88c13be2553240d60d00251fd942076d57
+    image: ghcr.io/alertx1978/zevs-dashboard:1.1.2@sha256:7adfd216df55966d25feb6bc4f1630e9f20a47f78bac0b27af3f4168b74f54e6
   forecaster:
-    image: ghcr.io/alertx1978/zevs-forecaster:1.1.1@sha256:1806d41ba4ab97a1aed5516300ff7174a29b530ddeaaa72bfb5c51764ecb8779
+    image: ghcr.io/alertx1978/zevs-forecaster:1.1.2@sha256:59dc9b685c859116b681dab5052b25bf7ffb3bdb8fc9660793d62d07d1b65f41
   forecaster-download:
-    image: ghcr.io/alertx1978/zevs-forecaster:1.1.1@sha256:1806d41ba4ab97a1aed5516300ff7174a29b530ddeaaa72bfb5c51764ecb8779
+    image: ghcr.io/alertx1978/zevs-forecaster:1.1.2@sha256:59dc9b685c859116b681dab5052b25bf7ffb3bdb8fc9660793d62d07d1b65f41
   node:
-    image: ghcr.io/alertx1978/zevs-node:1.1.1@sha256:297d34a8d32c9e812f46ccaf465419d13fe030e910cbef491825cf329fddd5f6
+    image: ghcr.io/alertx1978/zevs-node:1.1.2@sha256:ddf001b4ff8a4c88665693d07446b94f4c63537538c4f071e4377df11bcc2197
   node-mainnet:
-    image: ghcr.io/alertx1978/zevs-node:1.1.1@sha256:297d34a8d32c9e812f46ccaf465419d13fe030e910cbef491825cf329fddd5f6
+    image: ghcr.io/alertx1978/zevs-node:1.1.2@sha256:ddf001b4ff8a4c88665693d07446b94f4c63537538c4f071e4377df11bcc2197
   platform-api:
-    image: ghcr.io/alertx1978/zevs-api:1.1.1@sha256:e371e80c42964cce3fa40e8896b48a9106c0aebd1c7df9a90748ead7d7096626
+    image: ghcr.io/alertx1978/zevs-api:1.1.2@sha256:fa7bc98a9cf0244dd241552be96ff48c48b7d71679f49274129c5f7f016b7fce
   platform-web:
-    image: ghcr.io/alertx1978/zevs-web:1.1.1@sha256:46bba01826833fede547d24f78d666dccd444a9e37d6404ad213182678c422c6
+    image: ghcr.io/alertx1978/zevs-web:1.1.2@sha256:7fb3ab718f3cdea286dc5f10f6186d0e27075a1593a3bdcc8f061212acad4ae3
   premium-agent:
-    image: ghcr.io/alertx1978/zevs-api:1.1.1@sha256:e371e80c42964cce3fa40e8896b48a9106c0aebd1c7df9a90748ead7d7096626
+    image: ghcr.io/alertx1978/zevs-api:1.1.2@sha256:fa7bc98a9cf0244dd241552be96ff48c48b7d71679f49274129c5f7f016b7fce
   premium-lab:
-    image: ghcr.io/alertx1978/zevs-forecaster:1.1.1@sha256:1806d41ba4ab97a1aed5516300ff7174a29b530ddeaaa72bfb5c51764ecb8779
+    image: ghcr.io/alertx1978/zevs-forecaster:1.1.2@sha256:59dc9b685c859116b681dab5052b25bf7ffb3bdb8fc9660793d62d07d1b65f41
   premium-tools:
-    image: ghcr.io/alertx1978/zevs-api:1.1.1@sha256:e371e80c42964cce3fa40e8896b48a9106c0aebd1c7df9a90748ead7d7096626
+    image: ghcr.io/alertx1978/zevs-api:1.1.2@sha256:fa7bc98a9cf0244dd241552be96ff48c48b7d71679f49274129c5f7f016b7fce
   recorder:
-    image: ghcr.io/alertx1978/zevs-api:1.1.1@sha256:e371e80c42964cce3fa40e8896b48a9106c0aebd1c7df9a90748ead7d7096626
+    image: ghcr.io/alertx1978/zevs-api:1.1.2@sha256:fa7bc98a9cf0244dd241552be96ff48c48b7d71679f49274129c5f7f016b7fce
   volume-init:
-    image: ghcr.io/alertx1978/zevs-api:1.1.1@sha256:e371e80c42964cce3fa40e8896b48a9106c0aebd1c7df9a90748ead7d7096626
+    image: ghcr.io/alertx1978/zevs-api:1.1.2@sha256:fa7bc98a9cf0244dd241552be96ff48c48b7d71679f49274129c5f7f016b7fce

@@ -76,6 +76,34 @@ test("Mainnet: the gate note and the caps of today's mainnet deploy, one click a
   expect(seen.errors).toEqual([]);
 });
 
+const SLEEP = "While this computer is off or asleep, nothing protects an open position, and an entry order that already waits on the exchange can still be filled.";
+
+// the last screen before a deployment: the window "Confirm deployment", or the Review step for Mainnet (one click, no window)
+for (const target of ["paper", "Mainnet", "testnet"] as const) {
+  test(`the sleep sentence before a deployment: ${target}`, async ({ page }) => {
+    const w = newWorld(target === "testnet" ? { mainnet: { running: true, environment: "testnet", keys: true, gate: true, error: null } } : {});
+    const seen = await setupTwoNodes(page, w);
+    await toTargetStep(page);
+    if (target !== "paper") await page.getByTestId("target-mainnet").click();
+    await limitsAndReview(page);
+    await expect(page.getByText("(deploy target)")).toBeVisible();
+    if (target === "Mainnet") {
+      await expect(page.getByTestId("deploy-mainnet")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Deploy…" })).toHaveCount(0);
+      await expect(page.getByTestId("review-sleep-note")).toHaveText(SLEEP);
+    } else {
+      await expect(page.getByTestId("review-sleep-note")).toHaveCount(0);
+      await page.getByRole("button", { name: "Deploy…" }).click();
+      const window = page.getByRole("dialog");
+      await expect(window).toContainText("checks inside the strategy, not exchange orders.");
+      if (target === "testnet") await expect(window).toContainText(SLEEP);
+      else await expect(window).not.toContainText("off or asleep");
+    }
+    expect(deployPosts(seen).filter((p) => !p.body.validate_only)).toHaveLength(0);
+    expect(seen.errors).toEqual([]);
+  });
+}
+
 const BLOCKED: { name: string; world: Partial<World>; reason: RegExp; code: string }[] = [
   { name: "the mainnet node is not started", world: { mainnet: { running: false, environment: "mainnet", keys: true, gate: true, error: null } }, reason: /The mainnet node is not started/, code: "not_started" },
   { name: "no mainnet keys are saved", world: { mainnet: { running: true, environment: "mainnet", keys: false, gate: true, error: null } }, reason: /No mainnet API keys are saved/, code: "no_keys" },

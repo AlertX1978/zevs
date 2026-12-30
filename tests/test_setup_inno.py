@@ -659,8 +659,9 @@ class Script(unittest.TestCase):
     def test_the_uninstaller_asks_before_it_removes(self):
         step = section("procedure CurUninstallStepChanged(")
         self.assertIn("usAppMutexCheck", step)
-        self.assertIn("(Code <> 0)", step)
-        self.assertEqual(step.count("Abort;"), 2)
+        self.assertIn("(Code <> RemovedCode)", step)
+        self.assertIn("  RemovedCode = 10;\n", SCRIPT)
+        self.assertEqual(step.count("Abort;"), 3)
         self.assertIn("A black window opens and asks whether your data is kept.", SCRIPT)
 
     def test_nothing_says_that_strategies_stopped(self):
@@ -772,16 +773,72 @@ class Quiet(unittest.TestCase):
         self.assertIn("(Copy(Folder, 2, 2) = ':\\')", find)
 
     def test_the_silent_uninstall(self):
+        # the whole of both functions: they decide whether a window opens
+        self.assertIn(
+            "  Result := not HasSwitch('/verysilent') and not HasSwitch('/suppressmsgboxes');",
+            section("function Attended:"),
+        )
+        self.assertIn(
+            "  for I := 1 to ParamCount do\n    if CompareText(ParamStr(I), Name) = 0 then Result := True;",
+            section("function HasSwitch("),
+        )
+        # without a person: refused at once, as before
         first = section("function InitializeUninstall:")
         self.assertLess(
-            first.index("if not UninstallSilent then exit;"), first.index("InDocker(True)")
+            first.index("if not UninstallSilent or Attended then exit;"),
+            first.index("InDocker(True)"),
         )
         self.assertIn("Result := False;", first)
+        # with a person (/SILENT): the window of "Installed apps", only while Docker has Zevs or does not say
+        step = section("procedure CurUninstallStepChanged(")
+        order = [
+            step.index("if CurUninstallStep = usAppMutexCheck then"),
+            step.index("if UninstallSilent then"),
+            step.index("Found := InDocker(True);"),
+            step.index("if Found = '' then exit;"),
+            step.index("if not Attended then Abort;"),
+            step.index(".\\zevs-setup-remove.ps1"),
+            step.index("usPostUninstall"),
+        ]
+        self.assertEqual(order, sorted(order))
+        # the window is visible and waited for
         self.assertIn(
-            "if (CurUninstallStep = usAppMutexCheck) and not UninstallSilent then",
-            section("procedure CurUninstallStepChanged("),
+            "SW_SHOWNORMAL,\n        ewWaitUntilTerminated, Code) or (Code <> RemovedCode)", step
         )
-        # nothing of Docker is ever removed by setup itself
+
+    def test_a_silent_setup_with_a_person_opens_what_the_icon_opens(self):
+        opened = section("procedure OpenAfterSilent(")
+        self.assertLess(
+            opened.index("if HasSwitch('/verysilent') then exit;"), opened.index("Exec(")
+        )
+        self.assertLess(opened.index("if IsAdmin then"), opened.index("Exec("))
+        self.assertLess(opened.index("exit;\n  end;"), opened.index("Exec("))
+        self.assertIn(
+            ".\\zevs-setup-start.cmd after-setup', Folder, SW_SHOWNORMAL, ewNoWait,", opened
+        )
+        self.assertIn(
+            "if (CurStep = ssDone) and (Outcome = 'done') and WizardSilent then OpenAfterSilent(Folder);",
+            section("procedure CurStepChanged("),
+        )
+        self.assertEqual(SCRIPT.count("OpenAfterSilent("), 2)
+        # no window is hidden
+        self.assertNotIn("SW_HIDE", SCRIPT)
+
+    def test_an_uninstall_leaves_no_empty_folder(self):
+        # the whole rule: an empty folder goes; only with something in it the note is written, and the folder
+        # is remembered only with .env
+        step = section("procedure CurUninstallStepChanged(")
+        self.assertIn(
+            "    if DirExists(Folder) and (FileExists(Folder + '\\.env') or not RemoveDir(Folder)) then\n    begin\n"
+            "      SaveStringToFile(Folder + '\\' + RemovedNote,",
+            step,
+        )
+        self.assertIn("if FileExists(Folder + '\\.env') then RegWriteStringValue", step)
+        self.assertLess(
+            step.index("DeleteFile(Folder + '\\VERSION');"), step.index("RemoveDir(Folder)")
+        )
+
+    def test_setup_itself_removes_nothing_of_docker(self):
         for words in ("--volumes", "--rmi", "compose down", "volume rm"):
             self.assertNotIn(words, SCRIPT)
 
@@ -801,6 +858,7 @@ class Quiet(unittest.TestCase):
 STUBS = """
 function Find-Docker { if ("%(docker)s" -eq "yes") { "docker" } }
 function Read-Docker([string[]]$Arguments) { return , @() }
+function Test-DockerRunning { $true }
 function Invoke-Docker([string[]]$Arguments) {
     Add-Content -LiteralPath (Join-Path $PSScriptRoot "calls.txt") -Value ($Arguments -join " ")
     return %(code)s
@@ -907,7 +965,7 @@ class Scripts(Folder):
         )
 
     def test_the_uninstaller_goes_on_only_when_docker_removed_zevs(self) -> None:
-        self.assertEqual(self.removal(), 0)
+        self.assertEqual(self.removal(), 10)
         self.assertIn(" down", (self.target / "calls.txt").read_text())
         self.assertEqual(self.removal(answer="no"), 3)
         self.assertFalse((self.target / "calls.txt").exists())
@@ -915,8 +973,105 @@ class Scripts(Folder):
 
     def test_without_docker_the_files_can_still_go(self) -> None:
         self.assertEqual(self.removal(docker="no", answer="no"), 3)
-        self.assertEqual(self.removal(docker="no", answer="yes"), 0)
+        self.assertEqual(self.removal(docker="no", answer="yes"), 10)
         self.assertFalse((self.target / "calls.txt").exists(), "Docker is not called")
+
+    def test_only_the_run_after_setup_asks_first(self) -> None:
+        self.put("zevs-setup-start.cmd")
+        (self.target / "VERSION").write_bytes(b"1.0.0\n")
+        for name in ("install.ps1", "start.ps1"):
+            self.stand_in(name)
+        for code, state, expected in (
+            (10, None, ["zevs-setup-first.ps1", "install.ps1"]),
+            (10, "installed 1.0.0", ["zevs-setup-first.ps1", "start.ps1"]),
+            (1, None, ["zevs-setup-first.ps1"]),
+            (1, "installed 1.0.0", ["zevs-setup-first.ps1"]),
+        ):
+            with self.subTest(code=code, state=state):
+                self.stand_in("zevs-setup-first.ps1", code)
+                (self.target / "zevs-install.state").unlink(missing_ok=True)
+                if state:
+                    (self.target / "zevs-install.state").write_bytes(f"{state}\r\n".encode())
+                done = subprocess.run(
+                    f'cmd /d /c ""{self.target}\\zevs-setup-start.cmd" after-setup"',
+                    input="\n\n\n", capture_output=True, text=True, errors="replace", timeout=120,
+                )  # fmt: skip
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual(self.ran(), expected)
+        # only 10 goes on: not Ctrl+C (0), not a crash (below 0), and not a script that is not there
+        for code in (0, -1073741510, -1073740791, -1, 2, None):
+            with self.subTest(code=code):
+                path = self.target / "zevs-setup-first.ps1"
+                path.unlink(missing_ok=True)
+                if code is not None:
+                    path.write_text(f"[Environment]::Exit({code})\n")
+                subprocess.run(
+                    f'cmd /d /c ""{self.target}\\zevs-setup-start.cmd" after-setup"',
+                    input="n\nn\nn\n\n", capture_output=True, text=True, errors="replace", timeout=120,
+                )  # fmt: skip
+                self.assertEqual(self.ran(), [])
+        # the icon gives no argument and is never asked
+        self.cmd("zevs-setup-start.cmd")
+        self.assertEqual(self.ran(), ["start.ps1"])
+        # an unfinished setup comes before everything
+        (self.target / "zevs-setup.unfinished").write_text("1.1.0\n")
+        self.stand_in("zevs-setup-first.ps1")
+        subprocess.run(
+            f'cmd /d /c ""{self.target}\\zevs-setup-start.cmd" after-setup"',
+            input="\n", capture_output=True, text=True, errors="replace", timeout=120,
+        )  # fmt: skip
+        self.assertEqual(self.ran(), [])
+
+    def first(
+        self, answer: str = "", docker: str = "yes", volumes: str = "@()", running: bool = True
+    ) -> tuple[int, str]:
+        """zevs-setup-first.ps1 with the real functions of install.ps1; Docker and the person are stand-ins."""
+        stubs = f"""
+function Find-Docker {{ if ("{docker}" -eq "yes") {{ "docker" }} }}
+function Read-Docker([string[]]$Arguments) {{
+    Add-Content -LiteralPath (Join-Path $PSScriptRoot "calls.txt") -Value ($Arguments -join " ")
+    {"return $null" if volumes == "$null" else "return , " + volumes}
+}}
+function Test-DockerRunning {{ ${str(running).lower()} }}
+function Start-DockerDesktop {{ throw "never started" }}
+function Read-Answer([string]$Question) {{ Write-Host "ASKED $Question"; "{answer}" }}
+"""
+        script = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        (self.target / "install.ps1").write_text(script + stubs, encoding="utf-8-sig")
+        self.put("zevs-setup-first.ps1")
+        done = self.powershell("zevs-setup-first.ps1")
+        return done.returncode, " ".join((done.stdout + done.stderr).split())
+
+    def test_one_question_only_with_data_of_an_earlier_zevs(self) -> None:
+        # a first installation: nothing is asked; with Docker on install.ps1 looks for a Zevs of another folder
+        self.assertEqual(self.first(), (10, ""))
+        self.assertEqual(self.first(docker="no"), (10, ""))
+        self.assertFalse((self.target / "calls.txt").exists())
+        # Docker off: a Zevs of another folder would start with it, and nobody can see whether there is one
+        code, out = self.first(running=False)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Docker does not answer, so this window cannot see", out)
+        self.assertNotIn("still has data", out)
+        self.assertEqual(self.first("yes", running=False)[0], 10)
+        # kept data: an earlier installation was finished here
+        (self.target / ".env").write_text("X=1\n")
+        (self.target / "zevs-install.state").write_text("installed 1.1.1\n")
+        code, out = self.first()
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out.count("ASKED Start Zevs now? (yes/no)"), 1, out)
+        self.assertIn("with real money too.", out)
+        self.assertIn("This window did not start Zevs.", out)
+        self.assertEqual(self.first("no")[0], 1)
+        self.assertEqual(self.first("yes")[0], 10)
+        # .env carried into a new folder: Docker says whether there is data
+        (self.target / "zevs-install.state").unlink()
+        for volumes, code in (('@("zevs_free_platform_data")', 1), ("@()", 10), ("$null", 1)):
+            with self.subTest(volumes=volumes):
+                got, out = self.first(volumes=volumes)
+                self.assertEqual(got, code)
+                self.assertEqual("cannot see whether" in out, volumes == "$null")
+        # without Docker nothing can be seen: asked
+        self.assertEqual(self.first(docker="no")[0], 1)
 
     def test_uninstall_zevs_cmd_sends_to_installed_apps(self) -> None:
         self.removal(answer="no")
@@ -930,7 +1085,7 @@ class Scripts(Folder):
         (self.target / "unins000.exe").unlink()
         self.assertNotIn("Installed apps", self.powershell("uninstall.ps1").stdout)
         # the uninstaller itself is not told to go to itself
-        self.assertEqual(self.removal(), 0)
+        self.assertEqual(self.removal(), 10)
 
 
 class Keys(unittest.TestCase):

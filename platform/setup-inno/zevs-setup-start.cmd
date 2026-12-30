@@ -12,6 +12,16 @@ if exist zevs-setup.unfinished (
   pause
   exit /b 1
 )
+rem "after-setup": a /SILENT setup (winget) opened this window, nobody has clicked. With data of an earlier Zevs
+rem one question comes first, because its strategies would go on by themselves. The icon gives no argument.
+if /i not "%~1"=="after-setup" goto go
+"%ZEVS_PS%" -NoProfile -ExecutionPolicy RemoteSigned -File .\zevs-setup-first.ps1
+rem 10 and nothing else goes on: PowerShell ends with 0 after Ctrl+C, and below 0 after a crash or without the script
+if "%errorlevel%"=="10" goto go
+echo.
+pause
+exit /b 0
+:go
 set "ZEVS_STATE="
 set "ZEVS_VERSION="
 if exist zevs-install.state set /p ZEVS_STATE=<zevs-install.state

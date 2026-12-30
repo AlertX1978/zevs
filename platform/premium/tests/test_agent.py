@@ -874,6 +874,41 @@ class SecondReview(Rig):
         self.note(folder, 1)
         self.assertEqual(self.tick()["package"]["parts_down"], [])
 
+    def test_no_part_is_down_after_an_update_while_the_new_package_is_missing(self):
+        old = self.turn_on()
+        self.services.lab_up = False
+        self.later(61)
+        self.assertEqual(self.tick()["package"]["parts_down"], ["lab"])  # noted before the update
+        # the update: run/current still names the old package, its parts are not started
+        self.services.tools_up = False
+        self.services.serve("free")
+        self.agent = self.start("1.2.0")
+        self.assertEqual(self.agent.status()["package"]["parts_down"], [])
+        for _ in range(3):
+            self.later(61)
+            status = self.tick()
+            self.assertEqual(status["package"]["parts_down"], [])
+        self.assertEqual(self.agent.memory["parts_down"], ["lab"])  # they were not asked
+        self.assertEqual(status["package"]["state"], "waiting_for_version")
+        self.assertEqual(self.current()[0], old)
+
+        # the fitting package arrives: a part that does not start now is named again
+        new = self.publish("1.2.0.1")
+        self.later(DAY)
+        self.tick()
+        status = self.tick()
+        if status["package"]["state"] == "ready":
+            self.assertEqual(status["package"]["parts_down"], [])
+            self.command("restart")
+            self.tick()
+        self.assertEqual(self.current()[0], new)
+        self.services.serve(new)
+        self.assertEqual(self.tick()["package"]["parts_down"], [])  # they are still starting
+        self.later(61)
+        status = self.tick()
+        self.assertEqual(status["package"]["state"], "active")
+        self.assertEqual(status["package"]["parts_down"], ["lab", "tools"])
+
     def test_3_parts_down_is_gone_after_remove(self):
         self.turn_on()
         self.services.lab_up = False

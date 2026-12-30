@@ -363,7 +363,7 @@ function DeploymentCard({
 
         {cur.places_orders && !cur.dry_run && (
           <Alert kind="warn">
-            <b>Stops are not exchange orders.</b> Stop loss / take profit / trailing exit are checks inside the strategy: live they read the Bybit mark price once a second and close with a market order (they do not wait for a bar to close; if no mark price arrives they fall back to the last bar). If the node, the strategy or the connection is down, nothing protects an open position.
+            <b>Stops are not exchange orders.</b> Stop loss / take profit / trailing exit are checks inside the strategy: live they read the Bybit mark price once a second and close with a market order (they do not wait for a bar to close; if no mark price arrives they fall back to the last bar). If the node, the strategy or the connection is down, or the computer is off or asleep, nothing protects an open position.
           </Alert>
         )}
 
@@ -450,6 +450,9 @@ interface WizardState {
   /** Patch D4: "Leverage (sizing)" for testnet/mainnet (Demo uses the paper account leverage) */
   leverage: string;
 }
+
+/** Testnet and Mainnet: said on the last screen before a deployment. */
+const SLEEP_NOTE = "While this computer is off or asleep, nothing protects an open position, and an entry order that already waits on the exchange can still be filled.";
 
 function Wizard({ settings, strategies, catalog, current, active: activeDemo, activeMainnet, two, multi: multiEngine, again, liveFeedLimit, sizeCheck, onDeployed }: { sizeCheck: { demo: boolean; mainnet: boolean }; liveFeedLimit: number; settings: SettingsDoc | null; strategies: Strategy[]; catalog: Catalog | null; current: Deployment | null; active: Deployment[]; activeMainnet: Deployment[]; two: TwoNodeState; multi: boolean; again: AgainSeed | null; onDeployed: (r: DeployResponse) => void }) {
   const toast = useToast();
@@ -1458,6 +1461,8 @@ function Wizard({ settings, strategies, catalog, current, active: activeDemo, ac
             </Alert>
           )}
           {mainnet && places && <Alert kind="warn"><span data-testid="review-exchange-note">{EXCHANGE_LEVERAGE_NOTE}</span></Alert>}
+          {/* a Mainnet deployment is one click from here: there is no window after this step */}
+          {mainnet && places && <Alert kind="warn"><span data-testid="review-sleep-note">{SLEEP_NOTE}</span></Alert>}
           {noticesShown.length > 0 && (
             <Alert kind="warn">
               <div data-testid="deploy-notices">
@@ -1595,7 +1600,7 @@ function Wizard({ settings, strategies, catalog, current, active: activeDemo, ac
               </Alert>
             )}
             {places && !paper && <Alert kind="warn"><span data-testid="confirm-exchange-note">{EXCHANGE_LEVERAGE_NOTE}</span></Alert>}
-            <Alert kind="warn">The node restarts to load the strategy (about 10–40 s). Stop loss / take profit are checks inside the strategy, not exchange orders.</Alert>
+            <Alert kind="warn">The node restarts to load the strategy (about 10–40 s). Stop loss / take profit are checks inside the strategy, not exchange orders.{paper ? "" : ` ${SLEEP_NOTE}`}</Alert>
           </div>
         </Modal>
       )}

@@ -1,6 +1,7 @@
 # Written into the Zevs folder by Zevs Setup; its uninstaller runs it before it removes anything.
 # It runs uninstall.ps1 (what "Uninstall Zevs.cmd" runs), with the same questions.
-# Exit code 0: Zevs was removed from Docker, the uninstaller may go on. Anything else: nothing is taken away.
+# Exit code 10: Zevs was removed from Docker, the uninstaller may go on. Anything else: nothing is taken away. Not 0:
+# PowerShell ends with 0 when the person presses Ctrl+C.
 # SPDX-License-Identifier: AGPL-3.0-only
 
 . (Join-Path $PSScriptRoot "uninstall.ps1") -LoadOnly
@@ -26,5 +27,5 @@ if (-not (Find-Docker)) {
 }
 Write-Host ""
 Read-Host "Press Enter to close this window" | Out-Null
-if ($script:ZevsRemoved) { exit 0 }
+if ($script:ZevsRemoved) { exit 10 }
 exit 3

@@ -1,5 +1,5 @@
 ; Zevs setup for Windows, made with Inno Setup. SPDX-License-Identifier: AGPL-3.0-only
-; Built by tools/build_setup_inno.py, which gives: Version, Staging (the files of the release ZIP and the three
+; Built by tools/build_setup_inno.py, which gives: Version, Staging (the files of the release ZIP and the four
 ; scripts of this folder), Parts (the folder of the generated files) and Test.
 ; This user only, no administrator rights. install.ps1 of the release stays the program that installs.
 ;
@@ -15,9 +15,16 @@
 ; inside, after Inno's own signature check, which includes the file name. tests/contract/setup-v1.json says what a
 ; newer release must keep for this.
 ;
-; Silent (/SILENT, /VERYSILENT; winget): the files, shortcuts and entry only, no black window. The Zevs icon finishes
-; the installation at its first start. Over a Zevs that has running containers, or when Docker does not say, nothing
-; changes. A silent uninstall removes nothing while Docker has containers of Zevs, running or not, or does not say.
+; Silent: setup copies and checks the files and makes the shortcuts and the entry. Over a Zevs that has running
+; containers, or when Docker does not say, nothing changes.
+;   /SILENT       (winget's normal way) a person sits there: after a good installation the script of the Zevs icon is
+;                 opened without waiting for it (zevs-setup-start.cmd after-setup), with one question first when data
+;                 of an earlier Zevs is there, or may be. Not with administrator rights.
+;   /VERYSILENT   (winget --silent, automatic runs) no window: the Zevs icon finishes the installation at its first start.
+;
+; Silent uninstall. /SILENT (winget uninstall, the QuietUninstallString): while Docker has containers of Zevs, running
+; or not, or does not say, the same black window as in "Installed apps" asks, and nothing is removed before the answer.
+; With /VERYSILENT or /SUPPRESSMSGBOXES nobody is asked: then nothing is removed in that case.
 
 #define Ps "{sys}\WindowsPowerShell\v1.0\powershell.exe"
 #define PsArgs "-NoProfile -ExecutionPolicy RemoteSigned -File"
@@ -102,6 +109,8 @@ Name: "{userdesktop}\Zevs"; Filename: "{app}\zevs-setup-start.cmd"; WorkingDir: 
 const
   Marker = 'zevs-setup.unfinished';
   RemovedNote = 'zevs-setup.removed';
+  // zevs-setup-remove.ps1 ends with it when Docker removed Zevs. Not 0: PowerShell ends with 0 after Ctrl+C
+  RemovedCode = 10;
   // VERSION as it is unpacked: its own name, because Inno looks for a file to unpack by the name alone
   VersionName = 'zevs-setup.version';
   // how often a file in use is tried again, half a second apart, for all files together
@@ -892,6 +901,24 @@ begin
   else GoesOn := RegWriteStringValue(HKCU, RunOnceKey, RunName, Command);
 end;
 
+// winget's normal way is /SILENT: a person is there and expects Zevs to open. What the Zevs icon runs is opened and
+// not waited for, so that winget ends. /VERYSILENT is for automatic runs and opens nothing.
+procedure OpenAfterSilent(const Folder: String);
+var
+  Code: Integer;
+begin
+  if HasSwitch('/verysilent') then exit;
+  // the window would have the administrator rights of setup, and so would Docker Desktop and the browser it opens
+  if IsAdmin then
+  begin
+    Log('Zevs was not opened: setup runs with administrator rights. Open Zevs in the Start menu.');
+    exit;
+  end;
+  if not Exec(ExpandConstant('{cmd}'), '/d /c .\zevs-setup-start.cmd after-setup', Folder, SW_SHOWNORMAL, ewNoWait,
+    Code) then
+    Log('Zevs could not be opened: ' + SysErrorMessage(Code));
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Folder, Wrong: String;
@@ -948,7 +975,7 @@ begin
     RegDeleteKeyIncludingSubkeys(HKCU, RememberKey);
     if CompareText(OutsideAccepted, Folder) = 0 then
       SaveStringToFile(Folder + '\' + FolderNote, Utf8Encode(Folder) + #13#10, False);
-    // silent: no black window that would wait. The Zevs icon goes on with the installation at its first start
+    // silent: setup does not wait for a black window. The Zevs icon's script goes on with the installation
     if WizardSilent then Outcome := 'done'
     else
     begin
@@ -956,6 +983,7 @@ begin
       if Outcome = 'restart' then AskToGoOn(Folder);
     end;
   end;
+  if (CurStep = ssDone) and (Outcome = 'done') and WizardSilent then OpenAfterSilent(Folder);
 end;
 
 // A new installation that broke off leaves no folder of our marker alone behind.
@@ -1020,13 +1048,19 @@ begin
   if Outcome = 'failed' then Result := 1;
 end;
 
-// A silent uninstall (winget) takes nothing away while Zevs is in Docker, or may be.
+// whether a silent run may put questions to a person: /SILENT alone, as winget uninstall runs it
+function Attended: Boolean;
+begin
+  Result := not HasSwitch('/verysilent') and not HasSwitch('/suppressmsgboxes');
+end;
+
+// A silent uninstall that may ask nothing takes nothing away while Zevs is in Docker, or may be.
 function InitializeUninstall: Boolean;
 var
   Found, Why: String;
 begin
   Result := True;
-  if not UninstallSilent then exit;
+  if not UninstallSilent or Attended then exit;
   Found := InDocker(True);
   if Found = '' then exit;
   if Found = 'there' then
@@ -1042,22 +1076,28 @@ end;
 // everything as it was.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Folder: String;
+  Folder, Found: String;
   Code: Integer;
 begin
   Folder := RemoveBackslash(ExpandConstant('{app}'));
-  // silent: InitializeUninstall has looked into Docker, and no black window opens
-  if (CurUninstallStep = usAppMutexCheck) and not UninstallSilent then
+  if CurUninstallStep = usAppMutexCheck then
   begin
+    // silent without Zevs in Docker, or without Docker: there is nothing to ask and no window opens
+    if UninstallSilent then
+    begin
+      Found := InDocker(True);
+      if Found = '' then exit;
+      if not Attended then Abort;
+    end;
     if FileExists(Folder + '\zevs-setup-remove.ps1') and FileExists(Folder + '\uninstall.ps1')
       and FileExists(Folder + '\install.ps1') then
     begin
       Code := -1;
       if not Exec(ExpandConstant('{#Ps}'), '{#PsArgs} .\zevs-setup-remove.ps1', Folder, SW_SHOWNORMAL,
-        ewWaitUntilTerminated, Code) or (Code <> 0) then
+        ewWaitUntilTerminated, Code) or (Code <> RemovedCode) then
       begin
         SuppressibleMsgBox('The uninstall did not finish. The files in the Zevs folder are all still there.' + #13#10#13#10
-          + 'If you answered yes in the black window, Zevs may be stopped already. Open Zevs in the Start menu to use it again, or uninstall it again.',
+          + 'If you answered yes in the black window, Zevs may be stopped already or, if Docker was started there, running again. Open Zevs in the Start menu to look, or uninstall it again.',
           mbInformation, MB_OK, IDOK);
         Abort;
       end;
@@ -1072,7 +1112,9 @@ begin
     DeleteFile(Folder + '\VERSION');
     // .env and other files of the person stay: the note lets a later setup use this folder again, and the
     // folder is remembered so that it is offered
-    if DirExists(Folder) then
+    // an empty folder goes; with anything of the person in it, it stays with the note. A folder that is a link to
+    // another place can be removed with files in it, so .env is looked for first
+    if DirExists(Folder) and (FileExists(Folder + '\.env') or not RemoveDir(Folder)) then
     begin
       SaveStringToFile(Folder + '\' + RemovedNote, '{#Version}' + #13#10, False);
       if FileExists(Folder + '\.env') then RegWriteStringValue(HKCU, RememberKey, 'Folder', Folder);

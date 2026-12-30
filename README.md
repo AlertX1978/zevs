@@ -126,7 +126,8 @@ Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader
 Later starts: on Windows and macOS Zevs runs again after a restart only when Docker Desktop runs and you have signed
 in. Switch on Docker Desktop, **Settings**, **General**, **Start Docker Desktop when you sign in**, or double-click
 **Start Zevs.cmd** (Windows) or run `sh start.sh`. On Linux with Docker Engine, Zevs starts with the Docker service
-(`sudo systemctl enable docker`). While the computer is off or asleep, no strategy runs.
+(`sudo systemctl enable docker`). While the computer is off or asleep, no strategy runs, but an entry order that
+already waits on the exchange can still be filled.
 
 ## Your password
 
@@ -190,7 +191,10 @@ Real-money trading is off until you switch it on. You need your own Bybit API ke
 **Exchange API keys** (they are stored encrypted), then press **Turn on real-money trading**. After that the Deploy
 page offers **Mainnet (real money)**. Every deployment needs limits. Create keys without withdrawal permission. Start
 on paper, and then with an amount you can afford to lose. You alone are responsible for what the software trades.
-While the computer is off or asleep, no strategy runs and nobody manages your positions.
+While the computer is off or asleep, no strategy runs and nobody manages your positions. Stop loss and take profit do
+not work then either: Zevs checks them itself, they are no orders on the exchange. An entry order of the blocks
+**Limit entry** or **Stop / breakout entry** that already waits on the exchange can still be filled and open a
+position.
 
 ## Update
 
@@ -212,7 +216,9 @@ on the exchange. Your strategies, data and keys stay. To use another folder, or 
 
 On Windows, after the setup file, open **Settings**, **Apps**, **Installed apps** and uninstall **Zevs Strategy Lab
 and Trader**; this also removes the Start menu entries and the desktop icon. A black window opens and asks its
-questions: answer there and do not close it with X. The file `.env` stays in the Zevs folder. (**Uninstall Zevs.cmd**
+questions: answer there and do not close it with X. If Docker Desktop is off, the window offers to start it first;
+that also starts Zevs again, and its active strategies trade until Zevs is removed. `winget uninstall` opens the same
+window. The file `.env` stays in the Zevs folder. (**Uninstall Zevs.cmd**
 in that folder removes Zevs from Docker only and then tells you to finish in **Installed apps**.) After the ZIP,
 double-click **Uninstall Zevs.cmd**. On Linux and macOS run `sh uninstall.sh`. The script asks before it
 does anything, and deletes strategies, downloaded data and stored keys only if you type `DELETE`. Docker is not

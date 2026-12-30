@@ -9,17 +9,53 @@ $ByUninstaller = $false
 # compose refuses even "down" while a required value is missing; without .env any text will do
 $Required = @("PLATFORM_PASSWORD", "PLATFORM_SECRET_KEY", "PLATFORM_SECRETS_KEY", "REDIS_PASSWORD")
 
+# every ending without removing says so first
+function Stop-Uninstall([string]$Why, [string]$Fix, [switch]$Started) {
+    Write-Host ""
+    Write-Step "Nothing was removed. $Why"
+    Write-Step "What to do: $Fix"
+    if ($Started) { Write-Step "If Docker starts after all, Zevs may run again and trade: open Zevs and look." }
+    return 1
+}
+
 function Invoke-Uninstall {
     Invoke-Guarded {
         Write-Host "This stops Zevs. Running strategies stop; open positions stay open on the exchange."
+        if (-not (Find-Docker)) {
+            return (Stop-Uninstall "Docker was not found." "Install or start Docker Desktop and uninstall again.")
+        }
+        $started = $false
         $folders = Read-Docker @("ps", "-a", "--filter", $OwnLabel, "--format", $FolderFormat)
         if ($null -eq $folders) {
-            Stop-Install "Docker did not answer." "Start Docker Desktop and run this again."
+            if (Test-DockerRunning) {
+                return (Stop-Uninstall "Docker answered with an error." "Restart Docker Desktop and uninstall again.")
+            }
+            # the parts of Zevs restart with Docker (restart: unless-stopped), and a node loads its strategies again
+            Write-Host "Docker does not answer, so Zevs cannot be removed yet."
+            Write-Host "Starting Docker Desktop also starts Zevs again, if Zevs was running when Docker stopped."
+            Write-Host "Strategies that were active then go on trading, with real money too, until Zevs is removed."
+            if (-not (Test-Yes (Read-Answer "Start Docker Desktop now? (yes/no)"))) {
+                return (Stop-Uninstall "Docker was not started, as you chose." "Start Docker Desktop and uninstall again.")
+            }
+            $started = $true
+            try { Start-Engine "Docker is running." "Starting Docker Desktop. If it opens a window, answer there." }
+            catch {
+                $why = if ($script:StopReason) { $script:StopReason.What } else { $_.Exception.Message }
+                $script:StopReason = $null
+                return (Stop-Uninstall $why "Open Docker Desktop, finish what it asks, then uninstall again." -Started)
+            }
+            $folders = Read-Docker @("ps", "-a", "--filter", $OwnLabel, "--format", $FolderFormat)
+            if ($null -eq $folders) {
+                return (Stop-Uninstall "Docker answered with an error." "Restart Docker Desktop and uninstall again." -Started)
+            }
         }
         $other = @($folders | Where-Object { -not (Test-SameFolder $_ $Root) }) | Select-Object -First 1
         if ($other) { Write-Host "This Zevs was installed from another folder: $other" }
         if (-not (Test-Yes (Read-Answer "Stop and remove Zevs? (yes/no)"))) {
-            Write-Host "Nothing was changed."
+            Write-Host "Nothing was removed."
+            if ($started) {
+                Write-Host "Docker Desktop runs now, so Zevs may be running again and trading: open Zevs and look."
+            }
             return 0
         }
         Write-Host "Your strategies, downloaded data, backtests, stored keys and Premium can be kept for a later install."
@@ -31,7 +67,8 @@ function Invoke-Uninstall {
         $code = Invoke-Docker $arguments
         if ($dummy) { foreach ($name in $Required) { Remove-Item -Path "env:$name" } }
         if ($code -ne 0) {
-            Write-Host "Docker stopped with an error; its lines are above. Start Docker Desktop and run this again."
+            Write-Host "Zevs was not fully removed: Docker stopped with an error; its lines are above."
+            Write-Host "Parts of Zevs may still run. Start Docker Desktop and uninstall again."
             return 1
         }
         # Zevs-Setup.exe wrote this file: it takes its Start menu, desktop and "Installed apps" entries away
