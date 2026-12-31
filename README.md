@@ -49,7 +49,8 @@ It uses only the free version and paper money. The strategy is an example, not a
 > **Regional Bybit accounts:** Zevs connects to Bybit's international address `api.bybit.com`. For users in the European
 > Economic Area, Turkey, Kazakhstan, Georgia, the United Arab Emirates, Indonesia, Japan and Hong Kong, Bybit names
 > [other addresses](https://bybit-exchange.github.io/docs/v5/guide). Zevs does not support them yet, so real-money
-> trading with such an account may not work. We have not tested it.
+> trading with such an account may not work. We have not tested it. Zevs trades perpetual contracts only, and as far
+> as we know most of these regional sites offer none.
 
 ## What you can do
 

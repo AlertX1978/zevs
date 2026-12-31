@@ -62,6 +62,15 @@ from tests.test_no_private_data import (  # noqa: E402
 from tools import sources  # noqa: E402
 
 PREFIX = "ghcr.io/alertx1978/zevs-"
+# one service for each image: two that build the same one side by side race for its tag
+BUILD_SERVICES = (
+    "volume-init",
+    "dashboard-mainnet",
+    "node",
+    "backtester",
+    "forecaster",
+    "platform-web",
+)
 RELEASES = "https://github.com/alertx1978/zevs/releases"
 PROJECT = "zevs-free"
 LOCK = "images.lock.yml"
@@ -429,7 +438,7 @@ def main() -> None:
                 "BUILDX_NO_DEFAULT_ATTESTATIONS": "1",
             }
             run(*command, "--profile", "build", "build", "node-base", env=platform)
-            run(*command, "build", env=platform)
+            run(*command, "build", *BUILD_SERVICES, env=platform)
 
         findings: list[str] = []
         sizes: dict[str, int] = {}

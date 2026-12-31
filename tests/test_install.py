@@ -127,7 +127,13 @@ PS_STUBS = (
     r"""
 . (Join-Path $PSScriptRoot "%(script)s.ps1") -LoadOnly
 $script:docker = "%(docker)s"; $script:running = "%(running)s"; $script:started = $false; $script:up = $false
-function Call([string]$text) { Add-Content -LiteralPath (Join-Path $PSScriptRoot "calls.txt") -Value $text -Encoding UTF8 }
+# tried again: a virus scanner of this computer can hold the list for a moment
+function Call([string]$text) {
+    for ($n = 1; $true; $n++) {
+        try { Add-Content -LiteralPath (Join-Path $PSScriptRoot "calls.txt") -Value $text -Encoding UTF8 -ErrorAction Stop; return }
+        catch { if ($n -ge 100) { throw }; Start-Sleep -Milliseconds 50 }
+    }
+}
 if ("%(onedrive)s" -eq "yes") { $env:OneDrive = $PSScriptRoot }
 if ("%(icacls)s" -eq "fail") { function Get-IcaclsPath { Join-Path $PSScriptRoot "no-icacls.exe" } }
 if ("%(short_write)s" -eq "yes") { function Write-NewFile([string]$Path, [string]$Text) { [System.IO.File]::WriteAllText($Path, $Text.Substring(0, [int]($Text.Length / 2))) } }
@@ -451,6 +457,8 @@ START = [
     "docker compose up -d --no-build",
 ]
 DOWNLOADED = [PULL, *START]
+# install.ps1 switches the progress bar of the download off: the window cannot show it
+QUIET_DOWNLOAD = START[0].replace("--rm ", "--rm -e HF_HUB_DISABLE_PROGRESS_BARS=1 ")
 DOWN = "docker compose --profile forecast --profile build down"
 UP_ONLY = "docker compose up -d --no-build --pull never"
 PUT_ASIDE = (
@@ -475,6 +483,9 @@ def env_values(folder: Path) -> dict[str, str]:
 
 class Installer:
     """Common cases; the subclasses say how to run one."""
+
+    # the command that gets the forecast model
+    download = START[0]
 
     def folder(self, **files: str) -> Path:
         tmp = tempfile.TemporaryDirectory()
@@ -1409,7 +1420,7 @@ class Installer:
         self.assertIn("docker-compose.images.yml", env_values(folder)["COMPOSE_FILE"])
 
     def test_a_model_that_cannot_be_fetched_does_not_stop_the_installation(self) -> None:
-        code, out, calls = self.run_case(fail_step=START[0].removeprefix("docker "))
+        code, out, calls = self.run_case(fail_step=self.download.removeprefix("docker "))
         self.assertEqual(code, 0, out)
         self.assertIn("forecast model could not be downloaded", out)
         self.assertEqual(self.docker_calls(calls), DOWNLOADED)
@@ -1586,6 +1597,12 @@ class Installer:
 @unittest.skipUnless(os.name == "nt" and POWERSHELL, "needs Windows PowerShell")
 class TestWindowsInstaller(Installer, unittest.TestCase):
     installed_call = "winget install"
+    download = QUIET_DOWNLOAD
+
+    def docker_calls(self, lines: list[str]) -> list[str]:
+        # exactly the quiet command counts as the download; the command without the switch does not
+        named = {QUIET_DOWNLOAD: START[0], START[0]: "no quiet switch: " + START[0]}
+        return [named.get(line, line) for line in super().docker_calls(lines)]
 
     def start(self, folder: Path, case: dict[str, str]) -> tuple[int, str]:
         script = folder / "case.ps1"
@@ -1887,6 +1904,87 @@ class TestWindowsInstaller(Installer, unittest.TestCase):
             )
             self.assertEqual(done.returncode, int(expected), done.stderr)
             self.assertIn(b"pulling compose --profile forecast pull", done.stdout + done.stderr)
+
+    def test_the_real_docker_step_keeps_every_line_as_docker_wrote_it(self) -> None:
+        """Empty lines, a progress bar and other languages, on both streams (they are UTF-8)."""
+        folder = self.folder()
+        out = ["first", "", "\u0413\u043e\u0442\u043e\u0432\u043e \u2714 Container zevs-redis-1"]
+        err = [
+            "download attempt 1 failed (ConnectionError); retrying",
+            "",
+            "model.safetensors:  45%|\u2588\u2588\u2588\u2588\u258c     | 45.0M/99.0M",
+            "Fehler: Zugriff verweigert \u2013 \u201e\u00dcbung\u201c \u2013 \u8bbf\u95ee\u88ab\u62d2\u7edd",
+            "",
+            "CHECKSUM MISMATCH a/b: missing (file deleted)",
+        ]
+        for name, lines in (("out.txt", out), ("err.txt", err)):
+            (folder / name).write_bytes("".join(f"{line}\r\n" for line in lines).encode("utf-8"))
+        (folder / "docker.cmd").write_bytes(
+            b'@echo off\r\ntype "%~dp0out.txt"\r\ntype "%~dp0err.txt" 1>&2\r\nexit /b 3\r\n'
+        )
+        (folder / "one.ps1").write_text(
+            '$ErrorActionPreference = "Stop"\n. (Join-Path $PSScriptRoot "install.ps1") -LoadOnly\n'
+            '$env:Path = "$PSScriptRoot;" + $env:Path\n'
+            "$before = [Console]::OutputEncoding.WebName\n"
+            '$code = Invoke-Docker @("compose", "build")\n'
+            "if ([Console]::OutputEncoding.WebName -ne $before) { exit 91 }\n"
+            'Set-Content -LiteralPath (Join-Path $PSScriptRoot "kept.txt") -Value $script:DockerOutput -Encoding UTF8\n'
+            "exit $code\n",
+            encoding="utf-8-sig",
+        )
+        shells = [name for name in (POWERSHELL, shutil.which("pwsh")) if name]
+        for shell in dict.fromkeys(shells):
+            with self.subTest(shell=Path(shell).name):
+                (folder / "zevs-install.log").unlink(missing_ok=True)
+                done = subprocess.run(
+                    [
+                        shell,
+                        "-NoProfile",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-File",
+                        str(folder / "one.ps1"),
+                    ],
+                    capture_output=True,
+                    stdin=subprocess.DEVNULL,
+                    timeout=120,
+                )
+                self.assertEqual(done.returncode, 3, done.stderr)
+                self.assertNotIn(b"RemoteException", done.stdout + done.stderr)
+                for name in ("kept.txt", "zevs-install.log"):
+                    text = (folder / name).read_text(encoding="utf-8-sig")
+                    # the two streams may interleave, so each is compared by its own lines
+                    self.assertEqual(sorted(text.split("\n")[:-1]), sorted(out + err), name)
+
+    def test_the_console_setting_comes_back_when_the_docker_step_breaks_off(self) -> None:
+        """The console keeps its code page after the script, so an error or Ctrl+C must not leave ours there."""
+        folder = self.folder()
+        (folder / "one.ps1").write_text(
+            '$ErrorActionPreference = "Stop"\n. (Join-Path $PSScriptRoot "install.ps1") -LoadOnly\n'
+            "[Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding(437)\n"
+            '$env:Path = "$PSScriptRoot"\n'
+            'try { $null = Invoke-Docker @("compose", "build"); exit 90 } catch { }\n'
+            "exit [Console]::OutputEncoding.CodePage\n",
+            encoding="utf-8-sig",
+        )
+        shells = [name for name in (POWERSHELL, shutil.which("pwsh")) if name]
+        for shell in dict.fromkeys(shells):
+            with self.subTest(shell=Path(shell).name):
+                done = subprocess.run(
+                    [
+                        shell,
+                        "-NoProfile",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-File",
+                        str(folder / "one.ps1"),
+                    ],
+                    capture_output=True,
+                    stdin=subprocess.DEVNULL,
+                    timeout=120,
+                    creationflags=subprocess.CREATE_NO_WINDOW,  # a console of its own
+                )
+                self.assertEqual(done.returncode, 437, done.stderr)
 
     def test_the_real_docker_step_with_a_stand_in_program(self) -> None:
         """Windows PowerShell must not treat what docker writes to its error stream as a failure."""

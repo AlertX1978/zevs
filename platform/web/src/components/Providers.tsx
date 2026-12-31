@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { api, describeError, onSessionRefreshed, onUnauthorized, setCsrf, watchSession } from "@/lib/api";
 import type { DeploymentsResponse, Health, SessionInfo, SettingsDoc } from "@/lib/types";
@@ -30,6 +30,9 @@ interface ToastApi {
 
 const ToastCtx = createContext<ToastApi | null>(null);
 
+/** every dialog is a Modal, and every Modal has this backdrop */
+const dialogOpen = () => document.querySelector(".overlay") !== null;
+
 export function useToast(): ToastApi {
   const v = useContext(ToastCtx);
   if (!v) throw new Error("ToastProvider missing");
@@ -39,12 +42,34 @@ export function useToast(): ToastApi {
 function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const seq = useRef(0);
+  const list = useRef<HTMLDivElement>(null);
 
   const push = useCallback((t: Omit<ToastItem, "id">, ttl: number) => {
     const id = ++seq.current;
-    setItems((cur) => [...cur.filter((c) => !(c.message === t.message && c.code === t.code)).slice(-3), { ...t, id }]);
-    setTimeout(() => setItems((cur) => cur.filter((c) => c.id !== id)), ttl);
+    const held = dialogOpen();
+    setItems((cur) => {
+      const all = [...cur.filter((c) => !(c.message === t.message && c.code === t.code)), { ...t, id }];
+      if (!held) return all.slice(-4);
+      // over a dialog the messages scroll in their strip, and a later success or info message never pushes an error out
+      const errors = all.filter((c) => c.kind === "error").slice(-4);
+      const others = all.filter((c) => c.kind !== "error").slice(-4);
+      return all.filter((c) => errors.includes(c) || others.includes(c));
+    });
+    // no message runs out while a dialog is open (it may be below the others in the strip); after it closes, a message that
+    // waited gets a short time more: not its full time, or an old "Stop failed" would outlive the "Deployment stopped" after it
+    const expire = (waited: boolean) => {
+      if (dialogOpen()) setTimeout(() => expire(true), 500);
+      else if (waited) setTimeout(() => expire(false), Math.min(ttl, 4500));
+      else setItems((cur) => cur.filter((c) => c.id !== id));
+    };
+    setTimeout(() => expire(false), ttl);
   }, []);
+
+  // a new message is at the top of the strip: show it, also when the strip was scrolled down
+  const newest = items.length > 0 ? items[items.length - 1].id : 0;
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [newest]);
 
   const apiValue = useMemo<ToastApi>(
     () => ({
@@ -65,9 +90,14 @@ function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={apiValue}>
       {children}
-      <div className="toasts" role="region" aria-label="Notifications" aria-live="polite">
+      <div ref={list} className="toasts" role="region" aria-label="Notifications" aria-live="polite">
         {items.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`} role={t.kind === "error" ? "alert" : "status"}>
+          <div
+            key={t.id}
+            className={`toast ${t.kind}`}
+            role={t.kind === "error" ? "alert" : "status"}
+            style={{ "--toast-newest-first": -t.id, "--toast-success-last": t.kind === "success" ? -t.id : -1_000_000 - t.id } as CSSProperties}
+          >
             <div className="grow">
               {t.code && <div className="t-code">{t.code}</div>}
               <div className="t-msg">{t.message}</div>

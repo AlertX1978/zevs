@@ -8,8 +8,10 @@ import json
 import tempfile
 import time
 import unittest
+from collections import namedtuple
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from platform_api import catalog_ops
 from platform_api.recorder import Recorder, RecorderConfig, parse_entry
@@ -156,6 +158,28 @@ class TestRecorder(unittest.TestCase):
         self.assertEqual(rec.flush(force=True), 0)
         self.assertEqual(len(rec.buffers[BAR_TYPE]), 3)
         self.assertIn("offline", rec.last_error or "")
+
+
+class TestRecorderWithoutSpace(unittest.TestCase):
+    def test_too_little_space_is_not_repaired(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = RecorderConfig({"CATALOG_DIR": str(Path(tmp) / "catalog")})
+            bars = fixtures.make_bars(INSTRUMENT, 3)
+            redis = StreamRedis([entry(b, f"{i + 1}-0") for i, b in enumerate(bars)])
+            rec = Recorder(cfg, redis)
+            rec.instruments[str(INSTRUMENT.id)] = INSTRUMENT
+            rec.discover()
+            rec.poll(block_ms=0)
+            usage = namedtuple("Usage", "total used free")(10**12, 0, 1)
+            with (
+                mock.patch.object(catalog_ops.shutil, "disk_usage", return_value=usage),
+                mock.patch.object(catalog_ops, "repair_series") as repair,
+            ):
+                self.assertEqual(rec.flush(force=True), 0)
+            repair.assert_not_called()
+            self.assertEqual(rec.last_error, f"{BAR_TYPE}: {catalog_ops.DISK_FULL}")
+            self.assertEqual(rec.failing[BAR_TYPE]["error"], catalog_ops.DISK_FULL)
+            self.assertEqual(len(rec.buffers[BAR_TYPE]), 3)
 
 
 if __name__ == "__main__":

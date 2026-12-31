@@ -398,6 +398,7 @@ test("tested chip text", () => {
   assert.deepEqual(describeTested(null, fmt), { ok: null, text: "never tested" });
   assert.deepEqual(describeTested({ ok: true, checked_at: 7, error_code: null }, fmt), { ok: true, text: "last test OK · T7" });
   assert.deepEqual(describeTested({ ok: false, checked_at: null, error_code: "invalid_api_key" }, fmt), { ok: false, text: "last test failed: invalid_api_key" });
+  assert.deepEqual(describeTested({ ok: false, checked_at: 7, error_code: "timeout" }, fmt), { ok: null, text: "last test got no answer about the keys: timeout · T7" });
 });
 
 test("key test result lines", () => {
@@ -410,6 +411,20 @@ test("key test result lines", () => {
   const bad = describeKeyTest({ environment: "mainnet", checked_at: 1, ok: false, error: { code: "invalid_signature", message: "wrong secret" } });
   assert.equal(bad.ok, false);
   assert.equal(bad.lines[0], "invalid_signature: wrong secret");
+});
+
+test("key test: a Bybit that cannot be asked says nothing about the keys", () => {
+  const failed = (code: string) => describeKeyTest({ environment: "mainnet", checked_at: 1, ok: false, error: { code, message: "m" } });
+  for (const code of ["timeout", "connection_error", "exchange_unavailable", "rate_limited", "bad_response", "http_error", "unexpected_redirect", "timestamp_out_of_window"]) {
+    assert.equal(failed(code).title, "Not checked", code);
+    assert.equal(failed(code).kind, "warn", code);
+    assert.deepEqual(failed(code).lines, [`${code}: m`, "This says nothing about your keys."], code);
+  }
+  for (const code of ["invalid_api_key", "region_restricted", "ip_not_allowed", "bybit_error"]) {
+    assert.equal(failed(code).title, "Test failed", code);
+    assert.deepEqual(failed(code).lines, [`${code}: m`], code);
+  }
+  assert.equal(describeKeyTest({ environment: "mainnet", checked_at: 1, ok: true }).title, "Connection OK");
 });
 
 // ------------------------------------------------------- market data (second candles)

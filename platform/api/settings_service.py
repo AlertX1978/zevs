@@ -112,6 +112,7 @@ class SettingsService:
         self.store_error: str | None = None
         self._last_tests: dict[str, dict[str, Any]] = {}
         self._test_times: dict[str, list[float]] = {}
+        self._key_changes: dict[str, int] = {}
         self._init_stores()
 
     # ---- start-up --------------------------------------------------------------------------
@@ -1302,6 +1303,7 @@ class SettingsService:
             doc["key_revisions"][environment] += 1
             self._write(doc)
             self._last_tests.pop(environment, None)
+            self._key_changes[environment] = self._key_changes.get(environment, 0) + 1
             self._audit(
                 "settings_keys_set",
                 {
@@ -1333,6 +1335,7 @@ class SettingsService:
             doc["key_revisions"][environment] += 1
             self._write(doc)
             self._last_tests.pop(environment, None)
+            self._key_changes[environment] = self._key_changes.get(environment, 0) + 1
             self._audit(
                 "settings_keys_delete",
                 {"environment": environment, "last4": existing["last4"], "client": actor_client},
@@ -1379,6 +1382,7 @@ class SettingsService:
         if environment not in runtime_settings.REAL_MODES:
             raise DeployError(404, "not_found", "unknown environment")
         store = self.require_store()
+        changes = self._key_changes.get(environment)
         try:
             entry = store.get(environment)
         except secretstore.StoreError as exc:
@@ -1405,7 +1409,8 @@ class SettingsService:
             "checked_at": result["checked_at"],
             "error_code": None if result["ok"] else result["error"]["code"],
         }
-        self._last_tests[environment] = summary
+        if self._key_changes.get(environment) == changes:  # else: an answer about the old keys
+            self._last_tests[environment] = summary
         self._audit(
             "settings_keys_test",
             {

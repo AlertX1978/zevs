@@ -1009,6 +1009,10 @@ table.tbl {
 }
 
 /* modal */
+:root {
+  /* the most height that messages take. An open dialog leaves this strip at the top of the window to them */
+  --toast-room: clamp(96px, 22vh, 200px);
+}
 .overlay {
   position: fixed;
   inset: 0;
@@ -1018,7 +1022,8 @@ table.tbl {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  /* the dialog never reaches into the strip, also while there is no message: so it does not move when one comes or goes */
+  padding: calc(var(--toast-room) + 16px) 24px 8px;
   animation: fade 0.12s ease-out;
 }
 @keyframes fade {
@@ -1031,7 +1036,7 @@ table.tbl {
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-pop);
   width: min(560px, 100%);
-  max-height: calc(100vh - 48px);
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   animation: rise 0.16s ease-out;
@@ -1077,7 +1082,23 @@ table.tbl {
   gap: 8px;
 }
 
-/* toasts */
+/* the line under the coin of a Monitor row: environment (two nodes), mode and state. A little tighter than other badges
+   and wrapped early, so that it is whole beside the buttons also at 900 px when a row has Resume */
+.dep-node {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  width: max-content; /* else the narrow column of a full table wraps it at every badge */
+  max-width: 250px;
+  font-family: var(--font-ui);
+}
+.dep-node .badge {
+  padding: 0 5px;
+  letter-spacing: 0;
+}
+
+/* toasts: never higher than the strip, more of them scroll inside it. Four refusals in a row lay over Stop, Stop & flatten,
+   Kill and Resume of every row of the Monitor. The newest is on top (on screen only; the live region keeps its order) */
 .toasts {
   position: fixed;
   right: 18px;
@@ -1087,8 +1108,30 @@ table.tbl {
   flex-direction: column;
   gap: 8px;
   width: min(420px, calc(100vw - 36px));
+  max-height: var(--toast-room);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* a narrow window: messages come at the top. At the bottom, "Kill failed" lay for 10 s over "Kill now" of the dialog that
+   is still open, so that nobody could try again */
+@media (max-width: 899.98px) {
+  .toasts {
+    top: 12px;
+    bottom: auto;
+  }
+}
+/* while a dialog is open, at every size: the messages are in the strip above it, so that none ever lies over a button of it.
+   The newest first, but a success after the rest: a refusal is not always an error, some come as an info message */
+body:has(.overlay) .toasts {
+  top: 8px;
+  bottom: auto;
+}
+body:has(.overlay) .toast {
+  order: var(--toast-success-last);
 }
 .toast {
+  flex: none;
+  order: var(--toast-newest-first);
   background: var(--bg-2);
   border: 1px solid var(--line-3);
   border-left-width: 3px;
@@ -2928,4 +2971,251 @@ body.rp-dragging * {
   height: auto;
   min-height: 32px;
   white-space: normal;
+}
+
+/* ===== narrow window: below 768 px the side menu is a bar and the pages get the whole width ===== */
+.menu-button {
+  display: none;
+}
+@media (max-width: 767.98px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    /* the open menu scrolls inside itself in a low window: the page below it keeps a part of the height */
+    grid-template-rows: auto minmax(76px, auto) minmax(min(30dvh, 160px), 1fr);
+    height: 100dvh;
+  }
+  .app > .rp > .rp-handle {
+    display: none;
+  }
+  .rail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 6px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line-2);
+    max-height: 75dvh;
+  }
+  .brand {
+    padding: 0;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .menu-button {
+    display: inline-flex;
+    height: 40px;
+  }
+  .rail-foot {
+    display: contents;
+  }
+  /* the state of the live connection stays on screen, menu open or not */
+  .health {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .health > .row {
+    margin-right: 8px;
+  }
+  .health > .row .mono {
+    display: none;
+  }
+  .health .health-warn {
+    flex-basis: 100%;
+  }
+  .rail:not(.open) .nav,
+  .rail:not(.open) .rail-foot > .btn {
+    display: none;
+  }
+  .rail .nav {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nav a {
+    min-height: 40px;
+  }
+  .nav a.active::before {
+    display: none;
+  }
+  .rail-foot > .btn {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    height: 40px;
+  }
+  .env-banner {
+    gap: 3px 12px;
+    padding: 5px 12px;
+    font-size: 12px;
+  }
+  .env-banner .sp {
+    display: none;
+  }
+  /* the Monitor's figures stay one above the other, as they did beside the side menu */
+  .kpi-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* below 900 px the columns of a page go below each other, so that nothing is squeezed (the same width as useNarrowWindow) */
+@media (max-width: 899.98px) {
+  .builder > .rp > .rp-handle,
+  .grid.sidebar .rp-handle {
+    display: none;
+  }
+  .page {
+    padding: 14px 12px 32px;
+  }
+  .page.full {
+    padding: 0;
+  }
+  /* !important: some pages give their columns inline */
+  .grid.c2,
+  .grid.c3,
+  .grid.sidebar {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .grid.c4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .panel-head {
+    flex-wrap: wrap;
+  }
+  .steps {
+    flex-wrap: wrap;
+  }
+  .step {
+    flex: 1 1 45%;
+  }
+
+  /* a table that becomes one block per row (Monitor deployments): nothing to scroll sideways for */
+  .tbl.stack,
+  .tbl.stack tbody,
+  .tbl.stack tr,
+  .tbl.stack td {
+    display: block;
+  }
+  .tbl.stack thead {
+    display: none;
+  }
+  .tbl.stack tr {
+    border-bottom: 1px solid var(--line-2);
+    padding: 6px 0;
+  }
+  .tbl.stack td {
+    border: 0;
+    padding: 3px 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  .tbl.stack td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--fg-2);
+    font-family: var(--font-ui);
+  }
+  .tbl.stack td .row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tbl.stack td .btn {
+    height: auto;
+    min-height: 36px;
+  }
+
+  /* a dialog's buttons go below each other instead of leaving the window on the left */
+  .modal-foot {
+    flex-wrap: wrap;
+  }
+  /* the block form has its own labelled "Env" line */
+  .dep-node {
+    display: none;
+  }
+
+  /* Builder: the parts below each other, the canvas first */
+  .builder {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    height: auto;
+  }
+  .builder > .canvas-wrap {
+    height: 70dvh;
+    min-height: 420px;
+    order: 1;
+  }
+  .builder > .rp {
+    order: 2;
+  }
+  .builder .palette,
+  .builder .side-panel {
+    border: 0;
+    border-top: 1px solid var(--line);
+    max-height: 70dvh;
+  }
+  .builder .react-flow__minimap {
+    display: none;
+  }
+}
+/* a wide table that scrolls sideways: the column with Stop, Stop & flatten and Kill stays at the right edge, always on
+   screen. The other columns scroll under it and can all be scrolled into view, because the column keeps its own place */
+@media (min-width: 900px) {
+  .tbl-wrap.has-acts {
+    container-type: inline-size;
+  }
+  .tbl .acts {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    box-shadow: -1px 0 0 var(--line-2);
+  }
+  .tbl td.acts {
+    background: var(--bg-1);
+  }
+  @container (min-width: 900px) {
+    .dep-node {
+      max-width: 320px;
+    }
+  }
+  @container (max-width: 700px) {
+    .dep-node {
+      max-width: 156px;
+    }
+  }
+  @container (max-width: 600px) {
+    .tbl td.acts .row {
+      flex-wrap: wrap;
+      min-width: 232px;
+    }
+  }
+  @container (max-width: 420px) {
+    /* one badge per line in a very small card: "refused" lay completely under the buttons */
+    .dep-node {
+      max-width: min(156px, calc(100cqw - 108px));
+    }
+    .tbl td.acts .row {
+      min-width: 0;
+    }
+    .tbl td.acts .btn {
+      height: auto;
+      min-height: 26px;
+      white-space: normal;
+    }
+  }
+}
+@media (max-width: 640px) {
+  .kv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+  .kv dd {
+    margin-bottom: 7px;
+  }
 }

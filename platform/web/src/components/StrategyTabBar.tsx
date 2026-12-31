@@ -9,10 +9,15 @@ import type { StrategyTab } from "@/lib/strategy-tabs";
  */
 export function StrategyTabBar({ tabs, active, onPick }: { tabs: StrategyTab[]; active: string | null; onPick: (id: string | null) => void }) {
   const bar = useRef<HTMLDivElement>(null);
-  // the chosen tab is brought into view, also when the page opens on `?tab=` of a tab far out in a long row
+  // the chosen tab is brought into view, also when the page opens on `?tab=` of a tab far out in a long row. Only the row
+  // scrolls: the page would jump away from the Stop and Kill buttons further down whenever a deployment starts or ends
   useEffect(() => {
-    const el = bar.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    el?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const row = bar.current;
+    const el = row?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!row || !el) return;
+    const [r, t] = [row.getBoundingClientRect(), el.getBoundingClientRect()];
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right;
   }, [active, tabs.length]);
   return (
     <div ref={bar} className="strategy-tabs" role="tablist" aria-label="Strategy tabs" data-testid="strategy-tabs">

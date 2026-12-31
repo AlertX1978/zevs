@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import subprocess
 import sys
 import tarfile
@@ -315,6 +316,20 @@ class TestPublishing(unittest.TestCase):
         self.assertFalse([c for c in self.calls if "push" in c or "login" in c], self.calls)
         self.assertFalse(self.lock.exists())
         self.assertEqual(self.environments[0]["BUILDX_NO_DEFAULT_ATTESTATIONS"], "1")
+
+    def test_the_build_names_one_service_for_each_image(self) -> None:
+        # two services of one image built side by side race for its tag
+        self.run_main()
+        build = [c for c in self.calls if "build" in c and "node-base" not in c]
+        self.assertEqual(len(build), 1, self.calls)
+        named = build[0][build[0].index("build") + 1 :]
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        images: dict[str, str] = {}
+        for block in re.split(r"(?m)^  (?=[a-z])", compose):
+            image = re.search(r"(?m)^    image: .*ghcr\.io/alertx1978/(zevs-[a-z]+):", block)
+            if image and re.search(r"(?m)^    build:", block):
+                images[block.partition(":")[0]] = image.group(1)
+        self.assertEqual(sorted(images[name] for name in named), sorted(set(images.values())))
 
     def test_push_needs_the_private_words(self) -> None:
         self.assertRaises(SystemExit, self.run_main, "--push")

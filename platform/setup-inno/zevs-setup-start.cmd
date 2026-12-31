@@ -4,6 +4,8 @@ rem An installed Zevs is started. An installation that is not finished (a restar
 rem No "call": it would read the folder name a second time and change a "%" in it.
 setlocal disabledelayedexpansion
 cd /d "%~dp0"
+rem install.ps1 writes no result: nobody here waits for one
+set "ZEVS_RUN="
 set "ZEVS_PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 rem left behind by a setup that did not finish: the files may be of two versions
 if exist zevs-setup.unfinished (

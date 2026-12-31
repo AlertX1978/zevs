@@ -223,14 +223,23 @@ function Invoke-Docker([string[]]$Arguments) {
     $old = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     $script:DockerOutput = New-Object System.Collections.ArrayList
-    & docker @Arguments 2>&1 | ForEach-Object {
-        $line = "$_"
-        Write-Host $line
-        [void]$script:DockerOutput.Add($line)
-        Add-Content -LiteralPath $script:LogFile -Value $line -Encoding UTF8
+    # Docker writes UTF-8; read as the console's own code page, other letters and signs come out broken
+    $encoding = $null
+    try {
+        try { $encoding = [Console]::OutputEncoding; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+        & docker @Arguments 2>&1 | ForEach-Object {
+            # a line from the error stream comes as an error record; "$_" of an empty one is the name of a .NET type
+            $line = if ($_ -is [System.Management.Automation.ErrorRecord]) { "$($_.Exception.Message)" } else { "$_" }
+            Write-Host $line
+            [void]$script:DockerOutput.Add($line)
+            Add-Content -LiteralPath $script:LogFile -Value $line -Encoding UTF8
+        }
+        $code = $LASTEXITCODE
+    } finally {
+        # also after Ctrl+C: the console keeps its code page when this script has ended
+        if ($encoding) { try { [Console]::OutputEncoding = $encoding } catch { } }
+        $ErrorActionPreference = $old
     }
-    $code = $LASTEXITCODE
-    $ErrorActionPreference = $old
     return $code
 }
 # Downloads the images. Not redirected, so that Docker shows its progress bars in this window.
@@ -541,8 +550,17 @@ function Remove-WslNote {
     if (Test-Path -LiteralPath $script:WslFile) { Remove-Item -LiteralPath $script:WslFile -Force -ErrorAction SilentlyContinue }
 }
 
+# What the person has to double-click after a restart. Every setup file puts the script of the Zevs icon here, and its
+# last page names the icon too; after "Update Zevs" the person has no setup file at all.
+function Get-AgainName {
+    if (Test-Path -LiteralPath (Join-Path $script:Root "zevs-setup-start.cmd")) {
+        return "the Zevs icon in the Start menu"
+    }
+    return "'Install Zevs'"
+}
+
 function Stop-ForWslRestart {
-    Stop-Install "Windows has to restart once to finish WSL. That is normal." "Restart the computer, then double-click 'Install Zevs' again. It goes on from here."
+    Stop-Install "Windows has to restart once to finish WSL. That is normal." "Restart the computer, then double-click $(Get-AgainName) again. It goes on from here."
 }
 
 # What must be said before WSL is touched: nothing can be done where it is forbidden or without internet.
@@ -615,7 +633,7 @@ function Add-DockerDesktop([bool]$Waiting) {
     }
     if ($restart) {
         Set-Content -LiteralPath $script:StateFile -Value "docker-installed-restart-needed"
-        Stop-Install "Windows has to restart for Docker Desktop." "Restart the computer, then double-click 'Install Zevs' again. It goes on from here."
+        Stop-Install "Windows has to restart for Docker Desktop." "Restart the computer, then double-click $(Get-AgainName) again. It goes on from here."
     }
     if ($code -eq -1978334964) {
         Stop-Install "The installation of Docker Desktop was cancelled." "Double-click again when you want to install it."
@@ -625,7 +643,7 @@ function Add-DockerDesktop([bool]$Waiting) {
     }
     Set-Content -LiteralPath $script:StateFile -Value "docker-installed"
     if (-not (Find-Docker)) {
-        Stop-Install "Docker Desktop is installed but not ready yet." "Restart the computer, then double-click 'Install Zevs' again."
+        Stop-Install "Docker Desktop is installed but not ready yet." "Restart the computer, then double-click $(Get-AgainName) again."
     }
 }
 
@@ -642,7 +660,7 @@ function Install-Docker {
     }
     $note = Get-WslNote
     if ($note -and [math]::Abs((Get-BootTime) - $note.Boot) -lt [timespan]::FromMinutes(2).Ticks) {
-        Stop-Install "Windows has not been restarted since WSL was installed." "Restart the computer, then double-click 'Install Zevs' again. Choose Restart, not Shut down."
+        Stop-Install "Windows has not been restarted since WSL was installed." "Restart the computer, then double-click $(Get-AgainName) again. Choose Restart, not Shut down."
     }
     $steps = Get-WslSteps
     if ($note) {
@@ -1141,7 +1159,9 @@ function Build-And-Start {
     Get-Images
     Test-StoredData
     Write-Step "   Getting the forecast model (about 115 MB, once) and starting Zevs."
-    if ((Invoke-Docker @("compose", "--profile", "forecast", "run", "--rm", "forecaster-download")) -ne 0) {
+    Write-Step "   The download can take some minutes and shows no progress. Do not close this window."
+    # a progress bar redraws one line; read through a pipe it becomes many broken lines, so it is switched off
+    if ((Invoke-Docker @("compose", "--profile", "forecast", "run", "--rm", "-e", "HF_HUB_DISABLE_PROGRESS_BARS=1", "forecaster-download")) -ne 0) {
         Write-Step "   Note: the forecast model could not be downloaded. Zevs runs without it; run the installer again later to get it."
     }
     # strategy files of Premium; made here so that it belongs to the person
@@ -1248,4 +1268,22 @@ function Invoke-Install {
     }
 }
 
-if (-not $LoadOnly) { exit (Invoke-Install) }
+# Zevs Setup gives each run of its black window a word of its own (ZEVS_RUN) and says "installed" only with this
+# line. It is written last: PowerShell ends with 0 also when the person presses Ctrl+C.
+function Write-RunResult($Code) {
+    if (-not $env:ZEVS_RUN) { return }
+    $file = Join-Path $script:Root "zevs-install.result"
+    # a virus scanner can hold the file of an earlier run for a moment; without the line a good run looks broken off
+    for ($try = 0; $try -lt 20; $try++) {
+        try {
+            Set-Content -LiteralPath $file -Value "$env:ZEVS_RUN $Code" -Encoding ASCII -ErrorAction Stop
+            return
+        } catch { Start-Sleep -Milliseconds 250 }
+    }
+}
+
+if (-not $LoadOnly) {
+    $code = Invoke-Install
+    Write-RunResult $code
+    exit $code
+}

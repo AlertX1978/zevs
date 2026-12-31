@@ -103,8 +103,8 @@ export function DeploymentsPanel({ node = "demo", positions = null, visible, rea
       {all.length > 0 && (
       <Panel title={scope === "strategy" ? `Deployments (${list.length})` : list.length === all.length ? `Deployments (${list.length})` : `Deployments (${list.length} of ${all.length}, filtered)`} flush collapsible="deployments">
         <div data-testid="monitor-deployments">
-        <div className="tbl-wrap">
-          <table className="tbl">
+        <div className="tbl-wrap has-acts">
+          <table className="tbl stack">
             <thead>
               <tr>
                 <th>Instrument</th>
@@ -116,7 +116,7 @@ export function DeploymentsPanel({ node = "demo", positions = null, visible, rea
                 {multi && <th>Node strategy id</th>}
                 {multi && <th className="num" title="Realized P&L of the closed positions of this deployment in the current session (from the per-strategy P&L table below)">Realized</th>}
                 {multi && <th className="num" title="Unrealized P&L of the open positions of this deployment">uPnL</th>}
-                <th />
+                <th className="acts" />
               </tr>
             </thead>
             <tbody>
@@ -136,6 +136,13 @@ export function DeploymentsPanel({ node = "demo", positions = null, visible, rea
                   <tr key={d.id} data-testid="monitor-deployment" data-deployment-id={d.id}>
                     <td className="mono">
                       {coins.length > 1 ? <span data-testid="monitor-coin-count">{coins.length} coins</span> : d.instrument_id}
+                      {/* the row says here too what it is (two nodes: demo or real money), whether it sends orders and whether it runs:
+                          the Env, Mode and Node columns can be under the sticky buttons */}
+                      <div className="dep-node">
+                        {twoNodes && <span data-testid="monitor-deployment-node"><EnvBadge env={d.environment} /></span>}
+                        <span data-testid="monitor-deployment-mode"><Badge kind={mode.kind}>{mode.label}</Badge></span>
+                        <span data-testid="monitor-deployment-state" title={d.node_error ?? undefined}><Badge kind={state.kind}>{state.label}</Badge></span>
+                      </div>
                       {deploymentFeedsText(d.feeds) && (
                         <div className="dim" style={{ fontSize: 11 }} data-testid="monitor-feeds" title="Other coins the strategy reads (not traded)">
                           + {deploymentFeedsText(d.feeds)}
@@ -168,14 +175,14 @@ export function DeploymentsPanel({ node = "demo", positions = null, visible, rea
                     <td>
                       <span data-testid="monitor-deployment-label" title={`${d.strategy_name} v${d.strategy_version} · deployment ${d.id}`}>{deploymentLabel(d)}</span>
                     </td>
-                    <td className="mono dim" data-testid="monitor-deployment-inputs" title={inputsLine(d.inputs)}>{d.inputs && Object.keys(d.inputs).length > 0 ? inputsLine(d.inputs) : "—"}</td>
-                    <td><EnvBadge env={d.environment} /></td>
-                    <td><Badge kind={mode.kind}>{mode.label}</Badge></td>
-                    <td title={d.node_error ?? undefined}><Badge kind={state.kind}>{state.label}</Badge></td>
-                    {multi && <td className="mono dim">{coins.length > 1 ? `${coins.length} strategy ids` : (d.nautilus_strategy_id ?? "—")}</td>}
-                    {multi && <td className="num mono" data-testid="monitor-deployment-realized">{realizedOf ? (realizedOf(d) ?? "—") : "—"}</td>}
-                    {multi && <td className="num mono" data-testid="monitor-deployment-pnl">{positions === null ? "—" : pnlText(deploymentPnl(d, positions))}</td>}
-                    <td>
+                    <td data-label="Inputs" className="mono dim" data-testid="monitor-deployment-inputs" title={inputsLine(d.inputs)}>{d.inputs && Object.keys(d.inputs).length > 0 ? inputsLine(d.inputs) : "—"}</td>
+                    <td data-label="Env"><EnvBadge env={d.environment} /></td>
+                    <td data-label="Mode"><Badge kind={mode.kind}>{mode.label}</Badge></td>
+                    <td data-label="Node" title={d.node_error ?? undefined}><Badge kind={state.kind}>{state.label}</Badge></td>
+                    {multi && <td data-label="Node strategy id" className="mono dim">{coins.length > 1 ? `${coins.length} strategy ids` : (d.nautilus_strategy_id ?? "—")}</td>}
+                    {multi && <td data-label="Realized" className="num mono" data-testid="monitor-deployment-realized">{realizedOf ? (realizedOf(d) ?? "—") : "—"}</td>}
+                    {multi && <td data-label="uPnL" className="num mono" data-testid="monitor-deployment-pnl">{positions === null ? "—" : pnlText(deploymentPnl(d, positions))}</td>}
+                    <td className="acts">
                       <span className="row gap-4">
                         {isPaused(d) && <button className="btn sm danger" onClick={() => void resumeDeployment(toast, d, multi).then((ok) => ok && refresh())}>Resume</button>}
                         <button className="btn sm danger" onClick={() => setDialog({ kind: "stop", dep: d })}>Stop…</button>

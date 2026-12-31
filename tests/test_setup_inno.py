@@ -383,6 +383,18 @@ class Release(Folder):
                 build.check_keys(keys)
         build.check_keys((main, spare))
 
+    def test_without_a_scanner_a_release_says_not_to_publish(self, _find) -> None:
+        words = "NOT SCANNED: do not sign or publish these files."
+        for test in (False, True):
+            said = io.StringIO()
+            with (
+                mock.patch.object(scan, "check", return_value=False),
+                mock.patch.object(build, "compile_setup", lambda *a: a[-1].write_bytes(b"x")),
+                redirect_stdout(said),
+            ):
+                build.build(self.dist, "1.1.0", self.iscc, test=test)
+            self.assertEqual(words in said.getvalue(), not test, said.getvalue())
+
     def test_zip_and_setup_are_scanned(self, _find) -> None:
         with mock.patch.object(scan, "check") as check:
             self.build()
@@ -744,6 +756,26 @@ class Quiet(unittest.TestCase):
         self.assertLess(after.index("if WizardSilent then"), after.index("RunInstaller(Folder);"))
         self.assertEqual(SCRIPT.count("RunInstaller(Folder);"), 1)
 
+    def test_installed_needs_the_line_that_this_run_wrote_last(self):
+        run = section("procedure RunInstaller(")
+        self.assertIn(
+            "Token := GetDateTimeString('yyyymmddhhnnss', #0, #0) + IntToStr(Random(1000000));", run
+        )
+        self.assertIn("'/d /c .\\zevs-setup-run.cmd ' + Token,", run)
+        self.assertIn(
+            "if (Code = 0) and (FirstLine(Folder + '\\zevs-install.result') = Token + ' 0') then\n"
+            "  begin\n    Outcome := 'done';",
+            run,
+        )
+        self.assertEqual(run.count("Outcome := 'done';"), 1)
+        # lines of an earlier run never count, also when the log could not be read before
+        self.assertIn(
+            "if (Before = 0) and FileExists(Folder + '\\zevs-install.log') then Before := 2147483647;",
+            run,
+        )
+        # the file does not make a folder that was carried over look like a strange one
+        self.assertIn("zevs-install.result|", section("function Carried("))
+
     def test_over_a_zevs_docker_is_asked_before_anything_is_written(self):
         before = section("function PrepareToInstall(")
         self.assertIn(
@@ -934,6 +966,36 @@ class Scripts(Folder):
         self.assertIn("Run the setup file again.", done.stdout)
         self.assertEqual(self.ran(), [])
 
+    def records(self, name: str) -> None:
+        (self.target / name).write_text(
+            'Set-Content -LiteralPath (Join-Path $PSScriptRoot "seen.txt") '
+            '-Value "word=$env:ZEVS_RUN"\n'
+        )
+
+    def seen(self) -> str:
+        return (self.target / "seen.txt").read_text().strip()
+
+    def test_only_the_window_of_the_setup_gets_the_word_of_its_run(self) -> None:
+        self.put("zevs-setup-run.cmd")
+        self.put("zevs-setup-start.cmd")
+        (self.target / "VERSION").write_bytes(b"1.0.0\n")
+        self.records("install.ps1")
+        with mock.patch.dict(os.environ, {"ZEVS_RUN": "old"}):
+            subprocess.run(
+                f'cmd /d /c ""{self.target}\\zevs-setup-run.cmd" 123456"',
+                input="\n",
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=120,
+            )
+            self.assertEqual(self.seen(), "word=123456")
+            # after a restart Windows runs it without a word
+            self.cmd("zevs-setup-run.cmd")
+            self.assertEqual(self.seen(), "word=")
+            self.cmd("zevs-setup-start.cmd")
+            self.assertEqual(self.seen(), "word=")
+
     def removal(self, answer: str = "yes", code: str = "0", docker: str = "yes") -> int:
         """zevs-setup-remove.ps1 with the real uninstall.ps1, as the uninstaller starts it."""
         stubs = STUBS % {"answer": answer, "code": code, "docker": docker}
@@ -1086,6 +1148,127 @@ function Read-Answer([string]$Question) {{ Write-Host "ASKED $Question"; "{answe
         self.assertNotIn("Installed apps", self.powershell("uninstall.ps1").stdout)
         # the uninstaller itself is not told to go to itself
         self.assertEqual(self.removal(), 10)
+
+
+class Proof(Folder):
+    """ "Installed" needs a line that install.ps1 writes last, with the word of this run."""
+
+    def setUp(self) -> None:
+        self.target = self.folder() / ODD
+        self.target.mkdir()
+
+    def install_ps1(self, action: str) -> None:
+        """The real install.ps1 with another Invoke-Install before its last block."""
+        script = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        last = "if (-not $LoadOnly) {"
+        self.assertEqual(script.count(last), 1)
+        stand_in = "function Invoke-Install {\n" + action + "\n}\n"
+        (self.target / "install.ps1").write_text(
+            script.replace(last, stand_in + last), encoding="utf-8-sig"
+        )
+
+    def run_it(self, word: str) -> int:
+        """In a console of its own, so that a Ctrl+C of the script reaches nothing else."""
+        (self.target / "zevs-install.result").unlink(missing_ok=True)
+        env = {name: value for name, value in os.environ.items() if name != "ZEVS_RUN"}
+        if word:
+            env["ZEVS_RUN"] = word
+        command = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+        done = subprocess.run(
+            [*command, str(self.target / "install.ps1")],
+            creationflags=subprocess.CREATE_NEW_CONSOLE,
+            env=env,
+            timeout=120,
+        )
+        return done.returncode
+
+    def result(self) -> str | None:
+        file = self.target / "zevs-install.result"
+        return file.read_text(encoding="ascii").strip() if file.exists() else None
+
+    def test_a_run_that_reaches_its_end_writes_its_word_and_code(self) -> None:
+        for code in (0, 1):
+            self.install_ps1(f"return {code}")
+            self.assertEqual(self.run_it("20300101000000123"), code)
+            self.assertEqual(self.result(), f"20300101000000123 {code}")
+
+    def test_without_a_word_nothing_is_written(self) -> None:
+        self.install_ps1("return 0")
+        self.assertEqual(self.run_it(""), 0)
+        self.assertIsNone(self.result())
+
+    def test_a_file_that_is_held_for_a_moment_is_written_all_the_same(self) -> None:
+        self.install_ps1(
+            '$file = Join-Path $Root "zevs-install.result"\n'
+            '[System.IO.File]::WriteAllText($file, "old 0")\n'
+            "$held = [powershell]::Create().AddScript({ param($f)\n"
+            '  $h = New-Object System.IO.FileStream($f, "Open", "Read", "Read")\n'
+            "  Start-Sleep -Milliseconds 1500; $h.Dispose() }).AddArgument($file)\n"
+            "[void]$held.BeginInvoke()\n"
+            "for ($n = 0; $n -lt 100; $n++) {\n"
+            '  try { [System.IO.File]::Open($file, "Open", "Write", "ReadWrite").Dispose() } catch { break }\n'
+            "  Start-Sleep -Milliseconds 20 }\n"
+            "if ($n -eq 100) { return 9 }\n"
+            "return 0"
+        )
+        self.assertEqual(self.run_it("20300101000000123"), 0)
+        self.assertEqual(self.result(), "20300101000000123 0")
+
+    def test_a_real_ctrl_c_ends_with_0_and_leaves_no_result(self) -> None:
+        self.install_ps1(
+            "Add-Type -Namespace Z -Name K -MemberDefinition '"
+            '[DllImport("kernel32.dll")] public static extern bool GenerateConsoleCtrlEvent(uint e, uint g);'
+            ' [DllImport("kernel32.dll")] public static extern bool SetConsoleCtrlHandler(System.IntPtr h, bool add);'
+            "'\n"
+            "[void][Z.K]::SetConsoleCtrlHandler([IntPtr]::Zero, $false)\n"
+            "[void][Z.K]::GenerateConsoleCtrlEvent(0, 0)\n"
+            "Start-Sleep -Seconds 60\n"
+            "return 0"
+        )
+        # the fault this is about: the exit code says success
+        self.assertEqual(self.run_it("20300101000000123"), 0)
+        self.assertIsNone(self.result())
+
+
+class After(Folder):
+    """After the restart for WSL or Docker the window names what the person has."""
+
+    def advice(self, icon: bool) -> str:
+        target = self.folder()
+        (target / "install.ps1").write_bytes((ROOT / "install.ps1").read_bytes())
+        if icon:
+            (target / "zevs-setup-start.cmd").write_text("")
+        (target / "ask.ps1").write_text(
+            '. (Join-Path $PSScriptRoot "install.ps1") -LoadOnly\n'
+            "try { Stop-ForWslRestart } catch { Write-Host $script:StopReason.Fix }\n",
+            encoding="utf-8-sig",
+        )
+        command = [POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+        done = subprocess.run(
+            [*command, str(target / "ask.ps1")],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=120,
+        )
+        return done.stdout.strip()
+
+    def test_the_icon_after_any_setup_file_else_install_zevs(self) -> None:
+        icon = "Restart the computer, then double-click the Zevs icon in the Start menu again."
+        files = "Restart the computer, then double-click 'Install Zevs' again."
+        for has_icon, expected in ((True, icon), (False, files)):
+            with self.subTest(icon=has_icon):
+                self.assertEqual(self.advice(has_icon), f"{expected} It goes on from here.")
+        # the last page of the setup file says the same
+        page = section("procedure CurPageChanged(")
+        self.assertEqual(page.count("open Zevs in the Start menu.'"), 2)
+
+    def test_every_advice_to_restart_keeps_the_words_an_older_setup_looks_for(self) -> None:
+        script = (ROOT / "install.ps1").read_text(encoding="utf-8")
+        advice = re.findall(r'"Restart the computer, then double-click ([^"]*)"', script)
+        self.assertEqual(len(advice), 4)
+        for rest in advice:
+            self.assertTrue(rest.startswith("$(Get-AgainName) again."), rest)
 
 
 class Keys(unittest.TestCase):

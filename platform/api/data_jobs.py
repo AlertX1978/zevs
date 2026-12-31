@@ -9,16 +9,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 from pathlib import Path
 from typing import Any
 
-from .catalog_ops import DiskFull, is_disk_full
+from .catalog_ops import DISK_FULL, DiskFull, is_disk_full
 from .db import Database, new_id
 from .downloader import DownloadError, DownloadRequest, run_download
 from .gaps import summarize_symbol
 
-DISK_FULL = "the disk is full: free some space and start again; what was downloaded is kept"
+LOG = logging.getLogger("data_jobs")
 
 
 class DataJobService:
@@ -33,6 +34,8 @@ class DataJobService:
         self._gate = asyncio.Semaphore(1)
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._cancel: set[str] = set()
+        # ends that a full disk did not let be saved
+        self._unwritten: dict[str, dict[str, Any]] = {}
         db.execute(
             "UPDATE data_jobs SET state='failed', message='interrupted by an API restart', "
             "finished_at=? WHERE state IN ('queued','running')",
@@ -76,7 +79,7 @@ class DataJobService:
                     error = DownloadError("cancelled")
                     error.results = results  # type: ignore[attr-defined]
                     raise error
-            self._set(
+            self._save_end(
                 job_id,
                 state="completed",
                 progress=1.0,
@@ -104,7 +107,7 @@ class DataJobService:
         """
         A job that did not finish: its result says what was stored before and what is still missing.
         """
-        self._set(
+        self._save_end(
             job_id,
             state=state,
             message=message,
@@ -112,7 +115,23 @@ class DataJobService:
             finished_at=time.time(),
         )
 
+    def _save_end(self, job_id: str, **end: Any) -> None:
+        try:
+            self._set(job_id, **end)
+        except Exception:  # most likely a full disk: kept in memory and written at the next look
+            LOG.error("the end of download job %s could not be saved", job_id, exc_info=True)
+            self._unwritten[job_id] = end
+
+    def _write_ends(self) -> None:
+        for job_id, end in list(self._unwritten.items()):
+            try:
+                self._set(job_id, **end)
+            except Exception:
+                return  # still no room: the next look tries again
+            self._unwritten.pop(job_id, None)
+
     def _public(self, row: dict[str, Any]) -> dict[str, Any]:
+        row = {**row, **self._unwritten.get(row["id"], {})}
         return {
             "id": row["id"],
             "state": row["state"],
@@ -125,10 +144,12 @@ class DataJobService:
         }
 
     def get(self, job_id: str) -> dict[str, Any] | None:
+        self._write_ends()
         row = self.db.one("SELECT * FROM data_jobs WHERE id=?", (job_id,))
         return self._public(row) if row else None
 
     def list(self, limit: int = 50) -> list[dict[str, Any]]:
+        self._write_ends()
         rows = self.db.all("SELECT * FROM data_jobs ORDER BY created_at DESC LIMIT ?", (limit,))
         return [self._public(r) for r in rows]
 
@@ -137,10 +158,13 @@ class DataJobService:
         Patch D9: ids of queued/running download jobs that write `bar_type`
         (`<SYMBOL>-<PRODUCT>.BYBIT-<interval>-LAST-EXTERNAL`; Patch D64: `-MARK-EXTERNAL` for a mark price download).
         """
+        self._write_ends()
         found = []
         for row in self.db.all(
             "SELECT id, params_json FROM data_jobs WHERE state IN ('queued','running')"
         ):
+            if row["id"] in self._unwritten:  # it has ended
+                continue
             try:
                 params = json.loads(row["params_json"])
                 product = str(params.get("product", "LINEAR")).upper()

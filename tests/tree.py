@@ -25,6 +25,7 @@ SKIP_FILES = {
     "zevs-install.state",
     "zevs-install.wsl",
     "zevs-install.folder",
+    "zevs-install.result",
     "zevs-update.log",
     ".git",
 }

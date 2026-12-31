@@ -562,6 +562,9 @@ class TestConnectionTest(SettingsBase):
             10005: "permission_denied",
             10010: "ip_not_allowed",
             10002: "timestamp_out_of_window",
+            10009: "region_restricted",
+            10024: "compliance_restricted",
+            110132: "product_not_available",
             33004: "api_key_expired",
             99999: "bybit_error",
         }
@@ -581,6 +584,124 @@ class TestConnectionTest(SettingsBase):
                 (False, expected, ret_code),
             )
         self.assertEqual(len(rec.requests), len(cases))
+
+    def test_a_key_of_a_regional_site_gets_a_clear_answer(self) -> None:
+        rec = self.make_with()
+        service = self.env.app.state.platform.settings
+
+        def answer(environment: str, ret_code: int) -> str:
+            rec.responder = lambda req: httpx.Response(
+                200, json={"retCode": ret_code, "retMsg": f"nope {KEY}", "result": {}}
+            )
+            service._test_times.clear()
+            r = self.c.post(f"/api/settings/keys/{environment}/test", headers=self.env.mh)
+            self.assertNotIn(KEY, r.text)
+            self.assertNotIn(SECRET, r.text)
+            return r.json()["error"]["message"]
+
+        self.env.put_keys("testnet")
+        self.env.put_keys("mainnet", confirm_phrase=PHRASE)
+        for environment, host in (
+            ("mainnet", "api.bybit.com"),
+            ("testnet", "api-testnet.bybit.com"),
+        ):
+            message = answer(environment, 10003)
+            self.assertIn(
+                f"Bybit does not know this key at {host}. If you opened your account on a regional "
+                "Bybit site (for example bybit.eu, bybit.kz or bybit.tr), Zevs cannot trade with it "
+                "yet. Otherwise check that the key is for mainnet or testnet, as chosen.",
+                message,
+            )
+            self.assertIn("nope", message)  # Bybit's own words, not cut off
+        self.assertIn("region", answer("mainnet", 10009))
+        self.assertIn("compliance", answer("mainnet", 10024))
+        self.assertIn("not available in your region", answer("mainnet", 110132))
+        message = answer("mainnet", 10010)
+        self.assertIn("other IP addresses", message)
+        self.assertIn("third-party app", message)
+
+    def test_an_unauthorized_answer_is_about_the_key(self) -> None:
+        # Bybit's error page, HTTP 401: "Need to use the correct key to access"; often without a body
+        rec = self.make_with()
+        self.env.put_keys("mainnet", confirm_phrase=PHRASE)
+        service = self.env.app.state.platform.settings
+        for response in (
+            httpx.Response(401),
+            httpx.Response(401, text="<html>"),
+            httpx.Response(401, json={"message": "Unauthorized"}),
+        ):
+            rec.responder = lambda req, response=response: response
+            service._test_times.clear()
+            r = self.c.post("/api/settings/keys/mainnet/test", headers=self.env.mh)
+            error = r.json()["error"]
+            self.assertEqual(error["code"], "invalid_api_key")
+            self.assertIn("does not know this key at api.bybit.com", error["message"])
+            self.assertIn("mainnet or testnet, as chosen. (HTTP 401)", error["message"])
+
+    def test_a_bybit_that_cannot_say_does_not_blame_the_keys(self) -> None:
+        rec = self.make_with()
+        self.env.put_keys("testnet")
+        service = self.env.app.state.platform.settings
+        for response, code in (
+            (httpx.Response(502, json={"message": "Bad gateway"}), "bad_response"),
+            (httpx.Response(403, json={"message": "Forbidden"}), "http_error"),
+            (httpx.Response(200, json={"retCode": 10018, "retMsg": "IP limit"}), "rate_limited"),
+            (httpx.Response(200, json={"retCode": 10000}), "exchange_unavailable"),
+        ):
+            rec.responder = lambda req, response=response: response
+            service._test_times.clear()
+            r = self.c.post("/api/settings/keys/testnet/test", headers=self.env.mh)
+            self.assertEqual(r.json()["error"]["code"], code)
+
+    def test_an_answer_about_replaced_keys_is_not_kept_for_the_new_ones(self) -> None:
+        rec = self.make_with()
+        self.env.put_keys("testnet")
+
+        def replaced_meanwhile(req: httpx.Request) -> httpx.Response:
+            self.env.app.state.platform.settings.put_keys("testnet", KEY[::-1], SECRET[::-1])
+            return httpx.Response(200, json={"retCode": 10003, "retMsg": "nope"})
+
+        rec.responder = replaced_meanwhile
+        r = self.c.post("/api/settings/keys/testnet/test", headers=self.env.mh)
+        self.assertFalse(r.json()["ok"])
+        self.assertIsNone(self.c.get("/api/settings").json()["keys"]["testnet"]["tested"])
+
+    def test_a_failed_check_changes_nothing_under_a_running_strategy(self) -> None:
+        rec = self.make_with()
+        sid = self.c.post(
+            "/api/strategies",
+            json={"name": "EMA", "graph": golden_graph("ema_cross")},
+            headers=self.env.mh,
+        ).json()["id"]
+        self.env.put_keys("testnet")
+        self.env.set_mode("testnet")
+        self.env.publish_node_status(key_pairs={"demo": False, "testnet": True, "mainnet": False})
+        r = self.c.post(
+            "/api/deployments",
+            json={
+                "strategy_id": sid,
+                "risk": {"max_order_notional": 500, "max_position_qty": 0.02},
+            },
+            headers=self.env.mh,
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+        state = self.env.app.state.platform
+        before = (state.settings.require_store().get("testnet"), self.env.settings_doc())
+        running = state.deployments.active()
+        responders = (
+            lambda req: httpx.Response(200, json={"retCode": 10003, "retMsg": "nope"}),
+            lambda req: httpx.ConnectError("no route"),
+            lambda req: httpx.ReadTimeout("slow"),
+        )
+        for responder in responders:
+            rec.responder = responder
+            state.settings._test_times.clear()
+            r = self.c.post("/api/settings/keys/testnet/test", headers=self.env.mh)
+            self.assertFalse(r.json()["ok"])
+        self.assertEqual(
+            (state.settings.require_store().get("testnet"), self.env.settings_doc()), before
+        )
+        self.assertEqual(state.deployments.active(), running)
 
     def test_transport_problems_are_reported_without_the_key(self) -> None:
         rec = self.make_with()

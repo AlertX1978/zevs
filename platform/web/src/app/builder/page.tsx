@@ -44,6 +44,7 @@ import { useToast } from "@/components/Providers";
 import { Alert, Badge, PageHead, Spinner, Tabs } from "@/components/ui";
 import { ResizablePanel, limitPanel, useElementWidth, useResizablePanel } from "@/components/ResizablePanel";
 import { fitPanels, maxInContainer } from "@/lib/resizable";
+import { wireLayout } from "@/lib/wire-layout";
 import { CodeView } from "@/components/CodeView";
 import { StrategyNode, type SNode } from "@/components/builder/StrategyNode";
 import { DND_TYPE, Palette } from "@/components/builder/Palette";
@@ -330,9 +331,24 @@ function Editor({ strategyId, strategyName, version, catalog, instruments, draft
     setEdges((es) => es.filter((e) => e.source !== id && e.target !== id));
   };
 
+  // positions only, from the blocks as drawn: sizes and port places are what the wires are routed by
   const relayout = () => {
-    const r = fromGraph(toGraph(name, nodes, edges), defs, true);
-    setNodes((ns) => ns.map((n) => ({ ...n, position: r.nodes.find((x) => x.id === n.id)?.position ?? n.position })));
+    const boxes = nodes.map((n) => {
+      const drawn = flow.getInternalNode(n.id);
+      const ports = (list: { id?: string | null; y: number; height: number }[] | null | undefined) =>
+        Object.fromEntries((list ?? []).map((h) => [h.id ?? "", h.y + h.height / 2]));
+      return {
+        id: n.id,
+        w: drawn?.measured.width ?? NODE_W,
+        h: drawn?.measured.height ?? NODE_H,
+        inY: ports(drawn?.internals.handleBounds?.target),
+        outY: ports(drawn?.internals.handleBounds?.source),
+      };
+    });
+    const wires = edges.map((e) => ({ source: e.source, sourcePort: e.sourceHandle ?? "", target: e.target, targetPort: e.targetHandle ?? "" }));
+    const { positions, hidden } = wireLayout(boxes, wires);
+    setNodes((ns) => ns.map((n) => ({ ...n, position: positions.get(n.id) ?? n.position })));
+    if (hidden > 0) toast.info(`${hidden} wire${hidden === 1 ? " still runs" : "s still run"} behind a block: this graph is too tangled to show every wire.`);
     requestAnimationFrame(() => flow.fitView({ padding: 0.2, duration: 300 }));
   };
 

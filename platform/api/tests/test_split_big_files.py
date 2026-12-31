@@ -477,7 +477,7 @@ class TestMemory(unittest.TestCase):
     """
 
     CHILD = """
-import resource, sys
+import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from platform_api import catalog_ops
@@ -496,7 +496,9 @@ with catalog_ops.write_lock(root):
     else:
         bars = None
         assert catalog_ops.merge_bars(root, catalog, bt, hole) == 1000
-        print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)
+        # VmHWM: the peak of this process alone (ru_maxrss starts at the peak of the process that started it)
+        status = Path("/proc/self/status").read_text()
+        print(int(status.split("VmHWM:")[1].split()[0]) // 1024)
 """
 
     def test_a_year_old_file_is_filled_in_little_memory(self) -> None:

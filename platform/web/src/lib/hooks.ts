@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, isAbort } from "./api";
 
 export interface PollState<T> {
@@ -93,4 +93,17 @@ export function useDebounced<T>(value: T, ms: number): T {
     return () => clearTimeout(id);
   }, [value, ms]);
   return v;
+}
+
+/** below this width the columns of a page go below each other (the same query as in globals.css) */
+const NARROW_WINDOW = "(max-width: 899.98px)";
+
+function onNarrowWindow(change: () => void) {
+  const query = window.matchMedia(NARROW_WINDOW);
+  query.addEventListener("change", change);
+  return () => query.removeEventListener("change", change);
+}
+
+export function useNarrowWindow(): boolean {
+  return useSyncExternalStore(onNarrowWindow, () => window.matchMedia(NARROW_WINDOW).matches, () => false);
 }

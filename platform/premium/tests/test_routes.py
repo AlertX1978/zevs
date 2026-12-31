@@ -97,7 +97,9 @@ class Routes(unittest.TestCase):
             mock.patch.object(premium_routes, "PREMIUM", self.premium),
             mock.patch.object(premium_routes, "INBOX", self.inbox),
         ):
-            self.env = helpers.logged_in_env(engine="multi")
+            # the second node, for real money, only where a test asks about it
+            mainnet = self._testMethodName.endswith("_without_a_row")
+            self.env = helpers.logged_in_env(engine="multi", mainnet=mainnet)
         self.addCleanup(self.env.close)
         self.client = self.env.client
 
@@ -393,6 +395,34 @@ class Routes(unittest.TestCase):
         reply = self.post("restart", {"strategies_seen": True, "seen_ids": named})
         self.assertEqual(reply.status_code, 200, reply.text)
         self.assertEqual(launcher.read_current(self.premium)[0], folder)
+
+    def test_the_question_names_a_strategy_that_runs_without_a_row(self) -> None:
+        self.ready()
+        deployment = self.deploy()
+        self.env.app.state.platform.db.execute("DELETE FROM deployments")
+        record = {"id": deployment, "instrument_id": BTC, "state": "loaded"}
+        self.env.publish_node_status(engine="multi", deployments=[record])
+        reply = self.post("restart")
+        self.assertEqual(reply.status_code, 409, reply.text)
+        (named,) = reply.json()["running"]
+        self.assertEqual((named["id"], named["real_money"]), (deployment, False))
+        self.assertIn("EMA", named["name"])
+        self.assertEqual(self.status()["running"], [named])
+        # without its file no name is known: it says so, with the coin
+        for path in self.env.app.state.platform.deployments.dir.glob(f"active/{deployment}*"):
+            path.unlink()
+        reply = self.post("remove")
+        self.assertEqual(reply.status_code, 409, reply.text)
+        self.assertEqual(
+            [r["name"] for r in reply.json()["running"]],
+            ["a strategy without a name on BTCUSDT"],
+        )
+        # on the node for real money a strategy that nothing is known about counts as real money
+        self.env.publish_node_status(engine="multi", deployments=[])
+        self.env.publish_mainnet_status(environment="mainnet", deployments=[record])
+        self.assertEqual([r["real_money"] for r in self.status()["running"]], [True])
+        reply = self.post("restart", {"strategies_seen": True, "seen_ids": [deployment]})
+        self.assertEqual(reply.status_code, 200, reply.text)
 
     def test_a_running_strategy_says_whether_it_uses_a_trained_model(self) -> None:
         self.ready()

@@ -41,15 +41,37 @@ MAX_RESPONSE_BYTES = 256 * 1024
 
 # Bybit v5 retCode -> (our error code, human hint). https://bybit-exchange.github.io/docs/v5/error
 RET_CODES: dict[int, tuple[str, str]] = {
+    10000: ("exchange_unavailable", "Bybit did not answer in time; try again later"),
     10002: ("timestamp_out_of_window", "the server clock differs too much from Bybit's"),
-    10003: ("invalid_api_key", "Bybit does not know this API key for this environment"),
+    # also what a key of a regional Bybit site is expected to get (Bybit's text names no regions)
+    10003: (
+        "invalid_api_key",
+        "Bybit does not know this key at {host}. If you opened your account on a regional Bybit "
+        "site (for example bybit.eu, bybit.kz or bybit.tr), Zevs cannot trade with it yet. "
+        "Otherwise check that the key is for mainnet or testnet, as chosen.",
+    ),
     10004: ("invalid_signature", "the API secret does not match the API key"),
     10005: ("permission_denied", "the API key lacks the permission for this request"),
     10006: ("rate_limited", "Bybit rate limit hit; try again in a minute"),
     10007: ("invalid_api_key", "the API key was not accepted"),
-    10010: ("ip_not_allowed", "the API key is restricted to other IP addresses"),
+    10009: (
+        "region_restricted",
+        "Bybit says its service is restricted in your region. Zevs uses Bybit's international "
+        "address only.",
+    ),
+    10010: (
+        "ip_not_allowed",
+        "the API key is restricted to other IP addresses. A key made for a third-party app on a "
+        "regional Bybit site (for example bybit.eu) can also get this answer",
+    ),
     10016: ("exchange_unavailable", "Bybit reports a server error; try again later"),
+    10018: ("rate_limited", "Bybit rate limit hit; try again in a minute"),
+    10024: (
+        "compliance_restricted",
+        "Bybit refused this under its compliance rules. Ask Bybit what your account may do.",
+    ),
     33004: ("api_key_expired", "the API key has expired"),
+    110132: ("product_not_available", "Bybit says this product is not available in your region."),
 }
 
 
@@ -98,7 +120,7 @@ def parse_wallet_balance(body: dict[str, Any]) -> dict[str, Any]:
 
 
 def _failure(code: str, message: str, **extra: Any) -> dict[str, Any]:
-    return {"ok": False, "error": {"code": code, "message": message[:300], **extra}}
+    return {"ok": False, "error": {"code": code, "message": message[:500], **extra}}
 
 
 async def check_keys(
@@ -152,25 +174,31 @@ async def check_keys(
         body = response.json()
     except ValueError:
         body = None
-    if response.status_code in (401, 403) and not isinstance(body, dict):
+    host = base.removeprefix("https://")
+    ret_code = body.get("retCode") if isinstance(body, dict) else None
+    if response.status_code == 401 and ret_code is None:
+        # Bybit's error page: "Need to use the correct key to access"; the body can be empty
+        code, hint = RET_CODES[10003]
+        return _failure(code, f"{hint.replace('{host}', host)} (HTTP 401)", http_status=401)
+    if response.status_code == 403 and ret_code is None:
         return _failure(
             "http_error",
             f"Bybit answered HTTP {response.status_code}",
             http_status=response.status_code,
         )
-    if not isinstance(body, dict):
+    if ret_code is None:  # no answer of Bybit's API: it says nothing about the keys
         return _failure(
             "bad_response",
             f"unexpected response (HTTP {response.status_code})",
             http_status=response.status_code,
         )
-    ret_code = body.get("retCode")
     if ret_code != 0:
         code, hint = RET_CODES.get(
             ret_code if isinstance(ret_code, int) else -1,
             ("bybit_error", "Bybit rejected the request"),
         )
-        detail = scrub(str(body.get("retMsg") or ""), api_key, api_secret)
+        hint = hint.replace("{host}", host)
+        detail = scrub(str(body.get("retMsg") or ""), api_key, api_secret)[:150]
         return _failure(code, f"{hint} ({detail})" if detail else hint, ret_code=ret_code)
     result = parse_wallet_balance(body)
     return {"ok": True, "latency_ms": latency_ms, **result}

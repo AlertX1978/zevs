@@ -6,6 +6,8 @@ import { api } from "@/lib/api";
 import { fmtNum, timeAgo } from "@/lib/format";
 import {
   EXCHANGE_RULE,
+  KEYS_ACCOUNTS_LINE,
+  KEYS_CHECK_LINE,
   MAINNET_PHRASE,
   MODE_LABEL,
   activeMode,
@@ -80,6 +82,9 @@ function KeyForm({ env, onClose, onSaved }: { env: KeyEnvironment; onClose: () =
 
   return (
     <form id={formId} className="key-form" onSubmit={submit} autoComplete="off">
+      <p className="dim" style={{ margin: 0, fontSize: 12.5 }}>
+        {KEYS_ACCOUNTS_LINE}
+      </p>
       <SecretInput label="API key" hint={EXCHANGE_RULE} value={apiKey} onChange={setApiKey} error={f.keyMessage} disabled={busy} />
       <SecretInput label="API secret" hint="Write-only: it is never shown again, by anyone." value={apiSecret} onChange={setApiSecret} error={f.secretMessage} disabled={busy} />
       <PasswordInput value={password} onChange={setPassword} inputRef={pwRef} disabled={busy} error={error?.kind === "password" ? error.message : null} />
@@ -115,7 +120,7 @@ function KeyForm({ env, onClose, onSaved }: { env: KeyEnvironment; onClose: () =
           Cancel
         </button>
         <span className="dim" style={{ fontSize: 11.5 }}>
-          Encrypted at rest. If {MODE_LABEL[env]} is the active mode the node restarts.
+          Encrypted at rest. If {MODE_LABEL[env]} is the active mode the node restarts. {KEYS_CHECK_LINE}
         </span>
       </div>
     </form>
@@ -214,6 +219,8 @@ function ExchangeKeyBlock({ env, settings }: { env: KeyEnvironment; settings: Se
   const [testRes, setTestRes] = useState<KeyTestResponse | null>(null);
   const [testErr, setTestErr] = useState<MappedError | null>(null);
   const [saved, setSaved] = useState<KeySaveResponse | null>(null);
+  const [savedUnchecked, setSavedUnchecked] = useState(false);
+  const checkNo = useRef(0); // an answer about keys that were replaced or deleted meanwhile is dropped
 
   const two = twoNodeState(deployments, settings);
   // Patch D62b: with a second node the real-money deployments live on it; any active order-placing deployment of this environment blocks
@@ -223,18 +230,30 @@ function ExchangeKeyBlock({ env, settings }: { env: KeyEnvironment; settings: Se
   const tested = describeTested(key.tested, (t) => timeAgo(t));
   const live = isActive && !two.twoNodes ? settings.exchange_account : null; // with a second node this field is the demo node's reading, not the mainnet node's
 
-  async function runTest() {
-    setTesting(true);
-    setTestErr(null);
+  function dropCheck() {
+    checkNo.current += 1;
+    setTesting(false);
     setTestRes(null);
+    setTestErr(null);
+    setSavedUnchecked(false);
+  }
+
+  // the button, and by itself right after a save. It only reads: the stored keys stay whatever the answer is.
+  async function runTest(afterSave = false) {
+    dropCheck();
+    const mine = checkNo.current;
+    setTesting(true);
     try {
-      setTestRes(await api.post<KeyTestResponse>(`/settings/keys/${env}/test`));
+      const answer = await api.post<KeyTestResponse>(`/settings/keys/${env}/test`);
+      if (mine !== checkNo.current) return;
+      setTestRes(answer);
       refreshSettings();
     } catch (e) {
+      if (mine !== checkNo.current) return;
       setTestErr(toMapped(e));
-    } finally {
-      setTesting(false);
+      setSavedUnchecked(afterSave);
     }
+    setTesting(false);
   }
 
   const result = testRes ? describeKeyTest(testRes) : null;
@@ -256,7 +275,7 @@ function ExchangeKeyBlock({ env, settings }: { env: KeyEnvironment; settings: Se
         <dd className="mono">{describeKey(key, (t) => timeAgo(t))}</dd>
         <dt>Last test</dt>
         <dd>
-          {tested.ok === null ? <Badge>never tested</Badge> : <Badge kind={tested.ok ? "ok" : "bad"}>{tested.text}</Badge>}
+          {tested.ok === null ? <Badge>{tested.text}</Badge> : <Badge kind={tested.ok ? "ok" : "bad"}>{tested.text}</Badge>}
         </dd>
       </dl>
       {key.source === "env" && (
@@ -275,7 +294,7 @@ function ExchangeKeyBlock({ env, settings }: { env: KeyEnvironment; settings: Se
         <button className={`btn ${key.set ? "" : "primary"}`} disabled={editing || !storeOk || blocked} aria-expanded={editing} onClick={() => { setEditing(true); setSaved(null); }}>
           {key.set ? "Replace keys…" : "Set keys…"}
         </button>
-        <button className="btn" disabled={testing || key.source !== "store" || !storeOk} onClick={runTest} title={key.source === "store" ? "One signed read-only balance request to Bybit" : "Only stored keys can be tested"}>
+        <button className="btn" disabled={testing || key.source !== "store" || !storeOk} onClick={() => runTest()} title={key.source === "store" ? "One signed read-only balance request to Bybit" : "Only stored keys can be tested"}>
           {testing && <span className="spinner" />}
           Test connection
         </button>
@@ -303,16 +322,15 @@ function ExchangeKeyBlock({ env, settings }: { env: KeyEnvironment; settings: Se
           onSaved={(r) => {
             setEditing(false);
             setSaved(r);
-            setTestRes(null);
-            setTestErr(null);
             refreshSettings();
+            void runTest(true);
           }}
         />
       )}
 
       {result && testRes && (
-        <Alert kind={result.ok ? "ok" : "bad"}>
-          <b>{result.ok ? "Connection OK" : "Test failed"}</b>
+        <Alert kind={result.kind}>
+          <b>{result.title}</b>
           {result.lines.map((l) => (
             <div key={l} className="mono" style={{ fontSize: 12 }}>
               {l}
@@ -320,6 +338,7 @@ function ExchangeKeyBlock({ env, settings }: { env: KeyEnvironment; settings: Se
           ))}
         </Alert>
       )}
+      {savedUnchecked && <Alert kind="warn">The keys are saved and were not checked. Press Test connection.</Alert>}
       {testErr && <ErrorNote error={testErr} />}
 
       {live && (
@@ -367,8 +386,7 @@ function ExchangeKeyBlock({ env, settings }: { env: KeyEnvironment; settings: Se
           onClose={() => setDeleting(false)}
           onDone={() => {
             setDeleting(false);
-            setTestRes(null);
-            setTestErr(null);
+            dropCheck();
             setSaved(null);
             refreshSettings();
           }}
@@ -391,7 +409,7 @@ export function KeysCard({ settings }: { settings: SettingsDoc }) {
             The demo node holds no exchange keys. A key pair that only exists as a fallback in the .env file shows as not set here. Keys saved here are not affected.
           </p>
         )}
-        <div className="grid" style={{ alignItems: "start", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+        <div className="grid" style={{ alignItems: "start", gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))" }}>
           <ExchangeKeyBlock env="testnet" settings={settings} />
           <ExchangeKeyBlock env="mainnet" settings={settings} />
         </div>

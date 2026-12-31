@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { StatusProvider, useAuth, usePlatformStatus, useRequireAuth } from "./Providers";
 import { BrandMark, Spinner } from "./ui";
 import { ResizablePanel, useResizablePanel } from "./ResizablePanel";
@@ -127,6 +127,17 @@ function Frame({ children }: { children: ReactNode }) {
   const { logout } = useAuth();
   const toast = useToast();
   const rail = useResizablePanel("shell.rail", { def: 212, min: 180, maxPx: 360 });
+  // narrow window: the side menu is a bar and the pages are behind "Menu" (globals.css). Open for this page only, so
+  // that going to another page closes it
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  if (openOn !== null && openOn !== pathname) setOpenOn(null); // left by another link or the back button
+  const menuOpen = openOn === pathname;
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const onMenuKey = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || !menuOpen) return;
+    setOpenOn(null);
+    menuButton.current?.focus();
+  };
   return (
     <div className="app" style={{ ["--rail-w" as string]: `${rail.width}px` }}>
       <div className="banner-slot">
@@ -135,7 +146,7 @@ function Frame({ children }: { children: ReactNode }) {
         <PremiumLine />
       </div>
       <ResizablePanel panel={rail} edge="right" label="navigation sidebar">
-      <aside className="rail">
+      <aside className={`rail${menuOpen ? " open" : ""}`} onKeyDown={onMenuKey}>
         <div className="brand">
           <BrandMark />
           <div>
@@ -143,9 +154,12 @@ function Frame({ children }: { children: ReactNode }) {
             <div className="brand-sub">STRATEGY LAB AND TRADER</div>
           </div>
         </div>
-        <nav className="nav" aria-label="Main">
+        <button ref={menuButton} type="button" className="btn menu-button" aria-expanded={menuOpen} aria-controls="main-nav" onClick={() => setOpenOn(menuOpen ? null : pathname)}>
+          <span aria-hidden="true">{menuOpen ? "✕" : "☰"}</span> Menu
+        </button>
+        <nav className="nav" id="main-nav" aria-label="Main">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className={pathname === n.href || pathname.startsWith(n.href + "/") ? "active" : ""}>
+            <Link key={n.href} href={n.href} onClick={() => setOpenOn(null)} className={pathname === n.href || pathname.startsWith(n.href + "/") ? "active" : ""}>
               <span className="idx">{navNumber(n.href)}</span>
               {n.label}
             </Link>

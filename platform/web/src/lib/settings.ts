@@ -520,12 +520,26 @@ export interface TestedLike {
 export function describeTested(t: TestedLike | null | undefined, fmtTime: (epochSeconds: number) => string): { ok: boolean | null; text: string } {
   if (!t) return { ok: null, text: "never tested" };
   const when = t.checked_at ? ` · ${fmtTime(t.checked_at)}` : "";
+  if (!t.ok && KEYS_NOT_JUDGED.has(t.error_code ?? "")) return { ok: null, text: `last test got no answer about the keys: ${t.error_code}${when}` };
   return t.ok ? { ok: true, text: `last test OK${when}` } : { ok: false, text: `last test failed: ${t.error_code ?? "error"}${when}` };
 }
 
-/** Lines to show after "Test connection" (exchange). */
-export function describeKeyTest(r: KeyTestResponse): { ok: boolean; lines: string[] } {
-  if (!r.ok) return { ok: false, lines: [`${r.error.code}: ${r.error.message}`] };
+/** The one line beside the key fields: regional Bybit sites are not supported. */
+export const KEYS_ACCOUNTS_LINE = "Works with accounts from bybit.com.";
+
+/** Beside the save button: saving asks Bybit once by itself. */
+export const KEYS_CHECK_LINE = "After saving, Zevs checks the keys with one read-only request to Bybit.";
+
+/** Answers that judge nothing about the keys: Bybit was not reached, or could not say. */
+const KEYS_NOT_JUDGED = new Set(["timeout", "connection_error", "exchange_unavailable", "rate_limited", "bad_response", "http_error", "unexpected_redirect", "timestamp_out_of_window"]);
+
+/** What to show after "Test connection" (exchange). */
+export function describeKeyTest(r: KeyTestResponse): { ok: boolean; kind: "ok" | "warn" | "bad"; title: string; lines: string[] } {
+  if (!r.ok) {
+    const lines = [`${r.error.code}: ${r.error.message}`];
+    if (!KEYS_NOT_JUDGED.has(r.error.code)) return { ok: false, kind: "bad", title: "Test failed", lines };
+    return { ok: false, kind: "warn", title: "Not checked", lines: [...lines, "This says nothing about your keys."] };
+  }
   const lines: string[] = [];
   const cur = r.currency ?? "USD";
   const head: string[] = [];
@@ -540,7 +554,7 @@ export function describeKeyTest(r: KeyTestResponse): { ok: boolean; lines: strin
     if (r.usdt.available_to_withdraw) u.push(`available ${r.usdt.available_to_withdraw}`);
     if (u.length) lines.push(`USDT: ${u.join(" · ")}`);
   }
-  return { ok: true, lines };
+  return { ok: true, kind: "ok", title: "Connection OK", lines };
 }
 
 // --------------------------------------------------------- market data (second candles)

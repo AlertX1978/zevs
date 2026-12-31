@@ -375,16 +375,16 @@ function DeploymentCard({
             <span className="dim">None reported{cur.environment !== "demo" && node.key_pairs && !node.key_pairs[cur.environment] ? " (no API keys for this environment: positions are not reconciled)" : ""}.</span>
           ) : (
             <div className="tbl-wrap">
-              <table className="tbl">
+              <table className="tbl stack">
                 <thead><tr><th>Instrument</th><th>Side</th><th className="num">Qty</th><th className="num">Entry</th><th className="num">uPnL</th></tr></thead>
                 <tbody>
                   {mine.map((p) => (
                     <tr key={p.position_id}>
                       <td className="mono">{p.instrument_id}</td>
-                      <td className={p.side ? `side-${p.side.toLowerCase()}` : ""}>{p.side}</td>
-                      <td className="num">{p.quantity}</td>
-                      <td className="num">{p.avg_px_open ?? "—"}</td>
-                      <td className="num">{p.unrealized_pnl ? `${p.unrealized_pnl.amount} ${p.unrealized_pnl.currency}` : "—"}</td>
+                      <td data-label="Side" className={p.side ? `side-${p.side.toLowerCase()}` : ""}>{p.side}</td>
+                      <td data-label="Qty" className="num">{p.quantity}</td>
+                      <td data-label="Entry" className="num">{p.avg_px_open ?? "—"}</td>
+                      <td data-label="uPnL" className="num">{p.unrealized_pnl ? `${p.unrealized_pnl.amount} ${p.unrealized_pnl.currency}` : "—"}</td>
                     </tr>
                   ))}
                 </tbody>

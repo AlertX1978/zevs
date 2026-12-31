@@ -378,7 +378,8 @@ def build(
     print(
         f"{len(files)} files of {archive.name} and {len(OWN)} of the setup, listed by the compiler"
     )
-    scan.check([archive, out])
+    if not scan.check([archive, out]) and not test:
+        print("NOT SCANNED: do not sign or publish these files.")
     own = scan.digest(out)
     if not test:
         sums.write_bytes(sums_with(listed, out.name, own).encode("ascii"))

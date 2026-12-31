@@ -6,6 +6,7 @@ import "react-grid-layout/css/styles.css";
 import { describeError } from "@/lib/api";
 import { toggleCollapsed, useCollapsedSet } from "@/lib/collapse-hooks";
 import { INDICATORS_KIND, KIND_META, NARROW_PX, GRID_COLS, ROW_HEIGHT, isChart, kindOf, ownsCell, panelFit, stackedItems, toGridItems, type AnyPanel, type GridItem, type PanelConfig } from "@/lib/layout";
+import { useNarrowWindow } from "@/lib/hooks";
 import {
   TAB_INFO_KINDS,
   canAddTab,
@@ -235,10 +236,11 @@ export function StrategyGrid({
     const el = containerRef.current;
     if (el && el.offsetWidth > 0 && Math.abs(el.offsetWidth - width) <= 2) setWidthKnown(true);
   }, [widthKnown, width, containerRef]);
+  const wholeDeployments = useNarrowWindow();
   const items = useMemo(() => {
-    const list = toGridItems({ ...view, panels: shownPanels }, { editing, folded: collapsedIds, measured }).map((it) => ({ ...it, i: keyPrefix + it.i }));
+    const list = toGridItems({ ...view, panels: shownPanels }, { editing, folded: collapsedIds, measured, wholeDeployments }).map((it) => ({ ...it, i: keyPrefix + it.i }));
     return narrow ? stackedItems(list) : list;
-  }, [view, shownPanels, keyPrefix, editing, collapsedIds, measured, narrow]);
+  }, [view, shownPanels, keyPrefix, editing, collapsedIds, measured, narrow, wholeDeployments]);
 
   const controlsFor = (p: AnyPanel): PanelControls => ({
     editing,
@@ -375,7 +377,7 @@ export function StrategyGrid({
                         <button className="btn sm danger no-drag" aria-label={`Remove ${KIND_META[p.kind].label}`} data-testid="panel-remove" onClick={() => edit((s) => tabRemove(s, p.id), true)}>Remove</button>
                       </div>
                     )}
-                    <Measure measureKey={keyPrefix + p.id} active={folded || panelFit(p)} natural={false} fill={ownsCell(p) && !folded} onRows={onRows}>
+                    <Measure measureKey={keyPrefix + p.id} active={folded || panelFit(p) || (wholeDeployments && kindOf(p) === "deployments")} natural={false} fill={ownsCell(p) && !folded} onRows={onRows}>
                       {renderPanel(p, controlsFor(p))}
                     </Measure>
                   </div>

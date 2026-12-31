@@ -415,6 +415,8 @@ export interface ShownView {
   measured: ReadonlyMap<string, number>;
   /** the default view: a chart card keeps its natural height (as the page always drew it), whatever its stored height */
   naturalCharts?: boolean;
+  /** a narrow window: the deployments card is as high as its rows, so no Stop or Kill button waits inside a scrolling box */
+  wholeDeployments?: boolean;
 }
 
 /** The grid rows that give a block (a card with 7 px of cell padding above and below) a visible height of at least `px`. */
@@ -430,6 +432,7 @@ export function shownHeight(p: AnyPanel, view: ShownView): number {
   const measured = view.measured.get(p.id);
   if (view.folded.has(p.id)) return Math.min(p.h, Math.max(FIT_MIN_ROWS, measured ?? FOLDED_FALLBACK_ROWS));
   if (view.naturalCharts && !view.editing && isChart(p) && measured !== undefined) return Math.max(FIT_MIN_ROWS, measured); // not capped: the card grows with its content
+  if (view.wholeDeployments && !view.editing && kindOf(p) === "deployments" && measured) return Math.max(FIT_MIN_ROWS, measured);
   if (view.editing || !panelFit(p) || measured === undefined) return p.h;
   if (measured === 0) return 0; // it draws nothing: no room, and the blocks below move up
   return Math.min(p.h, Math.max(FIT_MIN_ROWS, measured));

@@ -37,6 +37,7 @@ from .catalog_ops import (
     merge_bars,
     open_catalog,
     prepare_splits,
+    require_free_space,
     restore_recoveries,
     write_lock,
 )
@@ -333,6 +334,7 @@ def write_symbol(
     The parts of a big old file that has to be split are written before the write lock is taken.
     """
 
+    require_free_space(catalog_path)
     ready: dict[str, Any] = {}
     try:
         prepare_splits(catalog_path, bar_type_str, bars, ready)

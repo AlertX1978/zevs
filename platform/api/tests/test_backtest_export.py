@@ -10,11 +10,15 @@ from __future__ import annotations
 
 import ast
 import copy
+import errno
 import json
 import re
+import shutil
 import unittest
+from collections import namedtuple
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from platform_api import backtest_export
 from platform_api.backtests import valid_trace
@@ -320,6 +324,47 @@ class TestStoredTrace(Base):
             {**good, "snapshots": [1]},
         ):
             self.assertFalse(valid_trace(bad))
+
+
+class TestStoringOnAFullDisk(Base):
+    """
+    The API keeps each result and trace a second time: that copy must not take the last free space.
+    """
+
+    PAD = "x" * (6 * 1024 * 1024)
+
+    def big_run(self) -> str:
+        job_id = self.finish()
+        results = self.env.config.jobs_dir / "results"
+        for name in (f"{job_id}.json", f"{job_id}.trace.json"):
+            doc = json.loads((results / name).read_text())
+            (results / name).write_text(json.dumps({**doc, "pad": self.PAD}))
+        return job_id
+
+    def look(self, job_id: str) -> list[str]:
+        r = self.c.get(f"/api/backtests/{job_id}", headers=self.env.mh)
+        self.assertEqual((r.status_code, r.json()["state"]), (200, "completed"), r.text)
+        store = self.env.config.data_dir / "backtests"
+        return sorted(p.name for p in store.iterdir()) if store.exists() else []
+
+    def test_nothing_is_copied_when_too_little_is_free(self) -> None:
+        job_id = self.big_run()
+        usage = namedtuple("Usage", "total used free")(10**12, 0, 55 * 1024**2)
+        with mock.patch.object(shutil, "disk_usage", return_value=usage):
+            self.assertEqual(self.look(job_id), [])
+
+    def test_a_copy_that_fails_half_way_leaves_no_file(self) -> None:
+        job_id = self.big_run()
+        real = Path.write_text
+
+        def write_text(path: Path, text: str, *args: Any, **kw: Any) -> int:
+            if path.name.endswith(".tmp") and len(text) > len(self.PAD):
+                real(path, text[: len(text) // 2])
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real(path, text, *args, **kw)
+
+        with mock.patch.object(Path, "write_text", write_text):
+            self.assertEqual(self.look(job_id), [])
 
 
 class TestExportRoute(Base):

@@ -35,6 +35,7 @@ Without `JOB_UID` (unit tests, development) the child simply runs as the current
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import re
@@ -62,6 +63,9 @@ MAX_JOB_BYTES = 2 * 1024 * 1024
 MAX_FILE_BYTES = 128 * 1024 * 1024  # RLIMIT_FSIZE per file written by the child
 MAX_RESULT_BYTES = 32 * 1024 * 1024  # what the worker is willing to read back and republish
 RESULT_RETENTION_SECS = int(os.environ.get("RESULT_RETENTION_SECS", str(14 * 86400)))
+# stays free for Flatten and Kill (as FREE_SPACE_EXTRA of the API)
+KEEP_FREE = 50 * 1024**2
+DISK_FULL = "the disk is full: free some space and run the backtest again"
 POLL_SECS = 1.0
 JOB_POLL_SECS = 0.05  # how often a running job is looked at (memory, cancel, time)
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
@@ -84,9 +88,16 @@ def ensure_dirs(root: Path = JOBS_DIR) -> None:
 
 
 def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    text = json.dumps(payload, separators=(",", ":"))
+    if len(text) > 64 * 1024 and shutil.disk_usage(path.parent).free < len(text) + KEEP_FREE:
+        raise OSError(errno.ENOSPC, "too little free space")
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(payload, separators=(",", ":")))
-    os.replace(tmp, path)
+    try:
+        tmp.write_text(text)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)  # half a file must not take the last free space
+        raise
 
 
 # ---- privilege handling -------------------------------------------------------------------------
@@ -375,6 +386,7 @@ def process_job(
     """
     job_id = job_file.stem
     result_path = root / "results" / f"{job_id}.json"
+    trace_path = root / "results" / f"{job_id}.trace.json"
     if not JOB_ID_RE.fullmatch(job_id):
         job_file.unlink(missing_ok=True)
         return "rejected"
@@ -494,17 +506,21 @@ def process_job(
                     else None
                 )
                 if trace is not None:  # before the result, which is what the API waits for
-                    write_json_atomic(root / "results" / f"{job_id}.trace.json", trace)
+                    try:
+                        write_json_atomic(trace_path, trace)
+                    except OSError as exc:  # the result is worth more than its trace
+                        print(f"job {job_id}: no trace stored: {exc}", flush=True)
                 write_json_atomic(result_path, result)  # re-serialised parsed data, not a copy
                 final_state = str(result["status"])
             else:
                 write_json_atomic(result_path, _no_result_document(work, returncode))
                 final_state = "failed"
     except Exception as exc:  # never let one job take the worker down
-        write_json_atomic(
-            result_path,
-            {"status": "failed", "error": f"worker error: {type(exc).__name__}: {exc}"[:300]},
-        )
+        error = f"worker error: {type(exc).__name__}: {exc}"[:300]
+        if getattr(exc, "errno", None) == errno.ENOSPC:
+            error = DISK_FULL
+        trace_path.unlink(missing_ok=True)
+        write_json_atomic(result_path, {"status": "failed", "error": error})
         final_state = "failed"
     finally:
         kill_job_user_processes()

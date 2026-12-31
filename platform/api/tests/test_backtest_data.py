@@ -249,6 +249,19 @@ class TestParts(unittest.TestCase):
         self.assertEqual(self.stored(), list(range(1600)))
 
     def test_a_year_never_holds_the_api_loop(self) -> None:
+        # in a process of its own: a memory clean-up of a long test run holds every thread up for as long as
+        # the objects of the whole run are many
+        if os.environ.get("ZEVS_LOOP_CHILD") != "1":
+            child = subprocess.run(
+                [sys.executable, "-m", "unittest", self.id()],
+                env={**os.environ, "ZEVS_LOOP_CHILD": "1"},
+                capture_output=True,
+                text=True,
+                timeout=900,
+            )
+            sys.stderr.write(child.stderr)
+            self.assertEqual(child.returncode, 0, child.stderr[-2000:])
+            return
         longest = 0.0
 
         async def instrument(product: str, symbol: str) -> Any:

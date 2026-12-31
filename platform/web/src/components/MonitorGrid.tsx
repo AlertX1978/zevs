@@ -47,6 +47,7 @@ import {
   type GridItem,
   type SavedLayout,
 } from "@/lib/layout";
+import { useNarrowWindow } from "@/lib/hooks";
 import { createLayout, deleteLayout, listLayouts, updateLayout } from "@/lib/layouts-api";
 import { loadHidden, safeStorage, saveHidden, setHidden, type HiddenLate } from "@/lib/late-kinds";
 import { freeCompactor } from "@/lib/grid-compactors";
@@ -368,10 +369,11 @@ export function MonitorGrid({
     if (el && el.offsetWidth > 0 && Math.abs(el.offsetWidth - width) <= 2) setWidthKnown(true);
   }, [widthKnown, width, containerRef]);
   const naturalCharts = defaultView === true;
+  const wholeDeployments = useNarrowWindow();
   const items = useMemo(() => {
-    const list = toGridItems({ ...shown, panels: shownPanels }, { editing, folded: collapsedIds, measured, naturalCharts }).map((it) => ({ ...it, i: keyPrefix + it.i }));
+    const list = toGridItems({ ...shown, panels: shownPanels }, { editing, folded: collapsedIds, measured, naturalCharts, wholeDeployments }).map((it) => ({ ...it, i: keyPrefix + it.i }));
     return narrow ? stackedItems(list) : list;
-  }, [shown, shownPanels, keyPrefix, editing, collapsedIds, measured, narrow, naturalCharts]);
+  }, [shown, shownPanels, keyPrefix, editing, collapsedIds, measured, narrow, naturalCharts, wholeDeployments]);
   const hiddenCount = shown.panels.filter((p) => !isShown(p)).length;
   const controlsFor = (p: AnyPanel, fill: boolean): PanelControls => ({
     editing,
@@ -530,7 +532,7 @@ export function MonitorGrid({
                         <button className="btn sm danger no-drag" aria-label={`Remove ${KIND_META[p.kind].label}`} data-testid="panel-remove" onClick={() => removeFromGrid(p)}>Remove</button>
                       </div>
                     )}
-                    <Measure measureKey={keyPrefix + p.id} active={folded || panelFit(p) || (defaultView && isChart(p))} natural={defaultView && isChart(p) && !folded} fill={ownsCell(p) && !folded} onRows={onRows}>
+                    <Measure measureKey={keyPrefix + p.id} active={folded || panelFit(p) || (defaultView && isChart(p)) || (wholeDeployments && kindOf(p) === "deployments")} natural={defaultView && isChart(p) && !folded} fill={ownsCell(p) && !folded} onRows={onRows}>
                       {renderPanel(p, controlsFor(p, !defaultView))}
                     </Measure>
                   </div>

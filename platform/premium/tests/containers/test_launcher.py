@@ -168,6 +168,10 @@ class GoingBack(DockerTest):
         self.stack.behave("broken")
         self.stack.current("broken", 2)
         self.stack.wait_runs(name, "broken")
+        for _ in range(20):  # the launcher deletes the note at its next look
+            if self.stack.note() is None:
+                break
+            time.sleep(0.3)
         self.assertIsNone(self.stack.note())
 
     def test_two_restarts_of_the_container_change_nothing(self):
@@ -344,7 +348,9 @@ class LabAndTools(DockerTest):
             "import http.server, os, sys\n"
             "import netrules\n"
             "port = int(sys.argv[sys.argv.index('--port') + 1])\n"
-            "print('bridge', port, netrules.NAME, len(os.environ['MCP_BRIDGE_TOKEN']), flush=True)\n"
+            "size = len(os.environ['MCP_BRIDGE_TOKEN'])\n"
+            # one write: both bridges use the same log, and print() would mix their lines
+            "os.write(1, f'bridge {port} {netrules.NAME} {size}\\n'.encode())\n"
             "class H(http.server.BaseHTTPRequestHandler):\n"
             "    def do_GET(self):\n"
             "        self.send_response(200); self.send_header('Content-Length', '0')\n"

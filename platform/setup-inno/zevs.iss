@@ -198,7 +198,7 @@ var
 begin
   Names := '|.env|docker-compose.override.yml|docker-compose.override.yaml|compose.override.yml|'
     + 'compose.override.yaml|zevs-install.log|zevs-install.state|zevs-install.folder|zevs-install.wsl|'
-    + 'zevs-update.log|desktop.ini|';
+    + 'zevs-update.log|zevs-install.result|desktop.ini|';
   Result := Pos('|' + Lowercase(Name) + '|', Names) > 0;
 end;
 
@@ -859,21 +859,26 @@ var
   Lines: TArrayOfString;
   Before, I, Code: Integer;
   Running: Boolean;
+  Token: String;
 begin
   Before := LogLines(Folder, Lines);
+  // a log that cannot be read now may be readable later: its old lines are not of this run
+  if (Before = 0) and FileExists(Folder + '\zevs-install.log') then Before := 2147483647;
   WizardForm.StatusLabel.Caption := 'The black window asks its questions. Answer there.';
   WizardForm.FilenameLabel.Caption := 'When it says so, press a key in that window.';
   Outcome := 'failed';
   What := '';
   Fix := '';
-  if not Exec(ExpandConstant('{cmd}'), '/d /c .\zevs-setup-run.cmd', Folder, SW_SHOWNORMAL,
+  Token := GetDateTimeString('yyyymmddhhnnss', #0, #0) + IntToStr(Random(1000000));
+  if not Exec(ExpandConstant('{cmd}'), '/d /c .\zevs-setup-run.cmd ' + Token, Folder, SW_SHOWNORMAL,
     ewWaitUntilTerminated, Code) then
   begin
     What := 'The installer could not be started: ' + SysErrorMessage(Code);
     exit;
   end;
   Log('install.ps1 ended with ' + IntToStr(Code));
-  if Code = 0 then
+  // PowerShell ends with 0 after Ctrl+C too: installed only with the line that this run wrote last
+  if (Code = 0) and (FirstLine(Folder + '\zevs-install.result') = Token + ' 0') then
   begin
     Outcome := 'done';
     exit;

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -19,6 +20,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
+from . import catalog_ops
 from .compiler.registry import INSTRUMENT_ID_RE, STRATEGY_INTERVALS, bar_type_for
 from .db import Database, new_id
 from .instruments_sync import market_max_qty
@@ -234,9 +236,19 @@ def validate_market(instrument_id: str | None, interval: str | None) -> tuple[st
 
 
 def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    text = json.dumps(payload, separators=(",", ":"))
+    if (
+        len(text) > 1024**2
+        and shutil.disk_usage(path.parent).free < len(text) + catalog_ops.FREE_SPACE_EXTRA
+    ):
+        raise catalog_ops.DiskFull(catalog_ops.DISK_FULL)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(payload, separators=(",", ":")))
-    os.replace(tmp, path)
+    try:
+        tmp.write_text(text)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def valid_trace(doc: Any) -> bool:

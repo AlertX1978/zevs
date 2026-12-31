@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -23,6 +24,9 @@ from zevs_premium import launcher
 
 from . import manifest as manifest_lib
 from .compiler import kronos
+from .deployments import _short_coin
+
+LOG = logging.getLogger("premium_routes")
 
 PREMIUM = Path("/premium")
 INBOX = Path("/premium-inbox")
@@ -174,8 +178,39 @@ def register_premium_routes(
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             return False  # a graph that cannot be read
 
-    def running(st: Any) -> list[dict[str, Any]]:
-        return [
+    def without_row(service: Any, item: dict[str, Any], status: dict[str, Any]) -> dict[str, Any]:
+        """A strategy the node runs that has no row in the list: what its file and the node say."""
+        try:
+            doc = service._unlisted_manifest(item["id"]) or {}
+        except (OSError, ValueError):
+            doc = {}  # a file that cannot be read
+        strategy = doc.get("strategy") or {}
+        name = doc.get("label") or strategy.get("name")
+        if not name:
+            coins = ", ".join(_short_coin(i) for i in item["instrument_ids"])
+            name = "a strategy without a name" + (f" on {coins}" if coins else "")
+        return {
+            "id": item["id"],
+            "name": name,
+            # what nothing says about counts as real money on the node for real money
+            "real_money": (doc.get("environment") or status.get("environment")) == "mainnet"
+            and bool(strategy.get("places_orders", True))
+            and not doc.get("dry_run"),
+            "trained_model": False,
+        }
+
+    async def running_without_row(st: Any) -> list[dict[str, Any]]:
+        found = []
+        for service in services(st):
+            try:
+                status = await asyncio.wait_for(read_node_status(st, service.node), NODE_WAIT)
+                found += [without_row(service, item, status) for item in service.unlisted(status)]
+            except Exception:  # the question is asked in any case, never an error instead of it
+                LOG.warning("what else the %s node runs is not known", service.node, exc_info=True)
+        return found
+
+    async def running(st: Any) -> list[dict[str, Any]]:
+        listed = [
             {
                 "id": str(row["id"]),
                 "name": row["label"],
@@ -187,6 +222,7 @@ def register_premium_routes(
             for service in services(st)
             for row in service.active()
         ]
+        return listed + await running_without_row(st)
 
     def searches(st: Any) -> int:
         return autopilot_running(st) if autopilot_running else 0
@@ -215,7 +251,7 @@ def register_premium_routes(
     async def may_restart(st: Any, seen: bool, seen_ids: list[str] | None) -> None:
         if in_flight[0] or await kill_under_way(st):
             raise _refused(409, "busy", "A deployment is being started or stopped. Try again.")
-        found = running(st)
+        found = await running(st)
         unnamed = any(row["id"] not in (seen_ids or []) for row in found)
         if found and (not seen or unnamed):
             raise _refused(
@@ -292,7 +328,7 @@ def register_premium_routes(
         status.pop("ignored", None)
         status.pop("updated_at", None)
         status.get("connection", {}).pop("state_sha256", None)
-        return status | {"running": running(st), "autopilot_running": searches(st)}
+        return status | {"running": await running(st), "autopilot_running": searches(st)}
 
     @app.post("/api/premium/connect")
     async def premium_connect(

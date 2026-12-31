@@ -125,7 +125,7 @@ export function PaperCard({ settings }: { settings: SettingsDoc }) {
   return (
     <SettingsCard name="paper" title="Demo (paper) account" attention={!!p.account && !p.account.epoch_matches} actions={demoActive ? <Badge kind="info">selected mode</Badge> : <Badge>not the selected mode</Badge>}>
       <div className="col gap-12">
-        <div className="grid" style={{ alignItems: "start", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))" }}>
+        <div className="grid" style={{ alignItems: "start", gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))" }}>
           <div className="col gap-12">
             <div className="grid c2" style={{ gap: 10 }}>
               <Field label={`Starting balance (${p.currency})`} hint={`${p.limits.min_balance}–${p.limits.max_balance.toLocaleString("en-US")}`}>

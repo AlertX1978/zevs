@@ -287,7 +287,7 @@ export function MarketDataCard() {
         <p className="dim" style={{ margin: 0, fontSize: 11.5 }}>
           Under each checkbox: bars written since the recorder started · time of the last bar (UTC).
         </p>
-        <div className="grid" style={{ alignItems: "start", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))" }}>
+        <div className="grid" style={{ alignItems: "start", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))" }}>
           <Field label="Retention (days)" hint={`${doc.retention.min}–${doc.retention.max}, default ${doc.retention.default}`}>
             <input
               className={`input mono${retentionCheck.message ? " invalid" : ""}`}

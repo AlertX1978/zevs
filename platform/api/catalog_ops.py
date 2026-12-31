@@ -52,6 +52,7 @@ NEEDS_SPACE_TO_REPAIR = (
     "Your candles are safe, but Zevs needs free space to put them back. "
     "Free some space, then restart Zevs."
 )
+DISK_FULL = "the disk is full: free some space and start again; what was downloaded is kept"
 # identifier -> (signature of the series' parquet files, row count). The signature is the files'
 # paths, sizes and mtimes (NOT the covered intervals: healing a hole inside unchanged coverage
 # rewrites files without changing the intervals and must invalidate the count).
@@ -203,7 +204,24 @@ class DiskFull(OSError):
 
 
 def is_disk_full(exc: BaseException) -> bool:
-    return getattr(exc, "errno", None) == errno.ENOSPC or "No space left" in str(exc)
+    return (
+        getattr(exc, "errno", None) == errno.ENOSPC
+        or "No space left" in str(exc)
+        or "disk is full" in str(exc)  # SQLite
+    )
+
+
+def require_free_space(catalog_path: Path | str) -> None:
+    """
+    Before anything new is written: `FREE_SPACE_EXTRA` stays free, so that Flatten and Kill can always write.
+    When the free space cannot be found out the write goes on.
+    """
+    try:
+        free = shutil.disk_usage(catalog_path).free
+    except OSError:
+        return
+    if free < FREE_SPACE_EXTRA:
+        raise DiskFull(DISK_FULL)
 
 
 def require_space(catalog_path: Path | str, files: list[Path], margin: int | None = None) -> None:

@@ -5,6 +5,7 @@ Sandbox (restricted builtins/imports), catalog round trip, and the job lifecycle
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import shutil
@@ -12,7 +13,9 @@ import tempfile
 import threading
 import time
 import unittest
+from collections import namedtuple
 from pathlib import Path
+from unittest import mock
 
 from platform_worker import fixtures, runner, sandbox, worker
 
@@ -207,6 +210,56 @@ class TestWorkerLifecycle(unittest.TestCase):
         env = worker._child_env(Path("/tmp/x"))
         self.assertNotIn("BYBIT_API_KEY", env)
         self.assertFalse(any("KEY" in k or "SECRET" in k or "TOKEN" in k for k in env))
+
+    # ---- a result must not fill the disk (Flatten and Kill need room to write) -----------------
+    BIG = "x" * (6 * 1024 * 1024)
+    FULL = "the disk is full: free some space and run the backtest again"
+
+    def run_big(self, job_id: str) -> str:
+        path = self.submit(job_id, MINIMAL_OK, code_origin="compiled")
+        result = {"status": "completed", "summary": {}, "pad": self.BIG}
+        with (
+            mock.patch.object(worker, "_read_child_result", lambda _: result),
+            mock.patch.object(worker, "_read_child_trace", lambda _: {"pad": self.BIG}),
+        ):
+            return self.run_job(path)
+
+    def files(self) -> list[str]:
+        return sorted(p.name for p in (self.root / "results").iterdir())
+
+    def test_a_big_result_is_not_written_when_too_little_is_free(self) -> None:
+        usage = namedtuple("Usage", "total used free")(10**12, 0, 20 * 1024**2)
+        with mock.patch.object(worker.shutil, "disk_usage", return_value=usage):
+            state = self.run_big("job-nospace-1")
+        self.assertEqual(state, "failed")
+        self.assertEqual(self.files(), ["job-nospace-1.json"])
+        self.assertEqual(self.result("job-nospace-1"), {"status": "failed", "error": self.FULL})
+
+    def half_write(
+        self, part: str
+    ):  # the disk fills while the file whose name has `part` is written
+        real = Path.write_text
+
+        def write_text(path: Path, text: str, *args: object, **kw: object) -> int:
+            if part in path.name and len(text) > len(self.BIG):
+                real(path, text[: len(text) // 2])
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real(path, text, *args, **kw)
+
+        return mock.patch.object(Path, "write_text", write_text)
+
+    def test_a_write_that_fails_half_way_leaves_no_file(self) -> None:
+        with self.half_write("job-half-1.json.tmp"):
+            state = self.run_big("job-half-1")
+        self.assertEqual(state, "failed")
+        self.assertEqual(self.files(), ["job-half-1.json"])
+        self.assertEqual(self.result("job-half-1")["error"], self.FULL)
+
+    def test_a_trace_that_cannot_be_written_does_not_cost_the_result(self) -> None:
+        with self.half_write("trace.json.tmp"):
+            state = self.run_big("job-notrace-1")
+        self.assertEqual(state, "completed")
+        self.assertEqual(self.files(), ["job-notrace-1.json"])
 
     # ---- a hostile child cannot make the worker publish forged or dangerous data ---------------
     def run_evil(self, mode: str, job_id: str) -> tuple[str, dict]:

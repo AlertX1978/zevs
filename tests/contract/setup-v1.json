@@ -23,6 +23,8 @@
     "zevs-install.log",
     "zevs-install.state",
     "zevs-install.folder",
+    "zevs-install.result",
+    "ZEVS_RUN",
     "$Root = ",
     "$StateFile = ",
     "$OwnLabel = "

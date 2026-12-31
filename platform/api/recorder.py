@@ -257,10 +257,14 @@ class Recorder:
                 self.last_error = f"{bar_type}: {type(first).__name__}: {first}"[:300]
                 return None
             try:
+                if isinstance(first, catalog_ops.DiskFull):
+                    raise  # no damage: a repair would read every file under the lock, again and again
                 catalog_ops.repair_series(catalog_dir, bar_type)
                 result = downloader.write_symbol(catalog_dir, instrument, bar_type, bars)
             except Exception as exc:  # keep the buffer and retry on the next flush
                 message = f"{type(exc).__name__}: {exc}"[:300]
+                if isinstance(exc, catalog_ops.DiskFull):
+                    message = str(exc)
                 self.last_error = f"{bar_type}: {message}"
                 LOG.error("flush failed again for %s after the repair: %s", bar_type, exc)
                 entry = self.failing.setdefault(bar_type, {"since": time.time()})

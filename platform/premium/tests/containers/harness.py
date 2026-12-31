@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 PREMIUM_SRC = HERE.parents[1] / "zevs_premium"
 STANDIN = HERE / "standin"
 API_IMAGE = os.environ.get("ZPE2E_API_IMAGE", "zpe2e-free-api:base")
-VERSION = "1.1.0"
+VERSION = (HERE.parents[3] / "VERSION").read_text(encoding="ascii").strip()
 HARDENED = [
     "--pull",
     "never",
