@@ -27,9 +27,13 @@ TradingView Lightweight Charts(TM). Copyright (c) 2023 TradingView, Inc. <https:
 
 ## Pictures of the README
 
-`docs/img/banner.png` and `docs/img/video.png` show pictures of this project's video and logo; the machine in them was
-made with AI for this project. Their lettering is drawn with the fonts Bricolage Grotesque and Hanken Grotesk (SIL
-Open Font License 1.1); no font file is in them.
+`docs/img/banner.png` shows pictures of this project's video and logo; the machine in it was made with AI for this
+project. Its lettering is drawn with the fonts Bricolage Grotesque and Hanken Grotesk (SIL Open Font License 1.1); no
+font file is in it.
+
+`docs/img/kronos-film.png` shows four scenes of this project's Kronos film; the film and its pictures were made with AI
+for this project. Its lettering, that of the scenes included, is drawn with the fonts Bricolage Grotesque, Hanken
+Grotesk and IBM Plex Mono (SIL Open Font License 1.1); no font file is in it.
 
 `docs/img/tutorial.png` shows this project's own screen and logo; no machine made with AI is in it. Its lettering,
 that of the screen included, is drawn with the fonts Bricolage Grotesque, Hanken Grotesk and IBM Plex Mono (SIL Open

@@ -56,10 +56,10 @@ class TestRelease(unittest.TestCase):
         # the page holds two videos; every YouTube link is one of these two addresses
         self.assertEqual(
             set(re.findall(r"https://(?:www\.)?youtu[^\"\s)]+", readme)),
-            {"https://youtube.com/shorts/vFQjDuAoDJ8", "https://youtu.be/N-UM-kSzGoI"},
+            {"https://youtu.be/buqxJjeG3Ko", "https://youtu.be/N-UM-kSzGoI"},
         )
         self.assertNotIn(".mp4", readme)
-        self.assertIn("Watch the video on YouTube (1 minute 32 seconds)", readme)
+        self.assertIn("Watch the Kronos film on YouTube (1 minute)", readme)
         self.assertIn("Tutorial: build your first strategy (4 minutes 42 seconds)", readme)
 
 

@@ -21,11 +21,11 @@ Bybit history and trades them on a paper or real account.</p>
 <a href="#help">Help</a>
 </p>
 
-<p align="center"><a href="https://youtube.com/shorts/vFQjDuAoDJ8"><img src="docs/img/video.png" width="100%"
-alt="Video about Zevs with four of its scenes and a play button. Opens YouTube."></a></p>
+<p align="center"><a href="https://youtu.be/buqxJjeG3Ko"><img src="docs/img/kronos-film.png" width="100%"
+alt="The Kronos film: four of its scenes and a play button. Opens YouTube."></a></p>
 
-<p align="center"><a href="https://youtube.com/shorts/vFQjDuAoDJ8">Watch the video on YouTube (1 minute 32 seconds)</a>.
-The video also shows functions of the Premium version.</p>
+<p align="center"><a href="https://youtu.be/buqxJjeG3Ko">Watch the Kronos film on YouTube (1 minute)</a>.
+Kronos forecasts are free. Training your own Kronos is part of the Premium version. Film, voice and music made with AI.</p>
 
 <p align="center"><a href="https://youtu.be/N-UM-kSzGoI"><img src="docs/img/tutorial.png" width="100%"
 alt="Tutorial video: your first strategy, built from blocks in Zevs, with a play button. Opens YouTube."></a></p>
