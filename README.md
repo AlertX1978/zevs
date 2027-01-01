@@ -33,6 +33,10 @@ alt="Tutorial video: your first strategy, built from blocks in Zevs, with a play
 <p align="center"><a href="https://youtu.be/N-UM-kSzGoI">Tutorial: build your first strategy (4 minutes 42 seconds)</a>.
 It uses only the free version and paper money. The strategy is an example, not advice.</p>
 
+<p align="center"><b>Trying Zevs?</b> Give it a star ⭐ so other traders can find it, and tell us how it goes:
+<a href="https://github.com/alertx1978/zevs/discussions/categories/q-a">ask a question</a> or
+<a href="https://github.com/alertx1978/zevs/discussions/categories/show-and-tell">show your first backtest</a>.</p>
+
 ## Read this first
 
 > [!WARNING]
@@ -244,6 +248,7 @@ removed. If you keep the data, keep the file `.env` too.
 
 ## Help
 
+- Have a question? Ask it in [Discussions](https://github.com/alertx1978/zevs/discussions). No question is too small.
 - See what is running: `docker compose ps`
 - Read the log of a part, for example the web API: `docker compose logs platform-api`
 - The installer writes what it did to `zevs-install.log`.
