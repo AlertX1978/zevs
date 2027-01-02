@@ -53,12 +53,15 @@ class TestRelease(unittest.TestCase):
         pictures = re.findall(r'src="(docs/img/[^"]+)"', readme)
         self.assertGreater(len(pictures), 10)
         self.assertEqual([p for p in pictures if p not in names], [])
-        # the page holds two videos; every YouTube link is one of these two or our channel
+        # the page shows two videos and links two lessons; every YouTube link is one of these
+        # four or our channel
         self.assertEqual(
             set(re.findall(r"https://(?:www\.)?youtu[^\"\s)]+", readme)),
             {
                 "https://youtu.be/buqxJjeG3Ko",
                 "https://youtu.be/N-UM-kSzGoI",
+                "https://youtu.be/ZboXPKov52M",
+                "https://youtu.be/uo_24mQBm4w",
                 "https://www.youtube.com/@zevsapp",
             },
         )

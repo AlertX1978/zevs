@@ -105,6 +105,8 @@ Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader
 
 ## Install
 
+Video: [Install Zevs on Windows](https://youtu.be/ZboXPKov52M) (4 minutes 22 seconds). It shows Windows.
+
 **Windows: one setup file**
 
 1. Download `Zevs-Setup-<version>.exe` from the [Releases page](https://github.com/alertx1978/zevs/releases) or from the
@@ -169,6 +171,8 @@ Start menu, or double-click **Reset Zevs password.cmd** in the folder of Zevs. O
 Exchange keys, strategies and open positions stay. You can always close a position on Bybit itself.
 
 ## Your first strategy
+
+Video: [Build your first strategy](https://youtu.be/N-UM-kSzGoI) (4 minutes 42 seconds).
 
 This strategy buys when a fast average of the price crosses above a slow one.
 
@@ -265,6 +269,8 @@ removed. If you keep the data, keep the file `.env` too.
 ## Premium version
 
 The Premium version adds four things. Premium is sold at https://zevs.app. It needs Zevs 1.1.0 or newer.
+
+Video: [Zevs Premium](https://youtu.be/uo_24mQBm4w) (5 minutes 20 seconds).
 
 | | Function | What it does |
 |---|---|---|

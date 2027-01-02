@@ -70,5 +70,31 @@ class TestThePagesForReaders(unittest.TestCase):
                 self.assertNotRegex(drawing, r"https?://|url\(|<script|<image", path.name)
 
 
+# The lessons on YouTube: the words of the link, its address and how long the video is.
+INSTALL_LESSON = "[Install Zevs on Windows](https://youtu.be/ZboXPKov52M) (4 minutes 22 seconds). It shows Windows."
+FIRST_LESSON = "[Build your first strategy](https://youtu.be/N-UM-kSzGoI) (4 minutes 42 seconds)."
+PREMIUM_LESSON = "[Zevs Premium](https://youtu.be/uo_24mQBm4w) (5 minutes 20 seconds)."
+
+
+def section(heading: str) -> str:
+    return prose("README.md").split(f"\n## {heading}\n")[1].split("\n## ")[0]
+
+
+class TestTheVideoLessons(unittest.TestCase):
+    def test_the_install_part_starts_with_its_lesson(self) -> None:
+        part = section("Install")
+        self.assertIn(f"Video: {INSTALL_LESSON}\n", part)
+        self.assertLess(part.index(INSTALL_LESSON), part.index("**Windows: one setup file**"))
+
+    def test_the_other_two_parts_have_their_lesson(self) -> None:
+        self.assertIn(f"Video: {FIRST_LESSON}\n", section("Your first strategy"))
+        self.assertIn(f"Video: {PREMIUM_LESSON}\n", section("Premium version"))
+
+    def test_the_special_cases_page_has_the_install_lesson_at_its_top(self) -> None:
+        top = prose("docs/INSTALL.md").split("\n## ")[0]
+        self.assertIn("](../README.md#install)", top)
+        self.assertIn(f"Video: {INSTALL_LESSON}\n", top)
+
+
 if __name__ == "__main__":
     unittest.main()
