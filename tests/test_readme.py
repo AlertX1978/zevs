@@ -71,7 +71,7 @@ class TestThePagesForReaders(unittest.TestCase):
 
 
 # The lessons on YouTube: the words of the link, its address and how long the video is.
-INSTALL_LESSON = "[Install Zevs on Windows](https://youtu.be/ZboXPKov52M) (4 minutes 22 seconds). It shows Windows."
+INSTALL_LESSON = "[Install Zevs on Windows](https://youtu.be/ZboXPKov52M) (4 minutes 22 seconds)."
 FIRST_LESSON = "[Build your first strategy](https://youtu.be/N-UM-kSzGoI) (4 minutes 42 seconds)."
 PREMIUM_LESSON = "[Zevs Premium](https://youtu.be/uo_24mQBm4w) (5 minutes 20 seconds)."
 
@@ -87,7 +87,10 @@ class TestTheVideoLessons(unittest.TestCase):
         self.assertLess(part.index(INSTALL_LESSON), part.index("**Windows: one setup file**"))
 
     def test_the_other_two_parts_have_their_lesson(self) -> None:
-        self.assertIn(f"Video: {FIRST_LESSON}\n", section("Your first strategy"))
+        first = section("Your first strategy")
+        self.assertIn(f"Video: {FIRST_LESSON}\n", first)
+        # the lesson builds another strategy than the steps of this page
+        self.assertIn("It builds a simpler strategy", first)
         self.assertIn(f"Video: {PREMIUM_LESSON}\n", section("Premium version"))
 
     def test_the_special_cases_page_has_the_install_lesson_at_its_top(self) -> None:

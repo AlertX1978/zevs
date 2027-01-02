@@ -105,7 +105,7 @@ Zevs uses the [NautilusTrader](https://github.com/nautechsystems/nautilus_trader
 
 ## Install
 
-Video: [Install Zevs on Windows](https://youtu.be/ZboXPKov52M) (4 minutes 22 seconds). It shows Windows.
+Video: [Install Zevs on Windows](https://youtu.be/ZboXPKov52M) (4 minutes 22 seconds).
 
 **Windows: one setup file**
 
@@ -173,6 +173,7 @@ Exchange keys, strategies and open positions stay. You can always close a positi
 ## Your first strategy
 
 Video: [Build your first strategy](https://youtu.be/N-UM-kSzGoI) (4 minutes 42 seconds).
+It builds a simpler strategy, which buys when the price crosses above one average. The steps below use two averages.
 
 This strategy buys when a fast average of the price crosses above a slow one.
 

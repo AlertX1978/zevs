@@ -2,7 +2,7 @@
 
 The normal steps are in the [README](../README.md#install). This page holds what most people do not need.
 
-Video: [Install Zevs on Windows](https://youtu.be/ZboXPKov52M) (4 minutes 22 seconds). It shows Windows.
+Video: [Install Zevs on Windows](https://youtu.be/ZboXPKov52M) (4 minutes 22 seconds).
 
 ## The setup file for Windows
 
