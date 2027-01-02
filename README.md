@@ -33,7 +33,10 @@ alt="Tutorial video: your first strategy, built from blocks in Zevs, with a play
 <p align="center"><a href="https://youtu.be/N-UM-kSzGoI">Tutorial: build your first strategy (4 minutes 42 seconds)</a>.
 It uses only the free version and paper money. The strategy is an example, not advice.</p>
 
-<p align="center">More short videos: <a href="https://www.instagram.com/zevs_app/">Zevs on Instagram</a>.</p>
+<p align="center">Follow Zevs: <a href="https://www.youtube.com/@zevsapp">YouTube</a> ·
+<a href="https://x.com/ZevsApp">X</a> ·
+<a href="https://www.threads.com/@zevs_app">Threads</a> ·
+<a href="https://www.instagram.com/zevs_app/">Instagram</a></p>
 
 <p align="center"><b>Trying Zevs?</b> Give it a star ⭐ so other traders can find it, and tell us how it goes:
 <a href="https://github.com/alertx1978/zevs/discussions/categories/q-a">ask a question</a> or
