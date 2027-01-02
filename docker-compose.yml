@@ -48,8 +48,8 @@ services:
       context: .
       dockerfile: docker/platform-api.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ghcr.io/alertx1978/zevs-api:1.1.3
+        ZEVS_VERSION: "1.1.4"
+    image: ghcr.io/alertx1978/zevs-api:1.1.4
     user: "0:0"
     command:
       - sh
@@ -140,8 +140,8 @@ services:
       context: .
       dockerfile: docker/node.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ghcr.io/alertx1978/zevs-node:1.1.3
+        ZEVS_VERSION: "1.1.4"
+    image: ghcr.io/alertx1978/zevs-node:1.1.4
     working_dir: /app
     # supervisor.py runs run_node.py as a child and restarts it (SIGTERM, 40 s, then SIGKILL) when
     # the platform publishes a new deployment manifest; it also publishes the read-only node status.
@@ -257,8 +257,8 @@ services:
       context: .
       dockerfile: docker/node.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ghcr.io/alertx1978/zevs-node:1.1.3
+        ZEVS_VERSION: "1.1.4"
+    image: ghcr.io/alertx1978/zevs-node:1.1.4
     working_dir: /app
     command: ["python", "-u", "/app/supervisor.py"]
     user: "10001:10001"
@@ -347,8 +347,8 @@ services:
       context: .
       dockerfile: docker/dashboard.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ghcr.io/alertx1978/zevs-dashboard:1.1.3
+        ZEVS_VERSION: "1.1.4"
+    image: ghcr.io/alertx1978/zevs-dashboard:1.1.4
     environment:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
@@ -404,8 +404,8 @@ services:
       context: .
       dockerfile: docker/dashboard.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ghcr.io/alertx1978/zevs-dashboard:1.1.3
+        ZEVS_VERSION: "1.1.4"
+    image: ghcr.io/alertx1978/zevs-dashboard:1.1.4
     environment:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
@@ -459,8 +459,8 @@ services:
       context: .
       dockerfile: docker/platform-api.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ghcr.io/alertx1978/zevs-api:1.1.3
+        ZEVS_VERSION: "1.1.4"
+    image: ghcr.io/alertx1978/zevs-api:1.1.4
     # the launcher runs the API of the installed Premium package, or else the API of this image
     command: ["python", "-m", "zevs_premium.launcher", "api"]
     environment:
@@ -560,8 +560,8 @@ services:
       context: .
       dockerfile: docker/platform-web.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ghcr.io/alertx1978/zevs-web:1.1.3
+        ZEVS_VERSION: "1.1.4"
+    image: ghcr.io/alertx1978/zevs-web:1.1.4
     # start.sh serves the page of the same version as the API runs
     command: ["sh", "/usr/local/bin/zevs-start.sh"]
     volumes:
@@ -602,8 +602,8 @@ services:
       context: .
       dockerfile: docker/backtester.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ghcr.io/alertx1978/zevs-backtester:1.1.3
+        ZEVS_VERSION: "1.1.4"
+    image: ghcr.io/alertx1978/zevs-backtester:1.1.4
     network_mode: none
     # Starts as root ONLY to be able to switch users: the worker runs with effective uid 10001 (owner
     # of /jobs) and starts every job as uid/gid 10002, which cannot write or list /jobs (see
@@ -663,8 +663,8 @@ services:
       context: .
       dockerfile: docker/platform-api.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ghcr.io/alertx1978/zevs-api:1.1.3
+        ZEVS_VERSION: "1.1.4"
+    image: ghcr.io/alertx1978/zevs-api:1.1.4
     command: ["python", "-u", "-m", "platform_api.recorder"]
     environment:
       REDIS_HOST: redis
@@ -713,8 +713,8 @@ services:
       context: .
       dockerfile: docker/forecaster.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.1.3}
+        ZEVS_VERSION: "1.1.4"
+    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.1.4}
     environment:
       FORECASTER_MODEL_DIR: /models
       # Patch D61: `fast` (its own numbers, one fixed thread per forecast, worker processes) or `exact` (the 5.2a
@@ -769,8 +769,8 @@ services:
       context: .
       dockerfile: docker/forecaster.Dockerfile
       args:
-        ZEVS_VERSION: "1.1.3"
-    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.1.3}
+        ZEVS_VERSION: "1.1.4"
+    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.1.4}
     command: ["python", "-m", "forecaster.download_models"]
     environment:
       FORECASTER_MODEL_DIR: /models
@@ -795,7 +795,7 @@ services:
 
   premium-agent:
     <<: *premium
-    image: ghcr.io/alertx1978/zevs-api:1.1.3
+    image: ghcr.io/alertx1978/zevs-api:1.1.4
     command: ["python", "-m", "zevs_premium.agent"]
     environment:
       # behind a company proxy; the api also asks zevs.app for a new version, without a proxy
@@ -819,7 +819,7 @@ services:
 
   premium-lab:
     <<: *premium
-    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.1.3}
+    image: ${FORECASTER_IMAGE:-ghcr.io/alertx1978/zevs-forecaster:1.1.4}
     command: ["python", "-m", "zevs_premium.launcher", "lab"]
     environment:
       KRONOS_LAB_DIR: /lab
@@ -850,7 +850,7 @@ services:
 
   premium-tools:
     <<: *premium
-    image: ghcr.io/alertx1978/zevs-api:1.1.3
+    image: ghcr.io/alertx1978/zevs-api:1.1.4
     command: ["python", "-m", "zevs_premium.launcher", "tools"]
     volumes:
       - premium:/premium:ro

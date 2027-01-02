@@ -457,3 +457,11 @@ test("D66: a report from an API without the funding field shows no such line", a
   await expect(state(page)).toHaveAttribute("data-state", "ready");
   await expect(page.getByTestId("funding-counted")).toHaveCount(0);
 });
+
+test("funding: the report's note that the totals are before funding on both sides is shown", async ({ page }) => {
+  const note = "Funding was counted in the backtest (-12.50 USDT in all). The live trades of the Mainnet node pay it too. The totals above are before funding on both sides (each trade's profit, without the funding line).";
+  await mockCompare(page, newView({ state: "ready", report: report({ funding: { asked: true, counted: true, total: -12.5, note } }) }));
+  await page.goto(`/compare?deployment=${DEP}`);
+  await expect(page.getByTestId("funding-counted")).toContainText("before funding on both sides");
+  await expect(page.getByText("Net profit is after fees and before funding on both sides.")).toBeVisible();
+});

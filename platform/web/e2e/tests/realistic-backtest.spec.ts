@@ -562,3 +562,45 @@ test("D80: refused orders, a position left open and an account below zero are wa
   await expect(page.getByTestId("realistic-warning-equity_below_zero")).toContainText("went below zero");
   await expect(page.getByText("something unrelated")).toHaveCount(0);
 });
+
+// ---- every figure after funding --------------------------------------------------------------------------
+test("a result with every figure after funding says so, and each trade still shows the figure before it", async ({ page }) => {
+  await runWithResult(
+    page,
+    {
+      trades: [{ ...fundingTrade("1", -1.5), pnl: -0.3, pnl_before_funding: 1.2 }],
+      meta: metaOf({ exits_on_mark: 1, applied: ["funding"], funding: { requested: true, applied: true, payments: 1, total: -1.5 } }),
+    },
+    { funding_total: -1.5, net_pnl: -0.3, net_pnl_before_funding: 1.2, realized_pnl: -0.3, realized_pnl_before_funding: 1.2, win_rate: 0, winning_trades: 0, losing_trades: 1, figures_after_funding: true },
+  );
+  await expect(page.getByText("Net PnL (after funding)")).toBeVisible();
+  await expect(page.getByText("realised -0.30 after funding")).toBeVisible();
+  await expect(page.getByText("before funding", { exact: false }).filter({ hasText: "realised" })).toHaveCount(0);
+  await expect(page.getByTestId("side-kpis")).toContainText("net of commissions and funding");
+  await page.getByRole("tab", { name: /^Trades/ }).click();
+  await expect(page.getByTestId("after-funding-legend")).toContainText("are after funding");
+  await expect(page.getByTestId("before-funding-legend")).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Before funding" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "-0.300" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "+1.200" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "-1.500" })).toBeVisible();
+  await page.getByRole("tab", { name: "Engine stats" }).click();
+  await expect(page.getByTestId("engine-stats-note")).toContainText("do not include funding");
+});
+
+test("a result stored before that change never says that its trade figures are after funding", async ({ page }) => {
+  await runWithResult(
+    page,
+    { trades: [fundingTrade("1", -1.25)], meta: metaOf({ exits_on_mark: 1, applied: ["funding"], funding: { requested: true, applied: true, payments: 1, total: -1.25 } }) },
+    { funding_total: -1.25, net_pnl: 8.75, net_pnl_before_funding: 10 },
+  );
+  await expect(page.getByText("realised +10.00 before funding")).toBeVisible();
+  await expect(page.getByText("realised +10.00 after funding")).toHaveCount(0);
+  await expect(page.getByTestId("side-kpis")).not.toContainText("and funding");
+  await page.getByRole("tab", { name: /^Trades/ }).click();
+  await expect(page.getByTestId("before-funding-legend")).toBeVisible();
+  await expect(page.getByTestId("after-funding-legend")).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Before funding" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Engine stats" }).click();
+  await expect(page.getByTestId("engine-stats-note")).toHaveCount(0);
+});

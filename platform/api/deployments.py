@@ -231,6 +231,18 @@ STOPPED_NOT_RECORDED = "It is stopped. The list shows it as active until there i
 NOT_STARTED = "it could not be written to the trading node"
 
 
+# what a Stop says when a left-over `active.json` cannot be read
+OLD_FILE_SET_ASIDE = (
+    "Zevs could not read the old strategy file active.json. It put it aside (active.json.set_aside), "
+    "so the node cannot start anything from it."
+)
+OLD_FILE_UNREADABLE = (
+    "Zevs could not read the old strategy file active.json, so it does not know what is in it. If "
+    "this strategy, or one that it replaced, is in that file, the node may start it again. Check the "
+    "open positions and orders on Bybit."
+)
+
+
 class DeployError(Exception):
     """
     A refused deployment (maps to an HTTP error with a machine-readable code).
@@ -1923,12 +1935,75 @@ class DeploymentService:
             return None
         return str(raw.get("deployment_id") or "") or None
 
-    def _remove_file(self, deployment_id: str) -> bool:
+    def _legacy_id_unless_unreadable(self, otherwise: str | None = None) -> str | None:
+        """`_legacy_id`, or `otherwise` when `active.json` cannot be read (for a Stop)."""
+        try:
+            return self._legacy_id()
+        except OSError as exc:
+            log.error("active.json could not be read: %s", exc)
+            return otherwise
+
+    def _manifest_gone(self, deployment_id: str) -> bool:
+        """
+        True when the node cannot run this deployment again: no file in `active/`, and no `active.json`
+        or one that was read and does not hold it. Only then may its kill request go.
+        """
+        legacy = manifest_lib.manifest_path(self.dir)
+        try:
+            if manifest_lib.deployment_path(self.dir, deployment_id).exists():
+                return False
+            if not legacy.exists():
+                return True
+            json.loads(legacy.read_text())  # damaged: `_legacy_id` would answer "none"
+            return self._legacy_id() != deployment_id
+        except (OSError, ValueError):
+            return False
+
+    def _set_old_file_aside(
+        self, chain: list[str], node_status: dict[str, Any] | None
+    ) -> str | None:
+        """
+        After a Stop, when `active.json` cannot be read; `chain` is the stopped deployment and what it
+        replaced. The file is renamed (kept, the node does not read it) only when no strategy that goes
+        on can be in it: each other one has its own file in `active/`. Returns what the answer has to
+        say, None when the file can be read or is not there.
+        """
+        legacy = manifest_lib.manifest_path(self.dir)
+        try:
+            if self._legacy_id() in chain:  # the read fault has passed: remove it as a Stop does
+                legacy.unlink(missing_ok=True)
+            return None
+        except OSError as exc:
+            log.error("active.json could not be read: %s", exc)
+        try:
+            others = [r["id"] for r in self.active()]
+            others += [u["id"] for u in self.unlisted(node_status)]
+            if all(
+                manifest_lib.deployment_path(self.dir, other).exists()
+                for other in others
+                if other not in chain
+            ):
+                os.replace(legacy, legacy.with_name(legacy.name + ".set_aside"))
+                log.warning("put the unreadable active.json aside")
+                return OLD_FILE_SET_ASIDE
+        except (sqlite3.Error, OSError) as exc:
+            log.error("the unreadable active.json could not be put aside: %s", exc)
+        return OLD_FILE_UNREADABLE
+
+    def _remove_file(self, deployment_id: str, *, stopping: bool = False) -> bool:
         """
         Multi engine: removes every manifest of this deployment that the node reads. First those it
         `replaces` (oldest first): without their successor the node would run them again. If one of them
         cannot be removed, this raises and the newer ones stay.
         """
+        chain = self._replaces_chain(deployment_id)
+        for older in reversed(chain[1:]):
+            if self._remove_one(older, stopping=stopping):
+                log.warning("removed the replaced manifest of %s", older)
+        return self._remove_one(deployment_id, stopping=stopping)
+
+    def _replaces_chain(self, deployment_id: str) -> list[str]:
+        """The deployment, then what its manifest in `active/` replaces, and so on."""
         chain = [deployment_id]
         while True:
             entry = manifest_lib.read_deployment_file(
@@ -1938,14 +2013,16 @@ class DeploymentService:
             if not older or older in chain:  # `in chain`: a circle must end
                 break
             chain.append(older)
-        for older in reversed(chain[1:]):
-            if self._remove_one(older):
-                log.warning("removed the replaced manifest of %s", older)
-        return self._remove_one(deployment_id)
+        return chain
 
-    def _remove_one(self, deployment_id: str) -> bool:
+    def _remove_one(self, deployment_id: str, *, stopping: bool = False) -> bool:
+        """
+        A read fault of `active.json` raises, so that an automatic removal keeps the newer manifests;
+        a Stop goes on (`_set_old_file_aside` then judges that file).
+        """
         removed = manifest_lib.remove_deployment(self.dir, deployment_id)
-        if self._legacy_id() == deployment_id:
+        legacy_id = self._legacy_id_unless_unreadable() if stopping else self._legacy_id()
+        if legacy_id == deployment_id:
             manifest_lib.manifest_path(self.dir).unlink(missing_ok=True)
             removed = True
         return removed
@@ -1990,10 +2067,16 @@ class DeploymentService:
             running = ("loaded", "paused_restart")
         found: dict[str, list[str]] = {}
         for record in records:
-            if not isinstance(record, dict) or record.get("state") not in running:
+            if not isinstance(record, dict):
                 continue
             deployment_id = str(record.get("id") or "").split(":")[0]
             if not manifest_lib.DEPLOYMENT_ID_RE.fullmatch(deployment_id):
+                continue
+            # a killed one is named while its request is there: it holds its coin until its Stop
+            if record.get("state") not in running and not (
+                record.get("state") == "killed"
+                and manifest_lib.read_kill_request(self.dir, deployment_id)
+            ):
                 continue
             if self._has_row(deployment_id):
                 continue
@@ -2098,10 +2181,11 @@ class DeploymentService:
                 )
                 if row is None or row["state"] not in ("stopped", "superseded"):
                     continue
-                if multi:
-                    removed = self._remove_file(deployment_id)
-                else:
-                    removed = manifest_lib.remove_deployment(self.dir, deployment_id)
+                if not multi and self._legacy_id() in self._replaces_chain(deployment_id):
+                    # the demo node starts twice: what `active.json` holds is the multi pass's to
+                    # judge, so its successor stays until then
+                    continue
+                removed = self._remove_file(deployment_id)
                 if not removed:
                     continue
                 log.warning(
@@ -2285,9 +2369,8 @@ class DeploymentService:
         if row["state"] != "active":
             # ended. The request goes only after the manifest: a node that starts again with the manifest
             # alone would run the killed strategy
-            path = manifest_lib.deployment_path(self.dir, deployment_id)
-            if not path.exists() and self._legacy_id() != deployment_id:
-                manifest_lib.remove_kill_request(self.dir, deployment_id)
+            if self._manifest_gone(deployment_id):
+                self._drop_kill_request(deployment_id)
             return self._kill_from_audit(deployment_id)
         kill_id = request["kill_id"]
         records = self._kill_records(node_status, deployment_id)
@@ -2343,8 +2426,16 @@ class DeploymentService:
             except OSError as exc:  # the request stays too; removed at the next check
                 log.error("the killed deployment's manifest could not be removed: %s", exc)
                 return {"state": "done", **report}
-            manifest_lib.remove_kill_request(self.dir, deployment_id)
+            if self._manifest_gone(deployment_id):
+                self._drop_kill_request(deployment_id)
         return {"state": "done", **report}
+
+    def _drop_kill_request(self, deployment_id: str) -> None:
+        """Removes the request of a finished kill; one that stays is removed at the next look."""
+        try:
+            manifest_lib.remove_kill_request(self.dir, deployment_id)
+        except OSError as exc:
+            log.error("the kill request of %s could not be removed: %s", deployment_id, exc)
 
     def _close_incomplete_kill(
         self, deployment_id: str, node_status: dict[str, Any] | None
@@ -2361,7 +2452,8 @@ class DeploymentService:
             report = self._kill_report(deployment_id, request, records)
             line = {"deployment": deployment_id, **report, "state": "incomplete"}
             self._audit("kill", line, order=True)
-        manifest_lib.remove_kill_request(self.dir, deployment_id)
+        if self._manifest_gone(deployment_id):
+            manifest_lib.remove_kill_request(self.dir, deployment_id)
 
     @staticmethod
     def _kill_report(
@@ -2424,13 +2516,16 @@ class DeploymentService:
             try:
                 if self.kill_progress(request["deployment_id"], node_status)["state"] == "done":
                     done.append(request["deployment_id"])
-            except DeployError:
-                manifest_lib.remove_kill_request(self.dir, request["deployment_id"])
+            except DeployError:  # no row (an older database is back)
+                if self._manifest_gone(request["deployment_id"]):
+                    self._drop_kill_request(request["deployment_id"])
             except Exception:
                 continue
         return done
 
-    def _unlisted_manifest(self, deployment_id: str) -> dict[str, Any] | None:
+    def _unlisted_manifest(
+        self, deployment_id: str, node_status: dict[str, Any] | None = None
+    ) -> dict[str, Any] | None:
         """
         The manifest of an id without any row that the node reads (None: the id has a row, or there is
         no manifest of it). An unreadable one gives an empty document.
@@ -2443,9 +2538,13 @@ class DeploymentService:
         if path.exists():
             entry = manifest_lib.read_deployment_file(path, deployment_id)
             return (entry.manifest if entry else None) or {}
-        if self._legacy_id() != deployment_id:
-            return None
-        return json.loads(manifest_lib.manifest_path(self.dir).read_text())
+        try:
+            if self._legacy_id() != deployment_id:
+                return None
+            return json.loads(manifest_lib.manifest_path(self.dir).read_text())
+        except OSError as exc:  # what the node reports as running can be stopped all the same
+            log.error("active.json could not be read: %s", exc)
+            return {} if any(u["id"] == deployment_id for u in self.unlisted(node_status)) else None
 
     def _stop_target(self, req: StopRequest, deployment_id: str | None) -> dict[str, Any] | None:
         """
@@ -2455,7 +2554,7 @@ class DeploymentService:
         """
         if self.engine != "multi":
             # with two active rows (a replacement not finished) the one active.json runs
-            runs = self._legacy_id()
+            runs = self._legacy_id_unless_unreadable()
             row = self.db.one(
                 "SELECT * FROM deployments WHERE id=? AND state='active' AND node=?",
                 (runs, self.node),
@@ -2556,13 +2655,18 @@ class DeploymentService:
         if req.all:
             results = self.stop_all(reason, node_status, open_positions)
             out_all = {"stopped": True, "all": True, "results": results, "count": len(results)}
+            warnings = [w for r in results for w in r.get("engine_warnings") or []]
+            if OLD_FILE_SET_ASIDE in warnings:  # then nothing can be started from the old file
+                warnings = [w for w in warnings if w != OLD_FILE_UNREADABLE]
+            if warnings:
+                out_all["engine_warnings"] = list(dict.fromkeys(warnings))
             if any(r.get("note") == STOPPED_NOT_RECORDED for r in results):
                 out_all["note"] = STOPPED_NOT_RECORDED
             return out_all
         multi = self.engine == "multi"
         if req.flatten:
             self._finish_rows()  # not at a plain Stop: Stop all must find both rows
-        doc = None if deployment_id is None else self._unlisted_manifest(deployment_id)
+        doc = None if deployment_id is None else self._unlisted_manifest(deployment_id, node_status)
         unlisted = doc is not None
         if deployment_id is not None and not unlisted and not self._has_row(deployment_id):
             raise DeployError(404, "not_active", "no active deployment with this id")
@@ -2630,12 +2734,21 @@ class DeploymentService:
                 ),
             }
         sha = None
+        old_file = None  # what to say about an `active.json` that cannot be read
         removed_files: list[str] = []
         # (the single engine's own active.json is stopped by a stop manifest, further down)
-        if unlisted and (multi or self._legacy_id() != deployment_id):
+        # single engine with an unreadable active.json: the stop manifest below replaces it
+        if unlisted and (
+            multi or self._legacy_id_unless_unreadable(deployment_id) != deployment_id
+        ):
             stop_id = deployment_id
-            self._remove_file(stop_id)
+            chain = self._replaces_chain(stop_id)
+            self._remove_file(stop_id, stopping=True)
             recorded = True
+            if multi:
+                old_file = self._set_old_file_aside(chain, node_status)
+            if self._manifest_gone(stop_id):
+                self._drop_kill_request(stop_id)
         elif multi:
             if active is None:
                 return {
@@ -2647,8 +2760,10 @@ class DeploymentService:
             stop_id = active["id"]
             # the file first: removing it needs no space, and the page never says "stopped" while the
             # node still has it
-            self._remove_file(stop_id)
+            chain = self._replaces_chain(stop_id)
+            self._remove_file(stop_id, stopping=True)
             recorded = self._record_stop(reason, [stop_id])
+            old_file = self._set_old_file_aside(chain, node_status)
             with contextlib.suppress(OSError):
                 self._close_incomplete_kill(stop_id, node_status)
             self._remove_ended_files()
@@ -2705,7 +2820,7 @@ class DeploymentService:
             out["warning"] = warning
         if not recorded:
             out["note"] = STOPPED_NOT_RECORDED
-        notes = []
+        notes = [old_file] if old_file else []
         if removed_files:
             notes.append(
                 "removed leftover multi-engine manifest file(s) so a multi-engine node also stops: "

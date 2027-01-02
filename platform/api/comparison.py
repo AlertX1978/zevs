@@ -220,7 +220,8 @@ def backtest_trade(row: Any) -> dict[str, Any] | None:
         row.get("exit_time"),
         row.get("entry_price"),
         row.get("exit_price"),
-        row.get("pnl"),
+        # The live side's profit has no funding in it, so the backtest's side is read without it too
+        row["pnl_before_funding"] if "pnl_before_funding" in row else row.get("pnl"),
         row.get("exit_reason"),
     )
     if trade is None:

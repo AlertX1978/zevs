@@ -127,7 +127,7 @@ export function PnlGroupsTable({ groups, combined, labels, combinedLabel, settle
  * unrealized (open positions, the Positions table's own mark-price figure), total, fees, trade count and win rate per
  * deployment, with its instances (one per coin) when expanded, and a combined row. The rows follow the Monitor's filter.
  */
-export function StrategyPnlPanel({ pnl, groups, combined, filtered, labels, session = null, scope = "account" }: { pnl: PnlView; groups: PnlGroup[]; combined: PnlTotals; filtered: boolean; labels: LabelMap; session?: PaperSessionInfo | null; scope?: PanelScope }) {
+export function StrategyPnlPanel({ pnl, groups, combined, filtered, labels, session = null, scope = "account", nothingRuns = false }: { pnl: PnlView; groups: PnlGroup[]; combined: PnlTotals; filtered: boolean; labels: LabelMap; session?: PaperSessionInfo | null; scope?: PanelScope; nothingRuns?: boolean }) {
   const own = scope === "strategy"; // Patch D75: a strategy tab shows nothing of the whole session or of the other strategies
   const table = pnl.table;
   const paper = table?.paper ?? false;
@@ -146,7 +146,7 @@ export function StrategyPnlPanel({ pnl, groups, combined, filtered, labels, sess
   } else if (own && groups.length === 0) {
     body = <div className="empty" data-testid="pnl-empty">No activity of this strategy yet. Figures appear when it trades.</div>;
   } else if (table.strategies.length === 0 && table.endedRuns > 0) {
-    body = <div className="empty" data-testid="pnl-empty">No strategy is running. The {table.endedRuns} run{table.endedRuns === 1 ? "" : "s"} of this session that ended {table.endedRuns === 1 ? "is" : "are"} in Strategy ledger; together they made {moneyText(table.session ?? combined, "total")}.</div>;
+    body = <div className="empty" data-testid="pnl-empty">{nothingRuns ? "No strategy is running." : "There are no figures of a running strategy here."} The {table.endedRuns} run{table.endedRuns === 1 ? "" : "s"} of this session that ended {table.endedRuns === 1 ? "is" : "are"} in Strategy ledger; together they made {moneyText(table.session ?? combined, "total")}.</div>;
   } else if (table.strategies.length === 0) {
     body = <div className="empty" data-testid="pnl-empty">No strategy activity yet. Figures appear when a deployed strategy trades.</div>;
   } else if (groups.length === 0) {

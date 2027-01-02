@@ -804,6 +804,7 @@ class SettingsService:
                     "open_positions": result.get("open_positions"),
                     "warning": result.get("warning"),
                 }
+                warnings.extend(result.get("engine_warnings") or [])
                 stopped_all.append(summary)
                 stopped = stopped or summary
             doc["mode"] = mode

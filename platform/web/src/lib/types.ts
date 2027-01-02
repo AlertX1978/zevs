@@ -395,6 +395,9 @@ export interface Summary {
   /** Patch D66 (Realistic runs with funding): net_pnl is AFTER funding; the figure before it is beside it. */
   funding_total?: number;
   net_pnl_before_funding?: number;
+  /** present (true) when every trade figure is after funding; absent: the trade figures are before it */
+  figures_after_funding?: boolean;
+  realized_pnl_before_funding?: number;
 }
 
 export interface EquityPoint {
@@ -470,6 +473,8 @@ export interface Trade {
   duration_s: number;
   /** Patch D66: the funding of this trade (signed, negative = paid); only in a Realistic run that counted funding. */
   funding?: number;
+  /** the engine's profit; present when `pnl` already holds `funding` */
+  pnl_before_funding?: number;
 }
 
 export interface OrderRow {

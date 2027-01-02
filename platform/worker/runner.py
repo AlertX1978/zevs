@@ -276,6 +276,9 @@ def collect_result(
     they still carry their order ids, to add how each of their fills was priced.
     `funding` (optional, Patch D66: a realistic run's applied `FundingPlan`) is the funding payments cost line: the
     equity curve, the trade rows and the summary carry it. Without it nothing here changes.
+    With it, every figure made from closed trades is after funding. A trade row's `pnl` is the engine's
+    figure plus its payments (`pnl_before_funding` keeps the engine's) and the summary says so in
+    `figures_after_funding`.
     """
     venue = instrument.id.venue
     series = bars if isinstance(bars, BarSeries) else BarSeries.from_bars(bars)
@@ -335,6 +338,14 @@ def collect_result(
     trades.sort(key=lambda t: t["_exit_ns"])
     for i, t in enumerate(trades, 1):
         t["id"] = i
+    if funding is not None:
+        funding.attribute(trades, open_row["ts_opened"] if open_row is not None else None)
+        # Before anything below reads `pnl` (markers, by_side, the summary), it takes the funding in
+        for t in trades:
+            t["pnl_before_funding"] = t["pnl"]
+            t["pnl"] = t["pnl"] + t["funding"]
+        if open_position is not None:
+            open_position["funding"] = funding.in_open
 
     markers: list[dict[str, Any]] = []
     for t in trades:
@@ -380,6 +391,7 @@ def collect_result(
         (series.ts[0] - bar_secs * R.NS_PER_SEC) // R.NS_PER_SEC,
         series.ts[-1] // R.NS_PER_SEC,
         int(job.get("max_chart_points", 1500)),
+        after_funding=funding is not None,
     )
     # the mark-to-market figures of the existing "All" curve, next to the realised ones
     by_side["mark_to_market"] = {
@@ -398,10 +410,6 @@ def collect_result(
             }
             for t in trades
         )
-    if funding is not None:
-        funding.attribute(trades, open_row["ts_opened"] if open_row is not None else None)
-        if open_position is not None:
-            open_position["funding"] = funding.in_open
     if annotate_trades is not None:
         annotate_trades(trades)  # patch D65: how each fill was priced (realistic results only)
     for t in trades:
@@ -450,6 +458,9 @@ def collect_result(
     ):  # Patch D66: net_pnl above is after funding; the figure before it stays visible
         summary["funding_total"] = funding.total
         summary["net_pnl_before_funding"] = summary["net_pnl"] - funding.total
+        # The mark a reader checks (absent: the trade figures are before funding)
+        summary["realized_pnl_before_funding"] = sum(t["pnl_before_funding"] for t in trades)
+        summary["figures_after_funding"] = True
 
     max_chart = int(job.get("max_chart_points", 1500))
     pp, sp = int(instrument.price_precision), int(instrument.size_precision)

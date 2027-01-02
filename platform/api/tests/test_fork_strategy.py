@@ -106,7 +106,11 @@ class TestARunningForkStrategy(ForkBase):
             ],
         )
         shown = next(d for d in self.listing()["active"] if d["id"] == running["id"])
-        self.assertIn(said, " ".join(a["text"] for a in shown["alerts"]))
+        text = " ".join(a["text"] for a in shown["alerts"])
+        self.assertIn(said, text)
+        # the block may still be using its last forecast: the alert must not deny that
+        self.assertNotIn("has no value until it is back", text)
+        self.assertIn("has at most its last forecast, and none once that is too old", text)
 
 
 class TestSwitchingToSingle(SwitchBase):

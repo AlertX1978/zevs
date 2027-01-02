@@ -8,7 +8,7 @@
 //  - drawdown = peak-to-trough below the curve's own running maximum (absolute and % of that maximum)
 
 import { fmtDuration, fmtNum, fmtPct, fmtSigned } from "./format.ts";
-import type { BacktestResult, BySide, EquityPoint, Side, SideStats, Trade } from "./types.ts";
+import type { BacktestResult, BySide, EquityPoint, Side, SideStats, Summary, Trade } from "./types.ts";
 
 export const SIDES: Side[] = ["all", "long", "short"];
 export const SIDE_LABEL: Record<Side, string> = { all: "All", long: "Long", short: "Short" };
@@ -20,6 +20,18 @@ export const SIDE_CURVE_HELP =
   "“Equity (All, mark-to-market)” is the engine's equity at every bar close, including the unrealised PnL of the open position; " +
   "“Equity (All, realised)” uses the same realised-at-close rule as Long and Short, so the three compare like for like. " +
   "Drawdown is measured from each curve's own running maximum; the chart samples the realised curves at the equity curve's timestamps, so its drawdown can be shallower than the table's maximum, which uses every trade.";
+
+/** Added to the tooltip for a result whose trade figures include funding */
+export const SIDE_FUNDING_HELP = "In this result each trade's PnL also includes the funding it paid or received.";
+
+/**
+ * True when the runs shown together count funding by both rules: at least one with every figure after funding
+ * and at least one older run that has it in the net profit only. A run without funding belongs to neither.
+ */
+export function mixedFundingRules(summaries: Pick<Summary, "funding_total" | "figures_after_funding">[]): boolean {
+  const funded = summaries.filter((s) => typeof s.funding_total === "number");
+  return funded.some((s) => s.figures_after_funding === true) && funded.some((s) => s.figures_after_funding !== true);
+}
 
 function maxDrawdown(values: number[]): { abs: number; pct: number } {
   let peak = -Infinity;

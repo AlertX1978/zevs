@@ -33,6 +33,8 @@ alt="Tutorial video: your first strategy, built from blocks in Zevs, with a play
 <p align="center"><a href="https://youtu.be/N-UM-kSzGoI">Tutorial: build your first strategy (4 minutes 42 seconds)</a>.
 It uses only the free version and paper money. The strategy is an example, not advice.</p>
 
+<p align="center">More short videos: <a href="https://www.instagram.com/zevs_app/">Zevs on Instagram</a>.</p>
+
 <p align="center"><b>Trying Zevs?</b> Give it a star ⭐ so other traders can find it, and tell us how it goes:
 <a href="https://github.com/alertx1978/zevs/discussions/categories/q-a">ask a question</a> or
 <a href="https://github.com/alertx1978/zevs/discussions/categories/show-and-tell">show your first backtest</a>.</p>
@@ -196,6 +198,9 @@ This strategy buys when a fast average of the price crosses above a slow one.
 2. Press **Last 7 d** and then **Run backtest**. Data that is not stored yet is downloaded first, by itself; you
    do not have to download it before. The **Data** page is there if you want to download candles ahead of time.
 3. Read the result: trades, win rate, profit factor and max drawdown.
+
+If a Realistic backtest counted funding payments, all these figures are after funding. Results saved by an earlier
+version are not recalculated.
 
 ## Paper and real money
 

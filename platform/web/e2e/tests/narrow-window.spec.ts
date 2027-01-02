@@ -323,6 +323,82 @@ test("a small Deployments card with two nodes: the mode and the state of every r
   }
 });
 
+/** an orders row, a paused one (it has Resume), a dry run, a row of three coins and one the node refused */
+function saidRows(node: "demo" | "mainnet") {
+  const coins = ["XRPUSDT-LINEAR.BYBIT", "DOGEUSDT-LINEAR.BYBIT", "ADAUSDT-LINEAR.BYBIT"];
+  const make = (i: number, coin: string, over: Record<string, unknown> = {}) =>
+    row(`${(node === "demo" ? "abcde" : "fghij")[i].repeat(8)}-1111-4111-8111-111111111111`, coin, node, { strategy_name: "EMA", label: `EMA v1 · ${i + 1}`, inputs: { fast: 5 }, ...over });
+  return [
+    make(0, BTC),
+    make(1, ETH, { paused_restart: true, node_state: "paused_restart" }),
+    make(2, SOL, { dry_run: true, node_state: "needs_restart" }),
+    make(3, coins[0], {
+      instruments: coins,
+      instrument_count: 3,
+      instances: coins.map((id, k) => ({ instrument_id: id, slot: `TRIO${k}`, nautilus_strategy_id: `GraphStrategy-TRIO${k}`, state: "loaded", error: null, risk_cap: "code-only", since: now })),
+    }),
+    make(4, "LINKUSDT-LINEAR.BYBIT", { flatten_only: true, node_state: "error", node_error: "The node refused this strategy" }),
+  ];
+}
+
+/** two badges are wider than the room of a card of 8 columns at 900 px: they stay cut there, but begin in sight */
+const WIDER_THAN_THE_ROOM = ["node restarts once", "MAINNET · REAL FUNDS"];
+
+for (const columns of [8, 10]) {
+  for (const nodes of ["one node", "demo of two nodes", "mainnet of two nodes"] as const) {
+    test(`900 px, a saved card of ${columns} columns, ${nodes}: every state badge, also "refused", is wholly in sight`, async ({ page }) => {
+      await page.setViewportSize({ width: 900, height: 800 });
+      const node = nodes === "mainnet of two nodes" ? "mainnet" : "demo";
+      await setupTwoNodes(page, newWorld({ twoNodes: nodes !== "one node", demoActive: saidRows("demo"), mainnetActive: saidRows("mainnet") }));
+      await savedCard(page, columns, 60);
+      await page.goto("/live");
+      if (node === "mainnet") await page.getByTestId("monitor-node-mainnet").click();
+      const rows = page.getByTestId("monitor-deployment");
+      await expect(rows).toHaveCount(5);
+      await expect(rows.first()).toHaveAttribute("data-deployment-id", saidRows(node)[0].id as string);
+      await expect(rows.nth(2).getByTestId("monitor-deployment-state")).toHaveText("node restarts once");
+      await expect(rows.nth(4).getByTestId("monitor-deployment-state")).toHaveText("refused");
+      const smallCard = await page.getByTestId("monitor-deployments").locator(".tbl-wrap").evaluate((e) => e.clientWidth);
+      expect(smallCard).toBeLessThanOrEqual(420);
+      for (const r of await rows.all()) {
+        // mode and state, and with two nodes the environment before them: none of them may be missing
+        const badges = r.locator(".dep-node .badge");
+        await expect(badges).toHaveCount(nodes === "one node" ? 2 : 3);
+        for (const badge of await badges.all()) {
+          await expect(badge).toBeVisible();
+          await badge.scrollIntoViewIfNeeded();
+          if (columns === 8 && WIDER_THAN_THE_ROOM.includes((await badge.textContent())!)) {
+            const start = await badge.evaluate((el) => {
+              const box = el.getBoundingClientRect();
+              const points = [0.04, 0.5].flatMap((x) => [0.15, 0.5, 0.85].map((y) => [box.left + box.width * x, box.top + box.height * y]));
+              return {
+                inCard: box.left - el.closest(".tbl-wrap")!.getBoundingClientRect().left,
+                covered: points.filter(([x, y]) => !el.parentElement!.contains(document.elementFromPoint(x, y))).length,
+              };
+            });
+            expect(start.inCard).toBeGreaterThanOrEqual(0);
+            expect(start.covered).toBe(0);
+            continue;
+          }
+          const at = await badge.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const points = [0.04, 0.5, 0.96].flatMap((x) => [0.15, 0.5, 0.85].map((y) => [box.left + box.width * x, box.top + box.height * y]));
+            return {
+              // its own wrapper: a point in a rounded corner of the badge falls through to it
+              covered: points.filter(([x, y]) => !el.parentElement!.contains(document.elementFromPoint(x, y))).length,
+              beyond: box.right - el.closest("tr")!.querySelector("td.acts")!.getBoundingClientRect().left,
+              cut: el.scrollWidth - el.clientWidth,
+            };
+          });
+          expect(at.covered).toBe(0);
+          expect(at.beyond).toBeLessThanOrEqual(0);
+          expect(at.cut).toBeLessThanOrEqual(0);
+        }
+      }
+    });
+  }
+}
+
 test("375 px, a saved layout with a set card height: the card is still as tall as its rows", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await setup(page, wideRows());

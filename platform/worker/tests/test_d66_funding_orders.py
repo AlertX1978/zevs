@@ -175,7 +175,14 @@ class TestFundingPayments(unittest.TestCase):
         ):
             self.assertAlmostEqual(a["v"] - b["v"], -60000.0 * at[k], msg=str(k))
         # the trades themselves are the same trades as without funding
-        strip = [{k: v for k, v in t.items() if k != "funding"} for t in on_run["trades"]]
+        # `pnl` is the engine's figure plus the funding, `pnl_before_funding` the engine's
+        for t in on_run["trades"]:
+            self.assertAlmostEqual(t["pnl"], t["pnl_before_funding"] + t["funding"])
+        strip = [
+            {k: v for k, v in t.items() if k not in ("funding", "pnl_before_funding")}
+            | {"pnl": t["pnl_before_funding"]}
+            for t in on_run["trades"]
+        ]
         self.assertEqual(strip, off["trades"])
 
     def test_the_payment_is_taken_from_a_position_still_open_at_the_end(self) -> None:
@@ -896,7 +903,8 @@ class TestTheOpenPositionAndTheIdentity(unittest.TestCase):
     """
     Round 2, B1: `open_position.unrealized_pnl` is the unrealised PnL of the position, without funding (the funding
     of the run is in `funding_total`, and in `open_position.funding` for the open position's own payments), so
-    `net_pnl = realized_pnl + open_position.unrealized_pnl + funding_total`.
+    (`realized_pnl` holds the closed trades' funding)
+    `net_pnl = realized_pnl + open_position.unrealized_pnl + open_position.funding`.
     """
 
     # a stop at minute 12 closes the first long (it pays at minute 10); the strategy buys again at minute 20 and that position is open at the end
@@ -941,7 +949,7 @@ class TestTheOpenPositionAndTheIdentity(unittest.TestCase):
             s["net_pnl"],
             s["realized_pnl"]
             + s["open_position"]["unrealized_pnl"]
-            + s["funding_total"]
+            + s["open_position"]["funding"]
             + open_fee,
             places=6,
         )
@@ -960,7 +968,8 @@ class TestTheOpenPositionAndTheIdentity(unittest.TestCase):
         )
         s = result["summary"]
         self.assertIsNone(s["open_position"])
-        self.assertAlmostEqual(s["net_pnl"], s["realized_pnl"] + s["funding_total"], places=6)
+        # the funding is in realized_pnl
+        self.assertAlmostEqual(s["net_pnl"], s["realized_pnl"], places=6)
         self.assertAlmostEqual(s["funding_total"], sum(t["funding"] for t in result["trades"]))
 
 

@@ -229,15 +229,20 @@ function Panels({ s, labels, filter, only, between, scope = "account" }: { s: Mo
   const events = s.events.filter((e) => matches(filter, e, labels)).slice(-60).reverse();
   const filtering = isFiltering(filter);
   const connected = accounts.length > 0;
+  // before the first snapshot nothing is known: no count of zero, and nothing about the mode of the node
+  const heard = !!s.status;
+  const unheard = (what: string) => `Nothing has arrived from the monitor service, so ${what} are not known.`;
   const show = (k: TableKind) => !only || only === k;
   return (
     <>
       <div className={only ? undefined : "grid c2"} style={only ? undefined : { alignItems: "start" }}>
         {show("balances") && (
-        <Panel title={paper ? "Simulated account (paper)" : "Balances"} flush collapsible="balances" summary={`${accounts.length} account${accounts.length === 1 ? "" : "s"}`}>
+        <Panel title={paper ? "Simulated account (paper)" : "Balances"} flush collapsible="balances" summary={heard ? `${accounts.length} account${accounts.length === 1 ? "" : "s"}` : "not known"}>
           {accounts.length === 0 ? (
             <div className="empty">
-              {paper ? (
+              {!heard ? (
+                unheard("balances")
+              ) : paper ? (
                 <>No simulated account reported yet. The Demo paper account appears a few seconds after the node has started; if it does not, check the node status in <Link href="/settings">Settings</Link>.</>
               ) : env === "demo" ? (
                 <>Data-only mode: this node takes its Demo keys from <code className="mono">.env</code> (the mode is locked there; see <Link href="/settings">Settings</Link>).</>
@@ -260,8 +265,8 @@ function Panels({ s, labels, filter, only, between, scope = "account" }: { s: Mo
         </Panel>
         )}
         {show("positions") && (
-        <Panel title="Positions" flush collapsible="positions" summary={`${positions.length} open`}>
-          <Table head={[{ l: "Instrument" }, { l: "Side" }, { l: "Qty", num: true }, { l: "Avg entry", num: true }, { l: "uPnL", num: true }, { l: "Strategy" }]} empty={filtering && s.positions.size > 0 ? "No open position matches the filter." : connected ? (paper ? "No open paper positions." : "No open positions.") : <>No account connected (data-only mode): positions are not reconciled. Add API keys in <Link href="/settings">Settings</Link>.</>}>
+        <Panel title="Positions" flush collapsible="positions" summary={heard ? `${positions.length} open` : "not known"}>
+          <Table head={[{ l: "Instrument" }, { l: "Side" }, { l: "Qty", num: true }, { l: "Avg entry", num: true }, { l: "uPnL", num: true }, { l: "Strategy" }]} empty={!heard ? unheard("positions") : filtering && s.positions.size > 0 ? "No open position matches the filter." : connected ? (paper ? "No open paper positions." : "No open positions.") : <>No account connected (data-only mode): positions are not reconciled. Add API keys in <Link href="/settings">Settings</Link>.</>}>
             {positions.map((p) => {
               const u = p.unrealized_pnl;
               const n = u ? Number(u.amount) : 0;
@@ -282,11 +287,11 @@ function Panels({ s, labels, filter, only, between, scope = "account" }: { s: Mo
       </div>
       {!only && between}
       {show("orders") && (
-      <Panel title="Orders" flush collapsible="orders" summary={`${orders.length} order${orders.length === 1 ? "" : "s"}`}>
+      <Panel title="Orders" flush collapsible="orders" summary={heard ? `${orders.length} order${orders.length === 1 ? "" : "s"}` : "not known"}>
         <OrdersEarlier paper={paper && !!status} session={s.paperSession} filter={filter} empty={s.orders.size === 0} scope={scope}>
         <Table
           head={[{ l: "Updated" }, { l: "Instrument" }, { l: "Strategy" }, { l: "Side" }, { l: "Type" }, { l: "Qty", num: true }, { l: "Filled", num: true }, { l: "Price", num: true }, { l: "Avg fill", num: true }, { l: "Status" }, { l: "Reason" }]}
-          empty={filtering && s.orders.size > 0 ? "No order matches the filter." : connected ? "No orders. Orders appear only while a deployed strategy places them." : <>No account connected (data-only mode) — no orders to show. Add API keys in <Link href="/settings">Settings</Link>.</>}
+          empty={!heard ? unheard("orders") : filtering && s.orders.size > 0 ? "No order matches the filter." : connected ? "No orders. Orders appear only while a deployed strategy places them." : <>No account connected (data-only mode) — no orders to show. Add API keys in <Link href="/settings">Settings</Link>.</>}
         >
           {orders.map((o) => (
             <tr key={o.client_order_id}>
@@ -308,9 +313,9 @@ function Panels({ s, labels, filter, only, between, scope = "account" }: { s: Mo
       </Panel>
       )}
       {show("events") && (
-      <Panel title="Events" flush collapsible="events" summary={`${events.length} event${events.length === 1 ? "" : "s"}`}>
+      <Panel title="Events" flush collapsible="events" summary={heard ? `${events.length} event${events.length === 1 ? "" : "s"}` : "not known"}>
         {paper && <NewSessionNote session={s.paperSession} empty={s.events.length === 0} />}
-        <Table head={[{ l: "Time" }, { l: "Kind" }, { l: "Event" }, { l: "Instrument" }, { l: "Strategy" }, { l: "Side" }, { l: "Qty", num: true }, { l: "Price", num: true }, { l: "Status" }, { l: "Detail" }]} empty={filtering && s.events.length > 0 ? "No event matches the filter." : "No order, fill or position events yet. They appear when the node's account reports activity."}>
+        <Table head={[{ l: "Time" }, { l: "Kind" }, { l: "Event" }, { l: "Instrument" }, { l: "Strategy" }, { l: "Side" }, { l: "Qty", num: true }, { l: "Price", num: true }, { l: "Status" }, { l: "Detail" }]} empty={!heard ? unheard("events") : filtering && s.events.length > 0 ? "No event matches the filter." : "No order, fill or position events yet. They appear when the node's account reports activity."}>
           {events.map((e, i) => (
             <tr key={`${e.ts}-${i}`}>
               <td className="mono">{fmtLocalTime(e.ts)}</td>
@@ -342,13 +347,13 @@ function safeStorage(): Storage | null {
 }
 
 /** Patch D62b: the Demo / Mainnet switch of the Monitor (only when the API has a second node). */
-function NodeSwitch({ node, mainnetRunning, onPick }: { node: NodeId; mainnetRunning: boolean; onPick: (n: NodeId) => void }) {
+function NodeSwitch({ node, mainnetRunning, known, onPick }: { node: NodeId; mainnetRunning: boolean; known: boolean; onPick: (n: NodeId) => void }) {
   return (
     <div className="seg" role="group" aria-label="Monitor node" data-testid="monitor-node-switch">
       <button type="button" className={node === "demo" ? "on" : ""} aria-pressed={node === "demo"} data-testid="monitor-node-demo" onClick={() => onPick("demo")}>
         Demo (paper)
       </button>
-      <button type="button" className={node === "mainnet" ? "on" : ""} aria-pressed={node === "mainnet"} data-testid="monitor-node-mainnet" title={mainnetRunning ? "The mainnet node is running (it trades real money only when Real-money trading is on)" : "The mainnet node is not started"} onClick={() => onPick("mainnet")}>
+      <button type="button" className={node === "mainnet" ? "on" : ""} aria-pressed={node === "mainnet"} data-testid="monitor-node-mainnet" title={mainnetRunning ? "The mainnet node is running (it trades real money only when Real-money trading is on)" : known ? "The mainnet node is not started" : "It is not known whether the mainnet node is started"} onClick={() => onPick("mainnet")}>
         Mainnet (real money)
       </button>
     </div>
@@ -368,7 +373,7 @@ export default function LivePage() {
     saveMonitorNode(safeStorage(), n);
     setTabParam(null); // a strategy tab belongs to the node it was opened on (Patch D75): the other node starts on "All"
   };
-  const switcher = two.twoNodes ? <NodeSwitch node={node} mainnetRunning={two.running} onPick={pick} /> : null;
+  const switcher = two.twoNodes ? <NodeSwitch node={node} mainnetRunning={two.running} known={two.known} onPick={pick} /> : null;
   // Mainnet remembered: nothing is mounted (no demo socket opened and thrown away) until the node state is known
   // (until the first answer of the deployments, successful or not; the switch is on the page, so a click ends the wait)
   if (choice.node === "mainnet" && !choice.picked && !ready) {
@@ -376,7 +381,7 @@ export default function LivePage() {
       <div className="page">
         <PageHead page="/live" title="Monitor" sub="Read-only view of the node: prices, balances, positions, orders and events straight from the message bus. It can never trade.">
           <div className="row wrap">
-            <NodeSwitch node="mainnet" mainnetRunning={two.running} onPick={pick} />
+            <NodeSwitch node="mainnet" mainnetRunning={two.running} known={two.known} onPick={pick} />
           </div>
         </PageHead>
         <Spinner label="Loading…" />
@@ -395,7 +400,14 @@ export default function LivePage() {
         </PageHead>
         <Alert kind="info">
           <span data-testid="mainnet-not-started">
-            <b>The mainnet node is not started.</b> There is nothing to show until it runs. It starts with the lab, so it is down or still starting. {two.blockers.filter((b) => b.code !== "not_started").map((b) => b.text).join(" ")}{" "}
+            {two.known ? (
+              <><b>The mainnet node is not started.</b> There is nothing to show until it runs. It starts with the lab, so it is down or still starting.</>
+            ) : deployments || ready ? (
+              <b>The list of mainnet deployments could not be read, so this page does not know what runs with real money.</b>
+            ) : (
+              "Loading the deployments…"
+            )}{" "}
+            {two.blockers.filter((b) => b.code !== "not_started").map((b) => b.text).join(" ")}{" "}
             <Link href="/settings">Open Settings</Link>.
           </span>
         </Alert>
@@ -417,6 +429,7 @@ function LiveBody({ node, switcher, clearFilter, stale: staleMainnet }: { node: 
   // Patch D62b: the deployments of THIS node (the demo node's own fields, or `nodes.mainnet` seen in the same shape)
   const deployments = useMemo(() => nodeView(allDeployments, node), [allDeployments, node]);
   // Patch D75: one tab per deployment of this node, in the order of the Deployments panel (loaded-but-stopped ones included)
+  const nothingRuns = !!deployments && !deployments.current && !deployments.active?.length && !allDeployments?.unlisted?.some((u) => (u.node ?? "demo") === node);
   const tabs = useMemo(() => strategyTabs(deployments?.active ?? (deployments?.current ? [deployments.current] : [])), [deployments]);
   const tabParam = useTabParam();
   const tabDep = useMemo(() => (tabParam ? (tabs.find((t) => t.id === tabParam)?.deployment ?? null) : null), [tabs, tabParam]);
@@ -532,7 +545,7 @@ function LiveBody({ node, switcher, clearFilter, stale: staleMainnet }: { node: 
       case "deployments":
         return <DeploymentsPanel node={node} positions={s.accounts.size > 0 ? [...s.positions.values()] : null} visible={(d) => matchesDeployment(filter, d, labels)} realizedOf={realizedOf} showEmpty={inGrid} scope={scope} />;
       case "pnl":
-        return <StrategyPnlPanel pnl={s.pnl} groups={groups} combined={combined} filtered={filtered} labels={labels} session={paper ? s.paperSession : null} scope={scope} />;
+        return <StrategyPnlPanel pnl={s.pnl} groups={groups} combined={combined} filtered={filtered} labels={labels} session={paper ? s.paperSession : null} scope={scope} nothingRuns={nothingRuns} />;
       case "equity":
         return <EquityPanel equity={s.equity} paper={paper} hasAccount={s.accounts.size > 0} feedLive={s.wsOpen && !stale && !!status && status.redis_connected && !status.node_stale} strategyCurves={s.pnl.table && !s.pnl.unavailable ? curves : null} curvesCurrency={s.pnl.table?.currency ?? null} curvesHint={filtered && groups.length === 0 ? "No strategy matches the filter." : null} />;
       case "indicators":

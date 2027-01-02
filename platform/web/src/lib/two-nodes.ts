@@ -77,6 +77,8 @@ export interface ChecklistItem {
 export interface TwoNodeState {
   /** the API has a second node service configured (it may be stopped) */
   twoNodes: boolean;
+  /** the mainnet node's part of the list of deployments was read; without it nothing says that it is stopped or idle */
+  known: boolean;
   /** the second node publishes a fresh status */
   running: boolean;
   /** the environment the second node trades on: `mainnet`, or `testnet` for a test run */
@@ -105,6 +107,7 @@ function isReal(e: unknown): e is "mainnet" | "testnet" {
 
 export const ONE_NODE: TwoNodeState = {
   twoNodes: false,
+  known: false,
   running: false,
   environment: "mainnet",
   keysSaved: null,
@@ -124,6 +127,7 @@ export function twoNodeState(res: DeploymentsResponse | null | undefined, settin
   const environment = isReal(entry?.environment) ? entry.environment : "mainnet";
   const status: NodeStatus | undefined = entry?.node;
   const running = status?.available === true;
+  const known = !!res && !entry?.error;
   const demo = res?.node;
   const demoUp = demo?.available === true;
 
@@ -144,7 +148,7 @@ export function twoNodeState(res: DeploymentsResponse | null | undefined, settin
 
   const blockers: MainnetBlocker[] = [];
   if (entry?.error) blockers.push({ code: "folder_error", text: `The mainnet node cannot be used: ${entry.error}` });
-  if (!running) blockers.push({ code: "not_started", text: "The mainnet node is not started. It starts with the lab, so it is down or still starting." });
+  if (!running) blockers.push({ code: "not_started", text: known ? "The mainnet node is not started. It starts with the lab, so it is down or still starting." : "It is not known whether the mainnet node is started." });
   if (keysSaved === false) blockers.push({ code: "no_keys", text: `No ${environment} API keys are saved. Save them in Settings.` });
   if (environment === "mainnet" && gateSet === false) blockers.push({ code: "no_gate", text: "Real-money trading is switched off. Turn it on in Settings." });
   if (demoTradesReal || oldRealMode) blockers.push({ code: "other_node_trades", text: "Another node trades this account. Set the mode to Demo in Settings; the demo node also has to be recreated once." });
@@ -159,12 +163,13 @@ export function twoNodeState(res: DeploymentsResponse | null | undefined, settin
     id: "demo_recreated",
     label: "The demo node was recreated once, so it runs Demo only",
     done: demoRecreated,
-    hint: demoRecreated === null ? "Not checked: the demo node is not running. A stopped demo node does not block the mainnet node." : "It still runs with its old settings. Recreating it ends the current paper session, so check the open paper positions first.",
+    hint: demoRecreated === null ? (res ? "Not checked: the demo node is not running. A stopped demo node does not block the mainnet node." : "Not checked: the state of the demo node is not known.") : "It still runs with its old settings. Recreating it ends the current paper session, so check the open paper positions first.",
   });
-  checklist.push({ id: "started", label: "The mainnet node is started", done: running, hint: "It publishes its status a few seconds after it starts." });
+  checklist.push({ id: "started", label: "The mainnet node is started", done: known ? running : null, hint: "It publishes its status a few seconds after it starts." });
 
   return {
     twoNodes: true,
+    known,
     running,
     environment,
     keysSaved,

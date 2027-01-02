@@ -100,6 +100,7 @@ interface CardActions {
 function StatusCard({
   data,
   positions,
+  unlisted = false,
   paper,
   twoNodes = false,
   onStop,
@@ -114,6 +115,8 @@ function StatusCard({
   /** Patch D62b: the API has a second node: every card says which node it runs on */
   twoNodes?: boolean;
   positions: MonPosition[] | null;
+  /** this node runs a strategy that is in no list */
+  unlisted?: boolean;
 } & CardActions) {
   if (!data) {
     return (
@@ -131,9 +134,9 @@ function StatusCard({
     return (
       <Panel title={multi ? "Active deployments" : "Current deployment"}>
         <div className="empty-state" style={{ padding: "26px 10px" }}>
-          <h3>No strategy deployed</h3>
+          <h3>{unlisted ? "No deployment in the list" : "No strategy deployed"}</h3>
           <p>
-            The node runs data-only (market data{node.mode?.includes("ACCOUNT") ? " + account reconciliation" : ""}). Use the wizard to load a compiled strategy.
+            {unlisted ? "The node runs a strategy that is not in this list: see the notice above." : `The node runs data-only (market data${node.mode?.includes("ACCOUNT") ? " + account reconciliation" : ""}). Use the wizard to load a compiled strategy.`}
           </p>
           {nd?.state === "error" && <Alert kind="bad">Node reported: {nd.error}</Alert>}
         </div>
@@ -1653,7 +1656,7 @@ function AuditPanel() {
   );
 }
 
-function HistoryPanel({ history, twoNodes = false, onPromote }: { history: Deployment[]; twoNodes?: boolean; onPromote?: (d: Deployment) => void }) {
+function HistoryPanel({ history, twoNodes = false, onPromote, unread = null }: { history: Deployment[]; twoNodes?: boolean; onPromote?: (d: Deployment) => void; unread?: string | null }) {
   const cols: Col<Deployment>[] = [
     { key: "t", label: "Deployed", sort: (r) => r.created_at, render: (r) => <span className="mono">{fmtDateTime(r.created_at)}</span> },
     { key: "s", label: "Strategy", render: (r) => <span>{r.strategy_name} <span className="mono dim">v{r.strategy_version}</span></span> },
@@ -1668,7 +1671,7 @@ function HistoryPanel({ history, twoNodes = false, onPromote }: { history: Deplo
   ];
   return (
     <Panel title="Deployment history" flush>
-      <DataTable rows={history} cols={cols} rowKey={(r) => r.id} initialSort={{ key: "t", dir: "desc" }} maxHeight={300} empty="No deployments yet." />
+      <DataTable rows={history} cols={cols} rowKey={(r) => r.id} initialSort={{ key: "t", dir: "desc" }} maxHeight={300} empty={unread ?? "No deployments yet."} />
     </Panel>
   );
 }
@@ -1778,6 +1781,7 @@ export default function DeployPage() {
   const mainnetView = nodeView(dep.data, "mainnet");
   const showMainnetSection = two.twoNodes && (two.running || activeMainnet.length > 0);
   const engineBadgeInfo = engineBadge(dep.data?.engine, settings?.engine);
+  const runsUnlisted = (node: NodeId) => !!dep.data?.unlisted?.some((u) => (u.node ?? "demo") === node);
 
   return (
     <div className="page">
@@ -1841,7 +1845,7 @@ export default function DeployPage() {
         <div className="col gap-12">
           {!two.twoNodes ? (
             <>
-              <StatusCard data={dep.data} paper={paperNow} positions={mon.data ?? null} {...cardActions} />
+              <StatusCard data={dep.data} paper={paperNow} positions={mon.data ?? null} unlisted={runsUnlisted("demo")} {...cardActions} />
               {dep.data && <NodePanel node={dep.data.node} />}
             </>
           ) : (
@@ -1853,7 +1857,7 @@ export default function DeployPage() {
                   <div className="sp" />
                   {active.length > 0 && <button className="btn sm danger" data-testid="stop-all-demo" onClick={() => setStopAll("demo")}>{stopAllLabel("demo", active.length)}…</button>}
                 </div>
-                <StatusCard data={demoView} paper={paperNow} twoNodes positions={mon.data ?? null} {...cardActions} />
+                <StatusCard data={demoView} paper={paperNow} twoNodes positions={mon.data ?? null} unlisted={runsUnlisted("demo")} {...cardActions} />
                 {dep.data && <NodePanel node={dep.data.node} title="Demo node" nodeId="demo" />}
               </section>
               <section className="col gap-12" data-testid="node-section-mainnet" aria-label="Mainnet node">
@@ -1872,13 +1876,18 @@ export default function DeployPage() {
                         </span>
                       </Alert>
                     )}
-                    <StatusCard data={mainnetView} paper={false} twoNodes positions={two.running ? (monMainnet.data ?? null) : null} {...cardActions} />
+                    <StatusCard data={mainnetView} paper={false} twoNodes positions={two.running ? (monMainnet.data ?? null) : null} unlisted={runsUnlisted("mainnet")} {...cardActions} />
                     {mainnetView && <NodePanel node={mainnetView.node} title="Mainnet node" nodeId="mainnet" />}
                   </>
                 ) : (
                   <Panel title="Mainnet node">
                     <div className="dim" data-testid="mainnet-not-started">
-                      The mainnet node is not started, so nothing runs with real money. It starts with the lab, so it is down or still starting. {two.blockers.filter((b) => b.code !== "not_started").map((b) => b.text).join(" ")} <Link href="/settings">Open Settings</Link>.
+                      {two.known
+                        ? "The mainnet node is not started, so nothing runs with real money. It starts with the lab, so it is down or still starting."
+                        : dep.data || dep.error
+                          ? "The list of mainnet deployments could not be read, so this page does not know what runs with real money."
+                          : "Loading the deployments…"}{" "}
+                      {two.blockers.filter((b) => b.code !== "not_started").map((b) => b.text).join(" ")} <Link href="/settings">Open Settings</Link>.
                     </div>
                   </Panel>
                 )}
@@ -1903,7 +1912,7 @@ export default function DeployPage() {
       </div>
 
       <div className="grid c2 mt-16" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", alignItems: "start" }}>
-        <HistoryPanel history={two.twoNodes ? historyAll(dep.data) : (dep.data?.history ?? [])} twoNodes={two.twoNodes} onPromote={promote} />
+        <HistoryPanel history={two.twoNodes ? historyAll(dep.data) : (dep.data?.history ?? [])} twoNodes={two.twoNodes} onPromote={promote} unread={dep.data && (!two.twoNodes || two.known) ? null : dep.data || dep.error ? "The list of deployments could not be read." : "Loading the deployments…"} />
         <AuditPanel />
       </div>
 

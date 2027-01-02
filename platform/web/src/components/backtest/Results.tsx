@@ -18,6 +18,8 @@ type Tab = "overview" | "chart" | "trades" | "orders" | "raw";
 
 export function SummaryCards({ s }: { s: Summary }) {
   const tone = (v: number | null | undefined) => (v === null || v === undefined || v === 0 ? "" : v > 0 ? "pos" : "neg");
+  // an older result has no mark: its trade figures are before funding
+  const realisedNote = s.figures_after_funding === true ? " after funding" : typeof s.funding_total === "number" ? " before funding" : "";
   return (
     <div className="grid c4">
       <Stat label="Return" value={fmtPct(s.return_pct, 2, true)} tone={tone(s.return_pct)} sub={`${fmtNum(s.starting_balance, 0)} → ${fmtNum(s.ending_equity)}`} />
@@ -25,7 +27,7 @@ export function SummaryCards({ s }: { s: Summary }) {
         label={typeof s.funding_total === "number" ? "Net PnL (after funding)" : "Net PnL"}
         value={fmtSigned(s.net_pnl)}
         tone={tone(s.net_pnl)}
-        sub={typeof s.funding_total === "number" ? `realised ${fmtSigned(s.realized_pnl)} before funding` : `realised ${fmtSigned(s.realized_pnl)}`}
+        sub={`realised ${fmtSigned(s.realized_pnl)}${realisedNote}`}
       />
       <Stat label="Max drawdown" value={fmtPct(-Math.abs(s.max_drawdown_pct))} tone={s.max_drawdown_pct > 0 ? "neg" : ""} sub={`${fmtNum(s.max_drawdown)} peak-to-trough`} />
       <Stat label="Trades" value={fmtInt(s.trades)} sub={`${fmtInt(s.winning_trades)} won · ${fmtInt(s.losing_trades)} lost`} />
@@ -101,6 +103,10 @@ export function BacktestResults({ result, onFocusTrade }: { result: BacktestResu
   // Patch D66: the trades table has a Funding column when the run counted funding
   const hasFunding = result.trades.some((t) => typeof t.funding === "number");
 
+  // `PnL` then holds the funding, and the engine's own figure has a column of its own
+  const afterFunding = s.figures_after_funding === true;
+  const hasBefore = result.trades.some((t) => typeof t.pnl_before_funding === "number");
+
   const tradeCols: Col<Trade>[] = useMemo(
     () => [
       { key: "side", label: "Side", sort: (r) => r.side, render: (r) => <span className={`side-${r.side.toLowerCase()}`}>{r.side}</span> },
@@ -115,9 +121,12 @@ export function BacktestResults({ result, onFocusTrade }: { result: BacktestResu
       ...(hasFunding
         ? [{ key: "fund", label: "Funding", num: true, sort: (r: Trade) => r.funding ?? 0, className: (r: Trade) => pnlClass(r.funding ?? 0), render: (r: Trade) => fmtSigned(r.funding ?? 0, 3) } as Col<Trade>]
         : []),
+      ...(hasBefore
+        ? [{ key: "prefund", label: "Before funding", num: true, sort: (r: Trade) => r.pnl_before_funding ?? r.pnl, className: (r: Trade) => pnlClass(r.pnl_before_funding ?? r.pnl), render: (r: Trade) => fmtSigned(r.pnl_before_funding ?? r.pnl, 3) } as Col<Trade>]
+        : []),
       { key: "dur", label: "Held", num: true, sort: (r) => r.duration_s, render: (r) => fmtDuration(r.duration_s) },
     ],
-    [hasFunding],
+    [hasFunding, hasBefore],
   );
   const orderCols: Col<OrderRow>[] = useMemo(
     () => [
@@ -246,7 +255,12 @@ export function BacktestResults({ result, onFocusTrade }: { result: BacktestResu
               </div>
             </>
           )}
-          {tab === "trades" && hasFunding && (
+          {tab === "trades" && hasFunding && afterFunding && (
+            <div className="dim" style={{ fontSize: 12, marginBottom: 6 }} data-testid="after-funding-legend">
+              PnL, the win rate, the profit factor and the Long / Short tables are after funding. The Return column is the price move only.
+            </div>
+          )}
+          {tab === "trades" && hasFunding && !afterFunding && (
             <div className="dim" style={{ fontSize: 12, marginBottom: 6 }} data-testid="before-funding-legend">
               The profit, the return, the win rate and the Long / Short tables are before funding. The Funding column and the Net PnL card have it.
             </div>
@@ -271,6 +285,11 @@ export function BacktestResults({ result, onFocusTrade }: { result: BacktestResu
               <DataTable rows={orderRows} cols={orderCols} rowKey={(r) => r.id} maxHeight={520} initialSort={{ key: "t", dir: "asc" }} empty="No orders." />
               {result.orders.length > orderRows.length && <p className="dim">Showing the first {orderRows.length} of {result.orders.length} orders.</p>}
             </>
+          )}
+          {tab === "raw" && afterFunding && (
+            <p className="dim" style={{ margin: "0 0 6px", fontSize: 12 }} data-testid="engine-stats-note">
+              These are the engine&apos;s own figures. They do not include funding.
+            </p>
           )}
           {tab === "raw" && (
             <pre className="mono" style={{ margin: 0, fontSize: 11.5, maxHeight: 520, overflow: "auto", color: "var(--fg-1)" }}>

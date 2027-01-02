@@ -51,7 +51,7 @@ function stateOf(d: Deployment): { label: string; kind?: "ok" | "bad" | "warn" }
  * per-strategy P&L table; null = unknown, which shows "—").
  */
 export function DeploymentsPanel({ node = "demo", positions = null, visible, realizedOf, showEmpty = false, scope = "account" }: { node?: NodeId; positions?: MonPosition[] | null; visible?: (d: Deployment) => boolean; realizedOf?: (d: Deployment) => string | null; showEmpty?: boolean; scope?: PanelScope }) {
-  const { deployments: everything, settings, refresh } = usePlatformStatus();
+  const { deployments: everything, settings, refresh, ready } = usePlatformStatus();
   const toast = useToast();
   // Patch D62b: this panel shows the deployments of the node whose Monitor is open
   const deployments = nodeView(everything, node);
@@ -67,7 +67,17 @@ export function DeploymentsPanel({ node = "demo", positions = null, visible, rea
   const groups = groupByStrategy(list);
   const note = deployments?.migration_note;
   const warnings = last?.engine_warnings ?? [];
-  if (!deployments || (all.length === 0 && !note && warnings.length === 0 && !dialog && !killed)) {
+  // what this node runs that is in no list: then the panel never says that nothing runs
+  const unlisted = (everything?.unlisted ?? []).filter((u) => (u.node ?? "demo") === node).length;
+  // without the list nothing is known about what runs, so the panel does not say that nothing does
+  if (!everything) {
+    return showEmpty ? (
+      <Panel title="Deployments" flush collapsible="deployments">
+        <div className="empty" data-testid="monitor-deployments-unknown">{ready ? "The list of deployments could not be read, so this page does not know what runs." : "Loading the deployments…"}</div>
+      </Panel>
+    ) : null;
+  }
+  if (!deployments || (all.length === 0 && unlisted === 0 && !note && warnings.length === 0 && !dialog && !killed)) {
     // Patch 5.4: a Deployments panel that is part of a layout says so instead of vanishing
     return showEmpty ? (
       <Panel title="Deployments (0)" flush collapsible="deployments">
@@ -99,6 +109,11 @@ export function DeploymentsPanel({ node = "demo", positions = null, visible, rea
           </span>
           <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setKilled(null)}>Dismiss</button>
         </Alert>
+      )}
+      {all.length === 0 && unlisted > 0 && (
+        <Panel title="Deployments (0)" flush collapsible="deployments">
+          <div className="empty" data-testid="monitor-deployments-empty">The node runs a strategy that is not in this list. Open the <Link href="/deploy">Deploy page</Link> to see it and stop it.</div>
+        </Panel>
       )}
       {all.length > 0 && (
       <Panel title={scope === "strategy" ? `Deployments (${list.length})` : list.length === all.length ? `Deployments (${list.length})` : `Deployments (${list.length} of ${all.length}, filtered)`} flush collapsible="deployments">

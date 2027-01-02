@@ -32,6 +32,9 @@ from .helpers import ORIGIN, PASSWORD, Env
 from .helpers import setUpModule as setUpModule  # noqa: PLC0414
 from .test_two_nodes import BTC, ETH, RISK
 
+ENDED = "00000000-0000-4000-8000-0000000000e1"
+ENDED_TOO = "00000000-0000-4000-8000-0000000000e2"
+
 SENTENCE = (  # Stop all
     "Zevs could not write to its disk, so it could not stop everything. What was not stopped goes on "
     "and can open new positions. To end it now, stop Zevs in Docker Desktop first, then close the "
@@ -895,6 +898,32 @@ class TestAReplacedFileThatCannotBeRemoved(TwoRunning):
         self.assertEqual(self.files(self.demo_dir), [f"{self.b['id']}.json"])
         self.assertIsNone(manifest.read_kill_request(self.demo_dir, new))
 
+    def test_a_finished_kill_and_a_start_do_not_bring_the_old_one_back(self) -> None:
+        for order in ("resume", "flatten"):
+            with self.subTest(order):
+                old = self.a["id"]
+                with no_removal(old):
+                    new = self.replace(old, order)
+                    kill_id = "00000000-0000-4000-8000-00000000000c"
+                    record = {"id": new, "deployment_id": new, "instrument_id": BTC}
+                    done = test_kill_switch.node_kill(kill_id=kill_id)
+                    self.demo(deployments=[{**record, "state": "killed", "kill": done}])
+                    with mock.patch.object(deployments, "new_id", lambda: kill_id):
+                        r = self.c.post(
+                            f"/api/deployments/{new}/kill", json={}, headers=self.env.mh
+                        )
+                    self.assertEqual((r.status_code, r.json().get("state")), (200, "done"), r.text)
+                    db = self.env.app.state.platform.db
+                    start_as_the_demo_node_does(db, self.demo_dir)
+                    self.assert_runs(new, holder=new)
+                    self.assertIsNotNone(manifest.read_kill_request(self.demo_dir, new))
+                    self.assertIn(f"{new}.json", self.files(self.demo_dir))
+                self.active()  # the next check removes both files
+                self.assertEqual(self.files(self.demo_dir), [f"{self.b['id']}.json"])
+                self.assertIsNone(manifest.read_kill_request(self.demo_dir, new))
+                self.demo()
+                self.a = self.ok(BTC, "demo")
+
     def test_replaced_twice_the_newest_runs(self) -> None:
         for order in ("resume", "flatten"):
             with self.subTest(order):
@@ -1302,6 +1331,517 @@ class TestTheOldActiveJsonAndAKill(test_kill_switch.KillBase):
         self.publish(a, kill=test_kill_switch.node_kill())
         self.assertEqual(self.listing()["active"], [])
         self.assertEqual(read_ids(folder), [])
+
+
+def start_as_the_demo_node_does(db: Database, folder: Path) -> None:
+    """The demo node's start: the default engine first (single), then the saved one (multi)."""
+    service = deployments.DeploymentService(db, folder, engine="single")
+    service.engine = "multi"
+    service.engine_housekeeping()
+
+
+class TestTheDoubleStartWithALeftOverActiveJson(TwoRunning):
+    """An ended Y in `active/` replaces X, which a left-over `active.json` holds and whose row is active."""
+
+    def ended(self, deployment_id: str, replaces: str, like: str) -> None:
+        """Writes the manifest of an ended deployment that replaces `replaces`, and adds its row."""
+        source = self.demo_dir / "active.json"
+        if not source.exists():
+            source = self.demo_dir / "active" / f"{like}.json"
+        doc = json.loads(source.read_text())
+        (self.demo_dir / "active" / f"{deployment_id}.json").write_text(
+            json.dumps({**doc, "deployment_id": deployment_id, "replaces": replaces})
+        )
+        db = self.env.app.state.platform.db
+        row = db.one("SELECT * FROM deployments WHERE id=?", (like,))
+        row.update(id=deployment_id, state="stopped", manifest_sha256=deployment_id)
+        row.update(created_at=row["created_at"] + 1)
+        db.execute(
+            f"INSERT INTO deployments ({','.join(row)}) VALUES ({','.join('?' * len(row))})",  # noqa: S608
+            tuple(row.values()),
+        )
+
+    def old(self) -> str:
+        a = self.a["id"]
+        os.replace(self.demo_dir / "active" / f"{a}.json", self.demo_dir / "active.json")
+        return a
+
+    def test_the_older_one_does_not_come_back(self) -> None:
+        a = self.old()
+        self.ended(ENDED, a, a)
+        self.assertEqual(node_runs(self.demo_dir), sorted([ENDED, self.b["id"]]))
+        start_as_the_demo_node_does(self.env.app.state.platform.db, self.demo_dir)
+        self.assertEqual(node_runs(self.demo_dir), [self.b["id"]])
+
+    def test_nor_over_two_ended_ones(self) -> None:
+        a = self.old()
+        self.ended(ENDED, a, a)
+        self.ended(ENDED_TOO, ENDED, a)
+        start_as_the_demo_node_does(self.env.app.state.platform.db, self.demo_dir)
+        self.assertEqual(node_runs(self.demo_dir), [self.b["id"]])
+
+    def test_nor_without_an_old_active_json(self) -> None:
+        a = self.a["id"]
+        self.ended(ENDED, a, a)
+        start_as_the_demo_node_does(self.env.app.state.platform.db, self.demo_dir)
+        self.assertEqual(node_runs(self.demo_dir), [self.b["id"]])
+
+    def test_the_single_engine_leaves_the_old_active_json(self) -> None:
+        a = self.old()
+        self.ended(ENDED, a, a)
+        db = self.env.app.state.platform.db
+        for _start in (1, 2):
+            deployments.DeploymentService(db, self.demo_dir, engine="single").engine_housekeeping()
+        self.assertTrue((self.demo_dir / "active.json").exists())
+
+    def test_a_multi_start_alone(self) -> None:
+        a = self.old()
+        self.ended(ENDED, a, a)
+        db = self.env.app.state.platform.db
+        deployments.DeploymentService(db, self.demo_dir, engine="multi")
+        self.assertEqual(node_runs(self.demo_dir), [self.b["id"]])
+
+
+@contextlib.contextmanager
+def unreadable_active_json():
+    """Reading the old `active.json` fails."""
+    real = Path.read_text
+
+    def read_text(path: Path, *args: Any, **kwargs: Any):
+        if path.name == "active.json":
+            raise OSError(5, "Input/output error")
+        return real(path, *args, **kwargs)
+
+    with mock.patch.object(Path, "read_text", read_text):
+        yield
+
+
+class TestAKillRequestAndAnOldActiveJsonThatCannotBeRead(TwoRunning):
+    """The request of an ended row goes only when `active.json` was read and does not hold it."""
+
+    def killed_and_ended(self) -> str:
+        deployment_id = self.a["id"]
+        manifest.write_kill_request(
+            self.demo_dir,
+            deployment_id,
+            "00000000-0000-4000-8000-00000000000c",
+            "2026-01-01T00:00:00Z",
+        )
+        self.env.app.state.platform.db.execute(
+            "UPDATE deployments SET state='stopped' WHERE id=?", (deployment_id,)
+        )
+        (self.demo_dir / "active" / f"{deployment_id}.json").unlink()
+        return deployment_id
+
+    def ask(self, deployment_id: str) -> bool:
+        """`GET .../kill`; True when the request file is still there."""
+        r = self.c.get(f"/api/deployments/{deployment_id}/kill")
+        self.assertEqual(r.status_code, 200, r.text)
+        return manifest.read_kill_request(self.demo_dir, deployment_id) is not None
+
+    def test_it_stays_while_the_file_cannot_be_read(self) -> None:
+        deployment_id = self.killed_and_ended()
+        (self.demo_dir / "active.json").write_text("{}")
+        with unreadable_active_json():
+            self.assertTrue(self.ask(deployment_id))
+        self.assertFalse(self.ask(deployment_id))  # readable, and it does not hold it
+
+    def test_it_stays_while_the_file_is_damaged(self) -> None:
+        deployment_id = self.killed_and_ended()
+        legacy = self.demo_dir / "active.json"
+        for content in (b"{", b"", b"\xff\xfe"):
+            with self.subTest(content):
+                legacy.write_bytes(content)
+                self.assertTrue(self.ask(deployment_id))
+        legacy.write_text("{}")
+        self.assertFalse(self.ask(deployment_id))
+
+    def test_it_stays_while_the_file_holds_the_deployment(self) -> None:
+        deployment_id = self.killed_and_ended()
+        legacy = self.demo_dir / "active.json"
+        legacy.write_text(json.dumps({"action": "deploy", "deployment_id": deployment_id}))
+        self.assertTrue(self.ask(deployment_id))
+        legacy.unlink()
+        self.assertFalse(self.ask(deployment_id))  # no such file: it holds nothing
+
+
+@contextlib.contextmanager
+def no_request_removal():
+    """A kill request file cannot be removed."""
+    real = Path.unlink
+
+    def unlink(path: Path, *args: Any, **kwargs: Any) -> None:
+        if path.parent.name == "kill":
+            raise OSError(5, "Input/output error")
+        real(path, *args, **kwargs)
+
+    with mock.patch.object(Path, "unlink", unlink):
+        yield
+
+
+class TestAKillRequestThatCannotBeRemoved(TwoRunning):
+    """The Kill is answered as finished all the same; the request goes at a later look."""
+
+    def look(self, deployment_id: str) -> None:
+        r = self.c.get(f"/api/deployments/{deployment_id}/kill")
+        self.assertEqual((r.status_code, r.json().get("state")), (200, "done"), r.text)
+
+    def request(self, deployment_id: str) -> dict | None:
+        return manifest.read_kill_request(self.demo_dir, deployment_id)
+
+    def write_request(self, deployment_id: str) -> str:
+        kill_id = "00000000-0000-4000-8000-00000000000c"
+        manifest.write_kill_request(self.demo_dir, deployment_id, kill_id, "2026-01-01T00:00:00Z")
+        return kill_id
+
+    def done_by_the_node(self, deployment_id: str) -> None:
+        kill = test_kill_switch.node_kill(kill_id=self.write_request(deployment_id))
+        record = {"id": deployment_id, "deployment_id": deployment_id, "instrument_id": BTC}
+        self.demo(deployments=[{**record, "state": "killed", "kill": kill}])
+
+    def test_of_a_row_that_has_ended(self) -> None:
+        deployment_id = self.a["id"]
+        self.done_by_the_node(deployment_id)
+        self.look(deployment_id)  # finished once, so the audit log has the report
+        self.write_request(deployment_id)
+        with no_request_removal():
+            self.look(deployment_id)
+            self.assertIsNotNone(self.request(deployment_id))
+        self.look(deployment_id)
+        self.assertIsNone(self.request(deployment_id))
+
+    def test_when_the_kill_finishes(self) -> None:
+        deployment_id = self.a["id"]
+        self.done_by_the_node(deployment_id)
+        with no_request_removal():
+            self.look(deployment_id)
+            row = self.c.get(f"/api/deployments/{deployment_id}").json()
+            self.assertEqual(row["state"], "stopped")
+            self.assertEqual(self.files(self.demo_dir), [f"{self.b['id']}.json"])
+            self.assertIsNotNone(self.request(deployment_id))
+            self.assertEqual(self.active(), [self.b["id"]])
+        self.look(deployment_id)
+        self.assertIsNone(self.request(deployment_id))
+
+
+class TestStopWithAnOldActiveJsonThatCannotBeRead(TwoRunning):
+    """
+    A read fault on a left-over `active.json` never makes a Stop fail, and the answer claims no more
+    than is known.
+    """
+
+    def legacy(self) -> Path:
+        return self.demo_dir / "active.json"
+
+    def only_old(self, deployment_id: str) -> None:
+        """The strategy's only file is `active.json`."""
+        os.replace(self.demo_dir / "active" / f"{deployment_id}.json", self.legacy())
+
+    def replaced_one_left_in_the_old_file(self) -> str:
+        """Resume of A, with A's manifest left in `active.json`; returns the new id."""
+        document = (self.demo_dir / "active" / f"{self.a['id']}.json").read_text()
+        r = self.c.post(f"/api/deployments/{self.a['id']}/resume", json={}, headers=self.env.mh)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.legacy().write_text(document)
+        return r.json()["deployment"]["id"]
+
+    def stopped(self, r: Any) -> list[str]:
+        """The answer of a Stop that worked; returns its warnings."""
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertTrue(r.json()["stopped"])
+        return r.json().get("engine_warnings") or []
+
+    def after_a_start(self) -> list[str]:
+        """What the node runs after the demo node's double start, the file readable again."""
+        start_as_the_demo_node_does(self.env.app.state.platform.db, self.demo_dir)
+        return node_runs(self.demo_dir)
+
+    def test_a_strategy_that_replaced_another_can_be_stopped(self) -> None:
+        new = self.replaced_one_left_in_the_old_file()
+        with unreadable_active_json():
+            warnings = self.stopped(self.stop(new))
+            self.assertEqual(self.active(), [self.b["id"]])
+        self.assertTrue(any("put it aside" in w for w in warnings), warnings)
+        self.assertFalse(self.legacy().exists())
+        self.assertEqual(node_runs(self.demo_dir), [self.b["id"]])
+        self.assertEqual(self.after_a_start(), [self.b["id"]])
+
+    def test_a_plain_stop_says_what_was_done(self) -> None:
+        self.legacy().write_text("{}")
+        with unreadable_active_json():
+            self.stopped(self.stop(self.a["id"]))
+            self.assertEqual(self.active(), [self.b["id"]])
+        self.assertEqual(self.files(self.demo_dir), [f"{self.b['id']}.json"])
+
+    def test_a_strategy_that_only_the_old_file_holds(self) -> None:
+        self.only_old(self.a["id"])
+        with unreadable_active_json():
+            self.stopped(self.stop(self.a["id"]))
+        self.assertEqual(node_runs(self.demo_dir), [self.b["id"]])
+        self.assertEqual(self.after_a_start(), [self.b["id"]])
+
+    def test_the_file_stays_while_another_strategy_may_be_in_it(self) -> None:
+        self.only_old(self.b["id"])
+        with unreadable_active_json():
+            warnings = self.stopped(self.stop(self.a["id"]))
+        self.assertTrue(any("may start it again" in w for w in warnings), warnings)
+        self.assertTrue(self.legacy().exists())
+        self.assertEqual(node_runs(self.demo_dir), [self.b["id"]])
+
+    def test_the_warning_stays_when_the_file_cannot_be_put_aside(self) -> None:
+        self.legacy().write_text("{}")
+        with unreadable_active_json(), no_rename("set_aside"):
+            warnings = self.stopped(self.stop(self.a["id"]))
+        self.assertTrue(any("may start it again" in w for w in warnings), warnings)
+        self.assertTrue(self.legacy().exists())
+
+    def test_stop_all(self) -> None:
+        self.only_old(self.a["id"])
+        with unreadable_active_json():
+            r = self.c.post("/api/deployments/stop", json={"all": True}, headers=self.env.mh)
+            self.assertEqual((r.status_code, r.json()["count"]), (200, 2), r.text)
+            self.assertTrue(r.json()["engine_warnings"], r.text)
+        self.assertEqual(self.after_a_start(), [])
+
+    def test_a_strategy_without_a_row_that_only_the_old_file_holds(self) -> None:
+        deployment_id = self.a["id"]
+        self.only_old(deployment_id)
+        self.env.app.state.platform.db.execute(
+            "DELETE FROM deployments WHERE id=?", (deployment_id,)
+        )
+        record = {"id": deployment_id, "instrument_id": BTC, "state": "loaded"}
+        self.demo(deployments=[record])
+        with unreadable_active_json():
+            self.stopped(self.stop(deployment_id))
+        self.assertEqual(node_runs(self.demo_dir), [self.b["id"]])
+
+    def test_flatten_goes_through(self) -> None:
+        self.legacy().write_text("{}")
+        with unreadable_active_json():
+            r = self.stop(self.a["id"], flatten=True)
+            self.assertEqual((r.status_code, r.json().get("flattening")), (200, True), r.text)
+            self.stopped(self.stop(r.json()["deployment"]["id"]))
+        self.assertEqual(self.after_a_start(), [self.b["id"]])
+
+
+class TestSingleStopWithAnActiveJsonThatCannotBeRead(unittest.TestCase):
+    setUp = TestStopSingleEngine.setUp
+    loaded = TestStopSingleEngine.loaded
+
+    def post_stop(self, **body: Any):
+        path = f"/api/deployments/{self.id}/stop"
+        return self.c.post(path, json=body, headers=self.env.mh)
+
+    def test_stop(self) -> None:
+        with unreadable_active_json():
+            r = self.post_stop()
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.loaded()["action"], "stop")
+
+    def test_stop_of_a_strategy_without_a_row(self) -> None:
+        self.env.app.state.platform.db.execute("DELETE FROM deployments")
+        self.env.publish_node_status(
+            key_pairs=self.keys,
+            deployment={"id": self.id, "instrument_id": BTC, "state": "loaded"},
+        )
+        with unreadable_active_json():
+            r = self.post_stop()
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.loaded()["action"], "stop")
+
+
+class TestAKillThatFinishesBesideADamagedActiveJson(TwoRunning):
+    """The request goes only when `active.json` was read and does not hold the deployment."""
+
+    write_request = TestAKillRequestThatCannotBeRemoved.write_request
+    done_by_the_node = TestAKillRequestThatCannotBeRemoved.done_by_the_node
+    request = TestAKillRequestThatCannotBeRemoved.request
+    look = TestAKillRequestThatCannotBeRemoved.look
+
+    def test_the_request_stays(self) -> None:
+        deployment_id = self.a["id"]
+        legacy = self.demo_dir / "active.json"
+        legacy.write_bytes(b"{")
+        self.done_by_the_node(deployment_id)
+        self.look(deployment_id)
+        row = self.c.get(f"/api/deployments/{deployment_id}").json()
+        self.assertEqual(row["state"], "stopped")
+        self.assertIsNotNone(self.request(deployment_id))
+        legacy.write_text("{}")
+        self.look(deployment_id)
+        self.assertIsNone(self.request(deployment_id))
+
+    def test_also_at_the_stop_after_an_incomplete_kill(self) -> None:
+        deployment_id = self.a["id"]
+        legacy = self.demo_dir / "active.json"
+        legacy.write_bytes(b"{")
+        self.write_request(deployment_id)
+        self.assertEqual(self.stop(deployment_id).status_code, 200)
+        self.assertIsNotNone(self.request(deployment_id))
+        legacy.write_text("{}")
+        self.active()
+        self.assertIsNone(self.request(deployment_id))
+
+
+class TestAKillRequestWithoutARow(TwoRunning):
+    """An older database is back: the request stays as long as the node can run the strategy."""
+
+    write_request = TestAKillRequestThatCannotBeRemoved.write_request
+    request = TestAKillRequestThatCannotBeRemoved.request
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.lost = self.a["id"]
+        self.file = self.demo_dir / "active" / f"{self.lost}.json"
+        self.env.app.state.platform.db.execute("DELETE FROM deployments WHERE id=?", (self.lost,))
+        self.write_request(self.lost)
+
+    def report(self, state: str) -> list:
+        self.demo(deployments=[{"id": self.lost, "instrument_id": BTC, "state": state}])
+        return self.c.get("/api/deployments").json().get("unlisted", [])
+
+    def test_it_stays_while_the_file_is_there(self) -> None:
+        for _look in (1, 2):
+            self.active()
+            self.assertIsNotNone(self.request(self.lost))
+        self.file.unlink()
+        self.active()
+        self.assertIsNone(self.request(self.lost))
+
+    def test_it_stays_while_the_old_file_holds_or_may_hold_it(self) -> None:
+        legacy = self.demo_dir / "active.json"
+        os.replace(self.file, legacy)
+        self.active()
+        self.assertIsNotNone(self.request(self.lost))
+        with unreadable_active_json():
+            self.active()
+            self.assertIsNotNone(self.request(self.lost))
+        legacy.write_bytes(b"{")
+        self.active()
+        self.assertIsNotNone(self.request(self.lost))
+        legacy.unlink()
+        self.active()
+        self.assertIsNone(self.request(self.lost))
+
+    def test_the_killed_one_is_named_and_its_stop_clears_everything(self) -> None:
+        named = self.report("killed")
+        self.assertEqual([u["id"] for u in named], [self.lost])
+        r = self.stop(self.lost)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertFalse(self.file.exists())
+        self.assertIsNone(self.request(self.lost))
+        self.demo()
+        self.assertEqual(self.post(BTC, "demo").status_code, 200)
+
+    def test_a_killed_one_without_its_request_is_not_named(self) -> None:
+        (self.demo_dir / "kill" / f"{self.lost}.json").unlink()
+        self.assertEqual(self.report("killed"), [])
+
+    def test_a_new_strategy_is_not_blocked(self) -> None:
+        self.assertEqual(self.post("SOLUSDT-LINEAR.BYBIT", "demo").status_code, 200)
+        self.assertIsNotNone(self.request(self.lost))
+
+    def test_a_request_that_cannot_be_removed_does_not_break_the_list(self) -> None:
+        self.file.unlink()
+        with no_request_removal():
+            r = self.c.get("/api/deployments")
+            self.assertEqual(r.status_code, 200, r.text)
+        self.assertIsNotNone(self.request(self.lost))
+        self.active()
+        self.assertIsNone(self.request(self.lost))
+
+
+@contextlib.contextmanager
+def unreadable_inside_the_removal():
+    """`active.json` cannot be read inside `_remove_one` only: a short fault."""
+    real = deployments.DeploymentService._remove_one
+
+    def remove_one(service: Any, *args: Any, **kwargs: Any) -> bool:
+        with unreadable_active_json():
+            return real(service, *args, **kwargs)
+
+    with mock.patch.object(deployments.DeploymentService, "_remove_one", remove_one):
+        yield
+
+
+class TestAShortReadFaultDuringAStop(TwoRunning):
+    """The Stop never says "stopped" while the file still holds the strategy."""
+
+    def only_old(self, deployment_id: str) -> None:
+        os.replace(
+            self.demo_dir / "active" / f"{deployment_id}.json", self.demo_dir / "active.json"
+        )
+
+    def assert_removed_or_warned(self, r: Any) -> None:
+        self.assertEqual(r.status_code, 200, r.text)
+        if (self.demo_dir / "active.json").exists():
+            self.assertTrue(r.json().get("engine_warnings"), r.text)
+        else:
+            self.assertEqual(node_runs(self.demo_dir), [self.b["id"]])
+
+    def test_a_strategy_without_a_row(self) -> None:
+        deployment_id = self.a["id"]
+        self.only_old(deployment_id)
+        db = self.env.app.state.platform.db
+        db.execute("DELETE FROM deployments WHERE id=?", (deployment_id,))
+        self.demo(deployments=[{"id": deployment_id, "instrument_id": BTC, "state": "loaded"}])
+        with unreadable_inside_the_removal():
+            r = self.stop(deployment_id)
+        self.assert_removed_or_warned(r)
+
+    def test_a_row_that_cannot_be_written(self) -> None:
+        self.only_old(self.a["id"])
+        with unreadable_inside_the_removal(), no_row(self.env):
+            r = self.stop(self.a["id"])
+        self.assert_removed_or_warned(r)
+
+
+class TestWhatGuardsTheOldFile(TwoRunning):
+    def only_old(self, deployment_id: str) -> None:
+        os.replace(
+            self.demo_dir / "active" / f"{deployment_id}.json", self.demo_dir / "active.json"
+        )
+
+    def test_stop_all_does_not_contradict_itself(self) -> None:
+        self.only_old(self.a["id"])  # the other one is stopped first and cannot put the file aside
+        with unreadable_active_json():
+            r = self.c.post("/api/deployments/stop", json={"all": True}, headers=self.env.mh)
+        self.assertEqual(r.status_code, 200, r.text)
+        warnings = " ".join(r.json()["engine_warnings"])
+        self.assertIn("put it aside", warnings)
+        self.assertNotIn("may start it again", warnings)
+
+    def test_a_strategy_without_a_row_that_the_node_reports_keeps_the_file(self) -> None:
+        other = self.b["id"]
+        self.only_old(other)
+        self.env.app.state.platform.db.execute("DELETE FROM deployments WHERE id=?", (other,))
+        self.demo(deployments=[{"id": other, "instrument_id": ETH, "state": "loaded"}])
+        with unreadable_active_json():
+            r = self.stop(self.a["id"])
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("may start it again", " ".join(r.json()["engine_warnings"]))
+        self.assertTrue((self.demo_dir / "active.json").exists())
+
+    def test_an_automatic_removal_stops_at_a_read_fault(self) -> None:
+        older = self.a["id"]
+        r = self.c.post(f"/api/deployments/{self.b['id']}/stop", json={}, headers=self.env.mh)
+        self.assertEqual(r.status_code, 200, r.text)
+        newer = "00000000-0000-4000-8000-0000000000e1"
+        document = json.loads((self.demo_dir / "active" / f"{older}.json").read_text())
+        (self.demo_dir / "active" / f"{newer}.json").write_text(
+            json.dumps({**document, "deployment_id": newer, "replaces": older})
+        )
+        db = self.env.app.state.platform.db
+        row = db.one("SELECT * FROM deployments WHERE id=?", (older,))
+        row.update(id=newer, state="stopped", manifest_sha256=newer)
+        db.execute(
+            f"INSERT INTO deployments ({','.join(row)}) VALUES ({','.join('?' * len(row))})",  # noqa: S608
+            tuple(row.values()),
+        )
+        (self.demo_dir / "active.json").write_text("{}")
+        with unreadable_active_json():
+            self.env.app.state.platform.deployments.finalize_kills(None)
+        self.assertIn(f"{newer}.json", self.files(self.demo_dir))
 
 
 class TestSwitchOnAFullDisk(test_engine_switch.SwitchBase):

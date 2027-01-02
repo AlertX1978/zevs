@@ -42,7 +42,7 @@ import { downloadAndWait, shouldAutoDownload, type CoverageBody, type CoverageRe
 import { CompareChart, type CompareSeries } from "@/components/charts";
 import { ResizablePanel, useElementWidth, useResizablePanel } from "@/components/ResizablePanel";
 import { isBacktestSeries, isSecondInterval } from "@/lib/seconds";
-import { KPI_ROWS, SIDE_LABEL } from "@/lib/sidekpis";
+import { KPI_ROWS, SIDE_LABEL, mixedFundingRules } from "@/lib/sidekpis";
 
 const TERMINAL = new Set(["completed", "failed", "timeout", "cancelled"]);
 const COLORS = ["#f7a823", "#5eaaff", "#c58cff", "#b8e65c", "#ff5d73", "#e8ebf0"];
@@ -1033,6 +1033,11 @@ function ComparePanel({ rows }: { rows: BacktestJob[] }) {
               </tbody>
             </table>
           </div>
+          {mixedFundingRules((data ?? []).map((d) => d.summary)) && (
+            <p className="dim" style={{ margin: 0, fontSize: 11.5 }} data-testid="compare-funding-note">
+              These runs count funding in different ways. In the older ones the win rate, the profit factor and the Long / Short rows are before funding; in the newer ones they are after funding. Run the older backtest again to compare them.
+            </p>
+          )}
         </div>
       )}
     </Panel>

@@ -906,7 +906,7 @@ class TestAForkThatDoesNotAnswerInTime(ForkCase):
             wait_for(lambda: base.received == before + 1)
             self.assertEqual(hub.status()["fork_refused"], refused + 1)  # asked again at this bar
             clock.now += 60
-        self.assertEqual(fork.status()["forks"]["2"]["code"], "fork_load_failed")
+        self.assertEqual(fork.status()["forks"]["2"]["code"], "fork_no_answer")
         self.assertEqual(base.status()["state"], "ok")
         self.assertIsNone(hub.problem)
         self.assertEqual((hub.status()["failed"], hub.status()["backoff_s"]), (0, 0))
@@ -914,6 +914,192 @@ class TestAForkThatDoesNotAnswerInTime(ForkCase):
         self.submit(fork, end=68)
         wait_for(lambda: fork.status()["forks"]["2"]["state"] == "ok")
         self.assertEqual((fork.status()["state"], fork.status()["message"]), ("ok", ""))
+
+
+class TestTheLastForecastAfterAShortFault(ForkCase):
+    """
+    A 500 without a code, an unusable answer or no answer in time keeps the last forecast of the fork in use
+    (the strategy holds it until it is 2 x N bars old). A refusal with a fork code drops it at once.
+    """
+
+    SHORT = (
+        ("500 without a body", (500, None), "fork_load_failed"),
+        ("500 without a code", (500, {"detail": "boom"}), "fork_load_failed"),
+        ("not a document", (200, "text"), "fork_load_failed"),
+        ("unusable answer", (200, {"fork": echo(REF), "predicted": []}), "fork_load_failed"),
+        ("no answer in time", TimeoutError(), "fork_no_answer"),
+    )
+    LASTING = (
+        ("gone", (404, refusal("fork_missing")), "fork_missing"),
+        ("500 with a code", (500, refusal("fork_load_failed")), "fork_load_failed"),
+        ("old forecaster", (422, {"detail": [{"loc": ["body", "model"]}]}), "forecaster_old"),
+        ("another model", (200, {**answer(), "fork": echo(OTHER)}), "fork_answer_other"),
+        ("no name", (200, answer()), "fork_unconfirmed"),
+    )
+
+    def start(self) -> tuple[Any, Any, Any]:
+        hub, server, _ = self.make_hub()
+        feed = self.fork_feed(hub)
+        self.settle(hub)
+        return hub, server, feed
+
+    def reply(self, server: Any, hub: Any, feed: Any, reply: Any, end: int) -> None:
+        server.raises = reply if isinstance(reply, BaseException) else None
+        server.any_post = None if isinstance(reply, BaseException) else reply
+        done = hub.status().get("fork_refused", 0)
+        before = feed.status()["forks"]["2"]
+        self.submit(feed, end=end)
+        wait_for(lambda: hub.status().get("fork_refused", 0) == done + 1)
+        wait_for(lambda: feed.status()["forks"]["2"] != before or before["state"] == "problem")
+        time.sleep(0.05)
+
+    def good(self, server: Any, feed: Any, end: int) -> int:
+        server.raises = server.any_post = None
+        count = feed.received
+        made = self.submit(feed, end=end)
+        wait_for(lambda: feed.received == count + 1)
+        wait_for(lambda: feed.status()["forks"]["2"]["state"] == "ok")
+        return made
+
+    def test_a_short_fault_keeps_the_last_forecast(self) -> None:
+        for name, reply, code in self.SHORT:
+            with self.subTest(name):
+                hub, server, feed = self.start()
+                made = self.good(server, feed, 63)
+                self.reply(server, hub, feed, reply, 68)
+                doc = feed.status()["forks"]["2"]
+                self.assertEqual((doc["state"], doc["code"]), ("problem", code))
+                self.assertEqual(
+                    sorted(doc), ["code", "message", "model", "since", "state"]
+                )  # the status is as before
+                self.assertEqual(feed.status()["state"], "unavailable")
+                self.assertIsNotNone(feed.get(2, made + 6 * BAR_NS))
+                self.assertEqual(feed.get(2, made + 6 * BAR_NS)[0], made)
+                self.assertIsNone(hub.problem)
+                self.assertEqual((hub.status()["failed"], hub.status()["backoff_s"]), (0, 0))
+
+    def test_a_refusal_drops_it_and_no_later_fault_brings_it_back(self) -> None:
+        for name, reply, code in self.LASTING:
+            with self.subTest(name):
+                hub, server, feed = self.start()
+                made = self.good(server, feed, 63)
+                self.reply(server, hub, feed, reply, 68)
+                self.assertEqual(feed.status()["forks"]["2"]["code"], code)
+                self.assertIsNone(feed.get(2, made + 6 * BAR_NS))
+                end = 73
+                for _name, short, _code in self.SHORT:
+                    self.reply(server, hub, feed, short, end)
+                    self.assertIsNone(feed.get(2, made + 11 * BAR_NS))
+                    end += 5
+                again = self.good(server, feed, end)
+                self.assertEqual(feed.get(2, again + BAR_NS)[0], again)
+
+    def test_a_refusal_after_a_short_fault_with_the_same_code_drops_it(self) -> None:
+        hub, server, feed = self.start()
+        made = self.good(server, feed, 63)
+        self.reply(server, hub, feed, (500, None), 68)
+        self.assertIsNotNone(feed.get(2, made + 6 * BAR_NS))
+        self.reply(server, hub, feed, (500, refusal("fork_load_failed")), 73)
+        wait_for(lambda: feed.get(2, made + 11 * BAR_NS) is None)
+        self.assertEqual(len(self.log.lines("Kronos fork fk-1a2b3c4d")), 2)
+
+    def test_a_fault_before_the_first_forecast_gives_no_value(self) -> None:
+        for name, reply, code in self.SHORT:
+            with self.subTest(name):
+                hub, server, feed = self.start()
+                self.reply(server, hub, feed, reply, 63)
+                self.assertEqual(feed.status()["forks"]["2"]["code"], code)
+                self.assertIsNone(feed.get(2, 200 * BAR_NS + T0))
+                # there is no last forecast yet: the log must not say that the block has one
+                line = self.log.lines("not available")[-1]
+                self.assertNotIn("has only its last forecast", line)
+                self.assertIn("has at most its last forecast", line)
+
+    def test_the_log_says_whether_the_last_forecast_is_still_used(self) -> None:
+        for reply, kept in (((500, None), True), ((404, refusal("fork_missing")), False)):
+            with self.subTest(kept=kept):
+                self.log.records.clear()
+                hub, server, feed = self.start()
+                self.good(server, feed, 63)
+                self.reply(server, hub, feed, reply, 68)
+                (line,) = self.log.lines("not available")
+                self.assertEqual("has at most its last forecast" in line, kept, line)
+                self.assertEqual("has no forecast until it is" in line, not kept, line)
+
+
+class TestACompiledExitWithAForecast(ForkCase):
+    """
+    The exit "price below 50 OR forecast below price" as a compiled module (Bars, Price, Constant 50, Kronos with
+    the fork every 5 bars, two Less than, OR, Close position), built the node's way.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        kronos_feed.set_hub(None)
+        self.addCleanup(kronos_feed.set_hub, None)
+        os.environ["PLATFORM_DEPLOY_DIR"] = self.dir.name
+        self.addCleanup(os.environ.pop, "PLATFORM_DEPLOY_DIR", None)
+
+    def run_exit(self, fault: Any) -> tuple[Any, Any, list[int], Any]:
+        hub, server, _ = self.make_hub()
+        self.settle(hub)
+        kronos_feed.set_hub(hub)
+        source = (GOLDEN / "forks" / "kronos_fork_exit_or.py").read_text()
+        doc = make_manifest(source=source, dry_run=True, environment="demo")
+        doc["strategy"]["graph_sha256"] = ""
+        strategy = platform_deployment.create_strategy(doc)
+        exits: list[int] = []
+        seen = [0]
+        strategy._check_stops = lambda bar: None
+        strategy._start_exit = lambda reason, price: exits.append(seen[0])
+
+        def step() -> bool:
+            """One closed bar (price 130, forecast 105); True when the rule asked for the exit."""
+            seen[0] += 1
+            bar = SimpleNamespace(
+                ts_event=T0 + seen[0] * BAR_NS,
+                open=130.0,
+                high=131.0,
+                low=129.0,
+                close=130.0,
+                volume=5.0,
+            )
+            count = len(exits)
+            asked = len(server.posts())
+            strategy._process(bar, True)
+            if hub.status()["queued"] or hub.status()["in_flight"] or len(server.posts()) > asked:
+                wait_for(lambda: hub.status()["queued"] == 0 and not hub.status()["in_flight"])
+            time.sleep(0.02)
+            return len(exits) > count
+
+        hub_wait = strategy._kronos_feed
+        while not hub_wait.received:
+            step()
+        self.assertTrue(step())  # the exit works with a good forecast
+        server.any_post = fault
+        while hub.status().get("fork_refused", 0) == 0:
+            step()
+        wait_for(lambda: strategy._kronos_feed.status()["forks"]["2"]["state"] == "problem")
+        return strategy, server, exits, step
+
+    def test_it_closes_during_a_short_fault_until_the_forecast_is_too_old(self) -> None:
+        strategy, _server, _exits, step = self.run_exit((500, None))
+        feed = strategy._kronos_feed
+        made = feed._latest[2][-1][0]
+        outcomes = {}
+        for _ in range(12):
+            closed = step()
+            age = (T0 + (strategy._last_ts - T0) - BAR_NS - made) // BAR_NS
+            outcomes[age] = closed
+        self.assertTrue(any(a <= 10 for a in outcomes), outcomes)
+        self.assertTrue(any(a > 10 for a in outcomes), outcomes)
+        self.assertEqual({a: a <= 10 for a in outcomes}, outcomes)  # 2 x N = 10 bars
+
+    def test_it_does_not_close_after_a_refusal_with_a_code(self) -> None:
+        _strategy, _server, _exits, step = self.run_exit((404, refusal("fork_missing")))
+        self.assertEqual([step() for _ in range(3)], [False] * 3)
 
 
 class TestTheFullPrefixIsCompared(ForkCase):

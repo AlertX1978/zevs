@@ -69,7 +69,7 @@ function TotalsTable({ report }: { report: Report }) {
       </table>
       </div>
       <p className="dim" style={{ fontSize: 11.5, margin: "6px 12px 10px" }}>
-        Returns are price moves in percent of the entry price, before fees. Net profit is what each side reports. The accounts differ in size, so compare the returns, not the amounts.
+        Returns are price moves in percent of the entry price, before fees. Net profit is after fees and before funding on both sides. The accounts differ in size, so compare the returns, not the amounts.
       </p>
     </Panel>
   );

@@ -93,7 +93,7 @@ from .sign_in import SignIn
 from .sign_in_routes import SignInState, register_sign_in_routes
 from .update_check import Checker, register_update_routes
 
-VERSION = "1.1.3"
+VERSION = "1.1.4"
 
 
 def _engine_version() -> str | None:
@@ -575,7 +575,8 @@ def _with_node_state(row: dict[str, Any], status: dict[str, Any] | None) -> dict
                     "kind": "forecast",
                     "instrument_id": inst["instrument_id"],
                     "text": f"{coin}: Kronos forecaster: {forecast.get('message') or 'unavailable'}; "
-                    "the Kronos block has no value until it is back",
+                    "until it is back, the Kronos block has at most its last forecast, and none once "
+                    "that is too old",
                 }
             )
     # Patch D45c: an other coin's stream is stale (the strategy keeps running)

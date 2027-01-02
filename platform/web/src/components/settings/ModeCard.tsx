@@ -285,12 +285,14 @@ function MainnetNodeSection({ settings }: { settings: SettingsDoc }) {
   const { deployments } = usePlatformStatus();
   const two = twoNodeState(deployments, settings);
   const entry = deployments?.nodes?.mainnet;
+  const known = two.known;
+  const unlisted = !!deployments?.unlisted?.some((u) => u.node === "mainnet");
   const mark = (done: boolean | null) => (done === true ? "done" : done === false ? "not done" : "not known");
   return (
     <div className="col gap-12 mainnet-node-section" data-testid="mainnet-node-card" data-running={two.running ? "1" : "0"}>
       <div className="row wrap">
         <h4 style={{ margin: 0 }}>Mainnet node</h4>
-        {two.running ? two.dataOnly ? <Badge kind="info">started, data only</Badge> : <Badge kind="bad">running</Badge> : <Badge kind="warn">not started</Badge>}
+        {two.running ? two.dataOnly ? <Badge kind="info">started, data only</Badge> : <Badge kind="bad">running</Badge> : <Badge kind="warn">{known ? "not started" : "not known"}</Badge>}
         <EnvBadge env={two.environment} />
       </div>
       <p className="dim" style={{ margin: 0 }}>
@@ -298,7 +300,7 @@ function MainnetNodeSection({ settings }: { settings: SettingsDoc }) {
       </p>
       <dl className="kv">
         <dt>State</dt>
-        <dd data-testid="mainnet-node-state">{two.running ? (two.dataOnly ? "started, data only" : "running") : "not started"}</dd>
+        <dd data-testid="mainnet-node-state">{two.running ? (two.dataOnly ? "started, data only" : "running") : known ? "not started" : "not known"}</dd>
         <dt>Environment</dt>
         <dd>{two.environment === "mainnet" ? "Mainnet (real money)" : "Testnet (test run)"}</dd>
         <dt>API keys</dt>
@@ -310,9 +312,9 @@ function MainnetNodeSection({ settings }: { settings: SettingsDoc }) {
           </>
         )}
         <dt>Demo node</dt>
-        <dd>{two.demoRecreated === null ? "not running" : two.demoRecreated ? "recreated, runs Demo only" : "still on its old settings"}</dd>
+        <dd>{two.demoRecreated === null ? (deployments ? "not running" : "not known") : two.demoRecreated ? "recreated, runs Demo only" : "still on its old settings"}</dd>
         <dt>Mainnet deployments</dt>
-        <dd>{two.activeCount} active</dd>
+        <dd>{known ? `${two.activeCount} active${unlisted ? ", and a strategy that is not in this list" : ""}` : "not known"}</dd>
       </dl>
       {two.dataOnly && (
         <p className="dim" style={{ margin: 0 }} data-testid="mainnet-data-only">
@@ -508,7 +510,7 @@ export function GateCard({ settings }: { settings: SettingsDoc }) {
   ) : gate.set === true ? (
     <Badge kind="bad">ON{gate.source === "env" ? " (old .env line)" : ""}</Badge>
   ) : on ? (
-    <Badge kind="warn">on, node not running</Badge>
+    <Badge kind="warn">{sw.node_running ? "on, the node has not taken it" : "on, node status unknown"}</Badge>
   ) : gate.set === false ? (
     <Badge kind="ok">off</Badge>
   ) : (

@@ -263,6 +263,7 @@ def side_breakdown(
     start_t: int,
     end_t: int,
     max_points: int = 1500,
+    after_funding: bool = False,
 ) -> dict[str, Any]:
     """
     Patch D14: KPIs and realised equity curves for All / Long / Short trades.
@@ -272,6 +273,9 @@ def side_breakdown(
     plus the cumulative realised PnL (net of commissions, as the engine reports it) of its trades,
     stepping at each close; drawdown is below the curve's own running maximum.
     All must be given the COMPLETE trade list (not the truncated table).
+
+    With `after_funding` the trades' `pnl` already holds their funding (so every figure here does too), and
+    each side's stats also carry `funding`, the payments inside them.
 
     Returns `{"basis": "realised_at_close", "stats": {side: {...}}, "curves": {side: [{"t","v"}]}}`.
     """
@@ -292,6 +296,8 @@ def side_breakdown(
             end_t,
         )
         stats[side] = side_stats(group, values)
+        if after_funding:
+            stats[side]["funding"] = sum(float(t["funding"]) for t in group)
         curves[side] = downsample_series(points, max_points)
     return {"basis": "realised_at_close", "stats": stats, "curves": curves}
 

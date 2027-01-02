@@ -191,3 +191,28 @@ test("the comparison table has Long and Short rows; runs without per-side data s
   await expect(page.getByTestId("compare-short-net_pnl").locator("td")).toHaveText(["Net PnL · Short", "-40.00", "—"]);
   await expect(page.getByTestId("compare-short-max_dd").locator("td")).toHaveText(["Max drawdown · Short", "40.00 (4.00%)", "—"]);
 });
+
+// ---- runs that count funding by different rules -------------------------------------------------------------------
+const funded = (run: MockBacktest, after: boolean): MockBacktest => {
+  const s = { ...summary(2), funding_total: -1, net_pnl_before_funding: 61, ...(after ? { figures_after_funding: true } : {}) };
+  return { job: { ...run.job, summary: s }, result: { ...run.result, summary: s } };
+};
+const compareBoth = async (page: Page, runs: MockBacktest[]) => {
+  await open(page, runs, NEW_ID);
+  const boxes = page.getByRole("checkbox", { name: "Compare" });
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await expect(page.getByTestId("compare-long-win_rate")).toBeVisible();
+};
+
+test("an old and a new funding result compared say that they count funding in different ways", async ({ page }) => {
+  await compareBoth(page, [funded(newRun, true), funded(oldRun, false)]);
+  await expect(page.getByTestId("compare-funding-note")).toHaveText(
+    "These runs count funding in different ways. In the older ones the win rate, the profit factor and the Long / Short rows are before funding; in the newer ones they are after funding. Run the older backtest again to compare them.",
+  );
+});
+
+test("two new funding results compared show no such note", async ({ page }) => {
+  await compareBoth(page, [funded(newRun, true), funded(oldRun, true)]);
+  await expect(page.getByTestId("compare-funding-note")).toHaveCount(0);
+});

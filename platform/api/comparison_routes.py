@@ -732,8 +732,9 @@ def register_comparison_routes(
                 "Funding was not counted in the backtest: the Demo node trades on a paper account, which has no "
                 "funding."
             )
-        # the totals table adds up each trade's own profit on both sides: the backtest's `pnl` (before funding) and the
-        # live position's realised profit (expected to leave funding out: to be confirmed on the first mainnet run)
+        # the totals table adds up each trade's own profit on both sides: the backtest's profit before funding
+        # (`comparison.backtest_trade`) and the live position's realised profit (expected to leave funding out: to be
+        # confirmed on the first mainnet run)
         note += " The totals above are before funding on both sides (each trade's profit, without the funding line)."
         return {"asked": asked, "counted": counted, "total": total, "note": note}
 

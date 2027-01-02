@@ -25,6 +25,7 @@ function EnvBanner() {
   const info = settings ? modeBannerInfo(settings.mode, switchStalled) : null;
   const mainnetDown = two.twoNodes && !two.running && two.activeCount > 0;
   const unreadable = isSettingsUnreadable(settingsError);
+  const stray = deployments?.unlisted?.some((u) => u.node === "mainnet") ? " and a strategy that is not in the list" : "";
   if (!info && !ready) return null;
   const nodeDown = deployments ? deployments.node.available === false : settings ? !settings.mode.node_available : false;
   if (!info && !cur && !nodeDown && !unreadable) return null;
@@ -50,8 +51,9 @@ function EnvBanner() {
         </span>
       )}
       {two.twoNodes && two.running && !two.dataOnly && (
-        <strong className="badge env-mainnet" data-testid="mainnet-indicator" title="The mainnet node is running and trades real money">
+        <strong className="badge env-mainnet" data-testid="mainnet-indicator" style={stray ? { height: "auto", whiteSpace: "normal" } : undefined} title="The mainnet node is running and trades real money">
           MAINNET NODE RUNNING · {two.activeCount} deployment{two.activeCount === 1 ? "" : "s"}
+          {stray}
         </strong>
       )}
       {two.twoNodes && two.running && two.dataOnly && two.activeCount === 0 && (
@@ -60,8 +62,9 @@ function EnvBanner() {
         </span>
       )}
       {two.twoNodes && two.running && two.dataOnly && two.activeCount > 0 && (
-        <strong className="badge env-mainnet" data-testid="mainnet-indicator" title="The mainnet node runs deployments but cannot trade: Real-money trading is off or no mainnet keys are saved">
+        <strong className="badge env-mainnet" data-testid="mainnet-indicator" style={stray ? { height: "auto", whiteSpace: "normal" } : undefined} title="The mainnet node runs deployments but cannot trade: Real-money trading is off or no mainnet keys are saved">
           MAINNET NODE RUNNING · {two.activeCount} deployment{two.activeCount === 1 ? "" : "s"}
+          {stray}
         </strong>
       )}
       {mainnetDown && (

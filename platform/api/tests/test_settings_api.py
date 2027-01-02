@@ -841,6 +841,21 @@ class TestMode(SettingsBase):
         self.assertIn("mode changed", loaded["reason"])
         self.assertEqual(self.env.settings_doc()["mode"], "testnet")
 
+    def test_the_switch_passes_on_what_the_stop_warns_about(self) -> None:
+        self.make()
+        sid = self.c.post(
+            "/api/strategies",
+            json={"name": "EMA", "graph": golden_graph("ema_cross")},
+            headers=self.env.mh,
+        ).json()["id"]
+        body = {"strategy_id": sid, "risk": {"max_order_notional": 500, "max_position_qty": 0.02}}
+        r = self.c.post("/api/deployments", json=body, headers=self.env.mh)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.env.publish_node_status(mode_source="platform", engine="multi")
+        switched = self.put_mode("testnet")
+        self.assertEqual(switched.status_code, 200, switched.text)
+        self.assertIn("engine_mismatch", " ".join(switched.json()["warnings"]))
+
     def test_open_paper_positions_are_seen_from_the_node_status(self) -> None:
         self.make()
         sid = self.c.post(
